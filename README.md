@@ -25,7 +25,7 @@ n8n's docs are large, and users struggle to find the exact page for specific que
 
 | # | Milestone | Done when | Date |
 | --- | --- | --- | --- |
-| M0 | Kickoff | PRD approved, repo and board set up, Gemini /ask spike merged | Fri Dec 4 |
+| M0 | Kickoff | PRD approved, repo and board set up, Gemini /v1/ask spike merged | Fri Dec 4 |
 | M1 | Architecture approved | Architecture doc and decision records reviewed | Tue Dec 8 |
 | M2 | Docs indexed | n8n docs loaded, split and embedded in Supabase; a search returns the right pages; CI green | Sun Dec 13 |
 | M3 | v1 live (Pattern B) | Chat with streamed answers and sources, "I don't know", ratings, admin page, deployed on Vercel | Sun Dec 20 |
@@ -50,7 +50,7 @@ Asker accounts, chat history across sessions, querying more than one docs site s
 - **Hosting:** free tiers only: Vercel, Supabase, Gemini, and Google Cloud Run for FastAPI (billing account, 1 instance max, budget alert).
 - **Security:** a rate limit per visitor to protect the Gemini free quota. Basic protection against prompt injection (the model must answer only from the retrieved docs).
 - **Privacy:** no personal data stored; only the question text is logged.
-- **CI/CD:** tests and lint run on every pull request; merging to main triggers deployment.
+- **CI/CD:** tests and lint run on every pull request; merging to develop deploys to staging; merging to main deploys to production after manual approval.
 
 ## 8. Risks and mitigations
 
