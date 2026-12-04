@@ -1,0 +1,76 @@
+# CLAUDE.md
+
+This file guides Claude Code when working in this repository.
+
+## Status
+
+M0 in progress: PRD (`docs/prd.md`), architecture (`docs/architecture.md`) and the FastAPI spike in `api/` (issue #3). Read both docs before any work; they are the source of truth for scope and design. User stories live on the GitHub Projects board. Anything not in PRD §5 "In scope" goes to the board's "Later" column, not into code.
+
+## How we work (spec-driven)
+
+Every ticket follows this flow. Do not skip steps or write code before the spec is approved.
+
+1. Branch from `develop` (hotfixes from `main`): `type/NNN-slug` (NNN = zero-padded issue number; types: feat, fix, chore, spike, docs, test, refactor, hotfix).
+2. `/spec NNN`: draft `specs/NNN-slug.md` (same NNN-slug as the branch) from the issue using `specs/_template.md`. Stop and wait for the developer's approval.
+3. `/plan-from-spec NNN`: plan the change, mapping every step to an acceptance criterion. Stop and wait for approval.
+4. Tests first: write failing tests for each Given/When/Then criterion and run them to confirm they fail. Stop and wait for approval. Then implement until tests and lint pass.
+5. `/verify-spec NNN`: check every criterion against a test or evidence; list gaps.
+6. The developer commits (Conventional Commits, `Refs #N`), pushes and opens a PR into `develop` with `Closes #N`. You may suggest the commit message.
+
+When the developer approves a step, update the spec's Status line to `Spec approved`, `Plan approved` or `Tests approved`, with the date. Never write implementation code before `Tests approved`.
+
+The developer reviews and owns the code. Explain your reasoning, keep changes to the current spec, and ask before adding anything the spec does not list. If a ticket needs more than 1 to 2 days, propose splitting it.
+
+## Git rules
+
+- The developer does all git work (branch, add, commit, pull, push, merge). Never run git commands that change the repo; read-only `git status`, `git diff` and `git log` are fine. Suggest commands and commit messages instead.
+- `develop` = staging, `main` = production. Never commit or push directly to either.
+- Feature branches merge into `develop` by PR. Releases are PRs from `develop` to `main`, tagged `vX.Y.Z`. Hotfixes branch from `main` and merge back into both.
+- Commit messages: Conventional Commits, for example `feat(api): add /v1/ask endpoint`, ending with `Refs #N`.
+- Never commit `.env` files or secrets. Each app (`api/`, `ingest/`, `web/`) has its own `.env.example`; update it when adding a variable. Never print secret values.
+
+## Commands
+
+`api/` (FastAPI, Python 3.12):
+
+- Install: `cd api && python -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt -r requirements-dev.txt`
+- Run: `uvicorn app.main:app --reload`
+- Test: `pytest` (one test: `pytest tests/test_ask.py::test_name`)
+- Lint: `ruff check . && ruff format --check .`
+
+Add `web/`, `ingest/` and `eval/` commands here when they land.
+
+## What it is
+
+RAG Q&A over n8n docs: the asker gets a streamed answer with 1 to 3 source links, or "I don't know".
+
+- **v1:** Next.js on Vercel (frontend + API routes, Vercel AI SDK) -> Supabase (Postgres + pgvector + Auth) + Gemini.
+- **v2:** the answer path moves to FastAPI on Cloud Run; Next.js stays the frontend and forwards to it.
+- **Ingest:** Python from v1 onward, run as a GitHub Action (input: staging or production), started by the admin Re-index button.
+
+## Layout
+
+`web/` (Next.js), `api/` (FastAPI + `Dockerfile`), `ingest/` (Python), `eval/` (`questions.jsonl`, `run_eval.py`), `db/` (SQL migrations), `specs/` (one spec per ticket), `docs/` (PRD, architecture, ADRs), `.github/workflows/`.
+
+## Invariants across components
+
+- **Answer flow:** embed question -> top 5 chunks. If best similarity < the threshold for that embedding model (from `settings`), return "I don't know" without calling Gemini. Else Gemini answers only from those chunks. Similarity = `1 - (embedding <=> query)`. The prompt rule is a second guard, not the primary one.
+- **Two embedding columns:** `chunks.embedding_v1` (`gemini-embedding-2`) and `chunks.embedding_v2` (all-MiniLM-L6-v2, 384). Thresholds are per embedding model; never compare scores across them. `questions` logs the embedding model used.
+- v2 uses the same ONNX file for ingest and API so vectors match. Runtime is ONNX Runtime only: no PyTorch in the Docker image.
+- **Chunking:** split by headings, about 200 tokens (MiniLM reads at most 256), keep the heading anchor.
+- **API contract is fixed across v1 and v2:** `POST /api/ask`, `POST /api/feedback` and admin routes live in Next.js. In v2, ask and feedback forward to FastAPI `/v1/ask` and `/v1/feedback` with a shared API key; FastAPI also exposes `/health`. The eval calls `/api/ask`, so it scores either version unchanged.
+- Models come from `.env`: answers `gemini-3.8-flash`, fallback `gemini-3.1-flash-lite`. Keep the model behind one small layer.
+- Every table has `created_at timestamptz not null default now()`. Tables: `documents`, `chunks`, `index_runs`, `questions`, `settings`, `rate_limits`.
+
+## Testing rules
+
+- Tests never call Gemini or Supabase. Inject them with `Depends` and replace them with fakes via `app.dependency_overrides` (Python) or mocks (TypeScript).
+- Every acceptance criterion in the spec maps to at least one test, named after the behaviour.
+
+## Constraints
+
+- Free tiers only: Vercel, Supabase (2 projects: staging, prod), Gemini, Cloud Run (0 to 1 instance, 512 MB), Artifact Registry under 0.5 GB.
+- Per-visitor rate limit (hashed IP in `rate_limits`) protects the Gemini quota.
+- Privacy: no personal data stored; log only the question text.
+- CI: lint and tests on every PR to `develop` and `main`. `develop` deploys to staging, `main` to production (Vercel for web; an Action builds and deploys the API image to Cloud Run via Workload Identity Federation, no key files).
+- Out of scope for v1 and v2: asker accounts, cross-session history, multiple docs sites at once, embeddable widget, non-English.

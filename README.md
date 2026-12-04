@@ -1,63 +1,120 @@
-# PRD: n8n Docs Assistant
+# n8n Docs Assistant
 
-Project 1 (SaaS). Repo: docs-support-assistant. Status: approved Dec 2, 2026. User stories live on the GitHub Projects board.
+Ask a question about n8n and get a short answer in seconds, with links to the exact docs sections it came from. If the docs don't cover it, it says "I don't know" instead of guessing.
 
-## 1. Problem
+**Status:** in progress, milestone M0 (kickoff). v1 goes live Dec 20, v1 results come Dec 27, and v2 ships Dec 31. Progress: [milestones](https://github.com/chedli-marzo/docs-support-assistant/milestones).
 
-n8n's docs are large, and users struggle to find the exact page for specific questions like "how do I retry a failed node?" Standard search returns pages, not direct answers. Consequently, support teams receive redundant questions that the documentation already answers.
+## Why
 
-## 2. Users
+Product docs are large, and search returns pages, not answers. Users give up and open support tickets for questions the docs already answer. This assistant answers from the docs themselves, cites its sources so every answer can be checked, and refuses when it has no good source. The docs site is a setting, so the same app can be pointed at another product's docs without code changes.
 
-- **Asker:** an n8n user who wants a quick, correct answer with a link to verify it.
-- **Admin (docs owner):** the person who refreshes the docs index and monitors which questions fail to find good sources.
+## Results
 
-## 3. Goals and success metrics
+Results land Dec 27 for v1 and Dec 31 for v2. Until then, these are the targets, measured on a fixed test set of 40 questions: 30 real questions from n8n users, and 10 the docs don't cover.
 
 | Metric | Target |
 | --- | --- |
-| Correct answer with the right source link (on a 40-question test set) | 80% or more |
-| Says "I don't know" for questions the docs don't cover | 90% or more |
-| Time to first word of the answer (95% of requests) | Under 3 seconds |
-| Cost per 1,000 questions | Measured and published |
-| Live demo availability | A daily uptime check passes |
+| Correct answer with the right source | ≥ 80% |
+| Says "I don't know" when the docs don't cover it | ≥ 90% |
+| Time to first word (p95) | < 3 s |
+| Cost per 1,000 questions | measured and published |
+| API memory with the embedding model loaded (v2) | fits in 512 MB |
 
-## 4. Milestones
+Each covered question has an expected source page. The full scoring method is published with the results, and `eval/run_eval.py` reruns it.
 
-| # | Milestone | Done when | Date |
-| --- | --- | --- | --- |
-| M0 | Kickoff | PRD approved, repo and board set up, Gemini /ask spike merged | Fri Dec 4 |
-| M1 | Architecture approved | Architecture doc and decision records reviewed | Tue Dec 8 |
-| M2 | Docs indexed | n8n docs loaded, split and embedded in Supabase; a search returns the right pages; CI green | Sun Dec 13 |
-| M3 | v1 live (Pattern B) | Chat with streamed answers and sources, "I don't know", ratings, admin page, deployed on Vercel | Sun Dec 20 |
-| M4 | Quality measured | 40-question test set scored, cost per 1,000 measured, rate limit and logging on, write-up drafted, FastAPI service skeleton started | Sun Dec 27 |
-| M5 | v2 shipped (Pattern A) | FastAPI service on Cloud Run deployed, Next.js uses it, score measured again, README and demo video | Thu Dec 31 |
-| M6 | v2.1 | Fixes from the test results and logs | Sun Jan 3 |
+## How it works
 
-Days off: Dec 28 and Dec 29.
+```mermaid
+flowchart LR
+    browser["Browser"] --> web["Next.js on Vercel"]
+    web -->|"forwards to /v1/ask"| api["FastAPI on Cloud Run<br/>MiniLM on ONNX Runtime"]
+    api --> db[("Supabase<br/>Postgres + pgvector")]
+    api --> gemini["Gemini"]
+    web -->|"admin: Re-index"| ingest["Ingest job, Python<br/>GitHub Action"]
+    ingest -->|"sitemap → chunks → embeddings"| db
+```
 
-## 5. In scope for v1
+v2 is shown. In v1, Next.js API routes do the FastAPI part, with Gemini embeddings.
 
-Chat page, admin page, docs loading and indexing, answers with sources, ratings, basic logs, configurable docs base URL in the admin panel, a test set with a score, and a live deployment.
+1. The ingest job reads the docs sitemap, splits each page by heading into chunks of about 200 tokens, and stores their embeddings. It skips pages that haven't changed.
+2. A question is embedded and matched against the 5 closest chunks.
+3. If the best match is below the threshold for that embedding model, the answer is "I don't know", with no model call.
+4. Otherwise Gemini answers only from those chunks, streams the answer, and cites 1 to 3 sources.
+5. Every question, its sources, latency and rating are logged, and the admin page shows which questions failed.
 
-## 6. Out of scope for v1 and v2
+Each visitor has a rate limit, tracked by a hashed IP, to protect the free Gemini quota. No personal data is stored: the question text is all that's kept from a visitor.
 
-Asker accounts, chat history across sessions, querying more than one docs site simultaneously, an embeddable widget for other websites, and languages other than English.
+Full design: [docs/architecture.md](docs/architecture.md) · Requirements: [docs/prd.md](docs/prd.md)
 
-## 7. Non-functional requirements and tech stack
+## Stack, and why it changed between v1 and v2
 
-- **v1 (Pattern B):** Next.js (frontend and API routes), Vercel AI SDK, Supabase (Postgres + pgvector + Auth), gemini-3.8-flash (fallback gemini-3.1-flash-lite).
-- **v2 (Pattern A):** the AI logic moves to a FastAPI service. Embeddings use a MiniLM model from sentence-transformers, run with ONNX Runtime (no PyTorch). Next.js stays as the frontend.
-- **Hosting:** free tiers only: Vercel, Supabase, Gemini, and Google Cloud Run for FastAPI (billing account, 1 instance max, budget alert).
-- **Security:** a rate limit per visitor to protect the Gemini free quota. Basic protection against prompt injection (the model must answer only from the retrieved docs).
-- **Privacy:** no personal data stored; only the question text is logged.
-- **CI/CD:** tests and lint run on every pull request; merging to main triggers deployment.
+| | v1 | v2 |
+| --- | --- | --- |
+| Frontend | Next.js | Next.js (unchanged) |
+| Answer path | Next.js API routes + Vercel AI SDK | FastAPI on Google Cloud Run |
+| Answer model | Gemini (`gemini-3.8-flash`, fallback `gemini-3.1-flash-lite`) | same |
+| Embeddings | Gemini embeddings | all-MiniLM-L6-v2 on ONNX Runtime |
+| Database and admin login | Supabase (Postgres + pgvector + Auth) | same |
+| Ingest | Python, GitHub Actions | same |
 
-## 8. Risks and mitigations
+- **v1 in TypeScript:** API calls were enough, and one codebase shipped fastest.
+- **v2 in Python:** running the embedding model inside the API is easiest with Python's ML tools (sentence-transformers to export the model, ONNX Runtime to run it), so the answer path moved to a FastAPI service.
+- **ONNX Runtime instead of PyTorch:** it runs the same model with a much smaller install and less memory, which matters on a 512 MB Cloud Run instance. Measured numbers come with the v2 results.
+- **Same API contract in both versions,** so the same test set scores v1 and v2 fairly.
 
-| Risk | Mitigation |
-| --- | --- |
-| Gemini free-tier limits change or run out | Model is abstracted behind one small layer; strict rate limits are enforced. |
-| Docs change after indexing | Re-index button in the admin UI; the date of the last run is clearly displayed. |
-| Free-tier host sleeps when idle (cold starts) | Cloud Run starts in seconds; ONNX Runtime keeps app startup to about 1 second. |
-| Only Dec 30-31 left for the v2 move | Start the FastAPI service skeleton in the light week (M4). |
-| Scope grows | Anything not explicitly listed in "In scope" goes to a "Later" column on the GitHub Projects board. |
+## How it was built
+
+Built solo, run like a team project: a PRD, an approved architecture with decision records, milestones and [tickets](https://github.com/chedli-marzo/docs-support-assistant/issues) on GitHub Projects, `develop` for staging and `main` for production, and every change through a pull request with CI that I review before merging.
+
+I used AI with a spec-driven workflow. Each ticket gets a written spec with Given/When/Then acceptance criteria before any code. I approve the spec, then the plan, then the tests, and only then does Claude Code implement, inside the limits of that spec. I review every change, and I do all the git work: commits, merges and releases. Details: [CLAUDE.md](CLAUDE.md) (the rules Claude Code follows), [.claude/skills/](.claude/skills/) (the `/spec` and `/plan-from-spec` commands) and [specs/](specs/) (one spec per ticket).
+
+## Run it locally
+
+Requirements: Python 3.12, Node 20+, `psql`, a Supabase project and a Gemini API key. Each part runs once it has landed (see Status).
+
+```bash
+# Env files: one per app, then fill in the keys
+cp api/.env.example api/.env
+cp ingest/.env.example ingest/.env
+cp web/.env.example web/.env.local
+
+# Database
+set -a; . ingest/.env; set +a            # loads SUPABASE_DB_URL into this shell
+psql "$SUPABASE_DB_URL" -f db/migrations/001_init.sql
+
+# Load the docs
+cd ingest && python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt && python -m ingest --env local
+cd ..
+
+# API (v2 answer path), in its own terminal
+cd api && python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt -r requirements-dev.txt
+uvicorn app.main:app --reload            # http://localhost:8000
+
+# Web, in another terminal
+cd web && npm install && npm run dev     # http://localhost:3000
+
+# Tests and evaluation, in a third terminal from the repo root
+(cd api && source .venv/bin/activate && pytest)
+(cd web && npm test)
+python3 eval/run_eval.py --base-url http://localhost:3000
+```
+
+## Environments and deploy
+
+| | Staging (`develop`) | Production (`main`) |
+| --- | --- | --- |
+| Web | Vercel staging URL | Vercel production |
+| API | Cloud Run `api-staging` | Cloud Run `api-prod` |
+| Database | Supabase staging project | Supabase production project |
+
+Pull requests run lint and tests. Merging to `develop` deploys staging. A release PR from `develop` to `main` deploys production and is tagged `vX.Y.Z`; merging it is the approval. GitHub Actions signs in to Google Cloud with Workload Identity Federation, so no key files are stored. Everything runs on free tiers, and Cloud Run is capped at one instance with a budget alert.
+
+## Project layout
+
+`web/` Next.js · `api/` FastAPI · `ingest/` docs loading · `eval/` test set and scoring · `db/` migrations · `specs/` one spec per ticket · `docs/` PRD, architecture, decisions
+
+## Licence
+
+[MIT](LICENSE). Independent project, not affiliated with n8n.
