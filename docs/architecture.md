@@ -75,3 +75,4 @@ Every table has `created_at timestamptz not null default now()`.
 - Dec 3, 2026: review changes. Cloud Run and ONNX Runtime, exact model names, `created_at` on every table, threshold per embedding model, chunks of about 200 tokens.
 - Dec 3, 2026: ingest job written in Python from v1 (from the ticket review).
 - Dec 4, 2026: staging and production environments (two Supabase projects); `develop` deploys to staging, `main` to production when the release PR is merged.
+<!-- scratch: spec 005 AC4 docs-only check, do not merge -->

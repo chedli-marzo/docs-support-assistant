@@ -1,4 +1,3 @@
-# scratch: harmless change so the api job runs green (spec 005 AC6)
 import pytest
 from fastapi.testclient import TestClient
 
