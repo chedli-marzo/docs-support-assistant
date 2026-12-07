@@ -1,3 +1,4 @@
+# scratch: harmless change so the api job runs green (spec 005 AC6)
 import pytest
 from fastapi.testclient import TestClient
 
@@ -63,11 +64,6 @@ def test_ask_returns_model_answer(client, fake):
     assert response.status_code == 200
     assert response.json() == {"answer": "Use the Retry On Fail setting."}
     assert fake.questions == [QUESTION]
-
-
-@pytest.mark.xfail(strict=True, reason="scratch: marker for spec 005 AC8")
-def test_scratch_xfail_marker():
-    assert False
 
 
 # AC2
