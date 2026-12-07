@@ -88,7 +88,7 @@ This ticket is configuration, so each criterion is checked with evidence from re
 
 | Criterion | Test |
 | --- | --- |
-| AC1 | Evidence: this PR's Checks tab shows the `CI` run. A draft PR into `main`, closed without merging, also shows it. |
+| AC1 | Evidence: this PR's Checks tab shows the `CI` run. For `main`, the M0 release PR (`develop` → `main`) shows it. |
 | AC2 | Evidence: the run log of this PR's `api` job shows Python 3.12.x and the three commands passing. The repo has no Actions secrets (`gh secret list` is empty). |
 | AC3 | Evidence: a scratch PR with three commits pushed one at a time (an unused import, then a badly formatted line, then `assert False` in a test). Each run goes red at the matching step. |
 | AC4 | Evidence: a scratch PR that changes only `docs/` shows `api` as skipped and `gh pr view --json mergeStateStatus` returns `CLEAN`. This PR, which changes `ci.yml`, shows `api` running. |
@@ -129,7 +129,7 @@ This should take about half a day, so the ticket does not need splitting. It is 
    - Open this PR into `develop` as a draft, with `Closes #5`.
      - The PR changes `ci.yml`, so the `api` job runs (AC4, second half).
      - The run log shows Python 3.12.x and every step passing, and `gh secret list` is empty (AC2).
-   - Open a second draft PR from this branch into `main`. Close it without merging once its run appears (AC1).
+   - AC1 for `main` is checked on the M0 release PR, not here (see open question 7).
    - Run `grep -nE 'pull_request|permissions|contents' .github/workflows/ci.yml` (AC7).
 
 4. **Turn on the ruleset** (AC5, AC6). No commit: this is a repository setting. Do it after step 3, so the `api` check has reported once and appears in the picker.
@@ -173,6 +173,7 @@ None. Resolved with the developer on 2026-12-07:
 
 5. **The `Tests approved` gate:** this ticket has no pytest tests to approve, so approving the plan also counts as `Tests approved`. Step 0 commits the spec with that status.
 6. **The docs-only path is only checked after merge:** a PR runs the workflow file from its own merge commit, so a docs-only PR gets CI only once `ci.yml` is in `develop`. `/verify-spec` accepts the local check from step 2 for AC4's first half, and step 7 confirms it on a real PR right after the merge.
+7. **AC1 for `main`:** a PR from `develop` into `main` is a release, and releases happen only at the end of a milestone, never within a ticket. The M0 release PR provides the evidence, and `/verify-spec` marks it as deferred until then.
 
 ## Done when
 
