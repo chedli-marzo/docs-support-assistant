@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from app.llm import GeminiLLM, get_llm
 
-logger = logging.getLogger( __name__ )
+logger = logging.getLogger(__name__)
 
 app = FastAPI()
 app.add_middleware(

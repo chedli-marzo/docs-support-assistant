@@ -63,6 +63,7 @@ def test_ask_returns_model_answer(client, fake):
     assert response.status_code == 200
     assert response.json() == {"answer": "Use the Retry On Fail setting."}
     assert fake.questions == [QUESTION]
+    assert False, "scratch: deliberate failure for spec 005 AC3"
 
 
 # AC2
