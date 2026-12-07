@@ -1,6 +1,6 @@
 # Spec 004: `Create the Supabase projects and secrets`
 
-**Issue:** #4 · **Milestone:** M0 · **Status:** Spec approved (2026-12-07)
+**Issue:** #4 · **Milestone:** M0 · **Status:** Tests approved (2026-12-07)
 
 ## Goal
 
@@ -120,7 +120,134 @@ This ticket is configuration, so, as in #5, each criterion is checked with evide
 
 ## Plan
 
-<Filled by /plan-from-spec once the spec is approved: numbered steps, each with the files it touches and the criteria it covers.>
+This should take about half a day, so the ticket does not need splitting. As in #5, it is setup work: no pytest tests are written, and every criterion is checked with evidence (see the test plan). Step 1 records that the criteria fail today, which takes the place of the failing-tests step. Approving this plan also counts as `Tests approved`.
+
+The developer runs every command that touches Supabase, Google or GitHub settings, and is the only one who handles secret values. Secret values are read with `read -rs` into shell variables that are never exported, and sent to `gh` on stdin, so they never appear in output, in shell history or in a process list. Close that terminal at the end of step 4.
+
+0. **Commit the plan.** The spec itself was committed in `04101b1`.
+   - File: `specs/004-supabase-secrets.md`, with the Status line set to `Tests approved (2026-12-07)`.
+   - Commit: `docs(specs): add plan for Supabase projects and secrets` / `Refs #4`
+
+1. **Baseline: the criteria fail today** (AC2, AC4 to AC8, `lib/` check). No commit: these are read-only checks. Already confirmed on 2026-12-07 while writing this plan:
+   - `gh api repos/{owner}/{repo}/environments` returns no environments (AC2, AC5).
+   - `gh secret list` is empty. AC4 already holds and must still hold after step 4.
+   - `ingest/` and `web/` do not exist, so neither does their `.env.example` (AC6, AC8).
+   - `git check-ignore -v web/lib/example.ts` prints `.gitignore:17:lib/`, so the rule would hide `web/lib/`.
+   - `git check-ignore -v api/.env ingest/.env web/.env.local` already prints a rule for each path (AC7: no change needed).
+   - Push protection is `enabled` (AC7: no change needed).
+
+2. **Remove the `lib/` rule** (the "Done when" check). File: `.gitignore`.
+   - Delete line 17, `lib/`. Keep `lib64/`.
+   - Check: `git check-ignore -v web/lib/example.ts` prints nothing. `git status --short` lists only `.gitignore`, which shows that no `lib` folder that was hidden until now is visible.
+   - Commit: `chore: stop ignoring lib folders across the repo` / `Refs #4`
+
+3. **Create the two Supabase projects** (AC1, AC3). No commit: these are Supabase settings. Do staging first, then repeat for production.
+   - In the Supabase dashboard, create a new project on the free plan:
+     - Name: `docs-support-assistant-staging`.
+     - Region: Central EU (Frankfurt), `eu-central-1`.
+     - Database password: generated in the password manager, 32 characters, letters and digits only. Save it there under the project name.
+     - Leave the other options at their defaults.
+   - In the SQL editor, run `create extension if not exists vector with schema extensions;`.
+   - In Project Settings → API Keys, note whether the project shows publishable and secret keys (`sb_publishable_…`, `sb_secret_…`) or only the legacy `anon` and `service_role` keys. Step 5 names the `web/` variables after them.
+   - Open Connect → Session pooler. Check that the string uses `*.pooler.supabase.com:5432`, and take a screenshot of it, which shows the password as `[YOUR-PASSWORD]` (AC3). Copy the string and replace `[YOUR-PASSWORD]` with the real password. Add `?sslmode=require` at the end if the string does not already have it.
+   - In a terminal, check the URL and the extension without printing the URL (AC1, AC3):
+
+     ```sh
+     read -rs STAGING_DB_URL          # paste the full URI, then Enter
+     psql "$STAGING_DB_URL" -Atc "select extversion from pg_extension where extname = 'vector'"
+     h=${STAGING_DB_URL#*@}; h=${h%%:*}; echo "$h"   # host only, no password
+     dig +short A "$h"                                # an IPv4 address
+     dig +short A db.<staging-ref>.supabase.co        # empty: the direct host is IPv6 only
+     ```
+
+   - Note the project ref and region for the Verification section.
+   - Repeat everything with `docs-support-assistant-production` and `PROD_DB_URL`. Check that the two project refs differ (AC1).
+   - Keep this terminal open for step 4.
+
+4. **Create the Gemini keys, the environments and their secrets** (AC2, AC3, AC4, AC5). No commit: these are Google and GitHub settings.
+   - At aistudio.google.com/apikey, create two keys in the same Google Cloud project: `gemini-key-staging` and `gemini-key-production`. If AI Studio has no name field, rename them in Google Cloud Console → APIs & Services → Credentials.
+   - Check each key before storing it. This prints only the HTTP status, which should be `200`:
+
+     ```sh
+     read -rs STAGING_GEMINI_KEY
+     curl -s -o /dev/null -w '%{http_code}\n' -H "x-goog-api-key: $STAGING_GEMINI_KEY" \
+       https://generativelanguage.googleapis.com/v1beta/models
+     ```
+
+     Do the same for `PROD_GEMINI_KEY`.
+   - Create the environments. `staging` gets no rules. `production` accepts jobs from `main` only (AC5):
+
+     ```sh
+     gh api -X PUT repos/{owner}/{repo}/environments/staging
+     gh api -X PUT repos/{owner}/{repo}/environments/production \
+       -F 'deployment_branch_policy[protected_branches]=false' \
+       -F 'deployment_branch_policy[custom_branch_policies]=true'
+     gh api -X POST repos/{owner}/{repo}/environments/production/deployment-branch-policies \
+       -f name=main -f type=branch
+     ```
+
+   - Store the secrets from the variables tested above, so each environment gets the URL that passed AC1 (AC2, AC3). `printf %s` adds no trailing newline:
+
+     ```sh
+     printf %s "$STAGING_DB_URL"     | gh secret set SUPABASE_DB_URL --env staging
+     printf %s "$STAGING_GEMINI_KEY" | gh secret set GEMINI_API_KEY  --env staging
+     printf %s "$PROD_DB_URL"        | gh secret set SUPABASE_DB_URL --env production
+     printf %s "$PROD_GEMINI_KEY"    | gh secret set GEMINI_API_KEY  --env production
+     ```
+
+   - Close the terminal, which clears the four variables.
+   - Evidence:
+     - `gh api repos/{owner}/{repo}/environments --jq '.environments[] | {name, protection_rules, deployment_branch_policy}'`: both environments exist, there are no reviewer or wait-timer rules, `staging` has a `null` branch policy and `production` has a custom one (AC2, AC5).
+     - `gh api repos/{owner}/{repo}/environments/production/deployment-branch-policies --jq '[.branch_policies[].name]'` returns `["main"]` (AC5).
+     - `gh secret list --env staging` and `gh secret list --env production` each list exactly `GEMINI_API_KEY` and `SUPABASE_DB_URL` (AC2).
+     - `gh secret list` (repository level) is still empty (AC4).
+
+5. **Add the `.env.example` files and the `NEXT_PUBLIC_` rule** (AC6, AC7, AC8). Files: `ingest/.env.example`, `web/.env.example`, `CLAUDE.md`. `api/.env.example` is unchanged.
+   - `ingest/.env.example`:
+
+     ```
+     # Copy to ingest/.env for local runs. In GitHub Actions the values come from the staging or production environment.
+     GEMINI_API_KEY=
+     # Session pooler URI (Supabase: Connect → Session pooler). The direct db.<project-ref>.supabase.co host is IPv6 only, which GitHub runners cannot reach.
+     SUPABASE_DB_URL=postgresql://postgres.<project-ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres?sslmode=require
+     ```
+
+     If the pooler host copied in step 3 has a different form (for example `aws-1-…`), the placeholder follows it.
+   - `web/.env.example` (if step 3 found only legacy keys, the two key variables become `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY`, here and in `CLAUDE.md`):
+
+     ```
+     # Copy to web/.env.local for local runs (git-ignored). Once deployed, Vercel holds the values for each environment (#19).
+     # Sent to the browser: only these two variables may use the NEXT_PUBLIC_ prefix.
+     NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
+     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
+     # Server only: never prefix with NEXT_PUBLIC_.
+     SUPABASE_SECRET_KEY=
+     GEMINI_API_KEY=
+     GEMINI_MODEL=gemini-3.8-flash
+     ```
+
+   - `CLAUDE.md`, a new bullet under "Constraints", after "Privacy":
+     `- Secrets stay server-side: in web/, only NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY use the NEXT_PUBLIC_ prefix.` (with each name in backticks).
+   - Local checks:
+     - `grep -n NEXT_PUBLIC_ web/.env.example` shows only the two public variables, in the comment and their own lines (AC8).
+     - `git check-ignore -v api/.env ingest/.env web/.env.local` prints a rule for each path (AC7).
+     - After the commit, `git ls-files '*.env.example'` lists the three files (AC6, AC7).
+   - No change to `api/`, so the CI `api` job is skipped on this PR, and lint and tests are unaffected.
+   - Commit: `chore: add .env.example for ingest and web` / `Refs #4`
+
+6. **Open the PR and verify** (all criteria). The developer pushes and opens a draft PR into `develop` with `Closes #4`. No commit for this part.
+   - No `/verify-spec` skill exists yet, so the check is by hand, as in #5. Every criterion is matched against the evidence from steps 2 to 5.
+   - Claude adds a "Verification" section to this spec: one row per criterion, with both project refs and the region (AC1), and no secret values.
+   - Commit: `docs(specs): record evidence for Supabase setup` / `Refs #4`
+   - Then mark the PR ready and merge it once it is green.
+
+**New dependencies:** none. Locally, `psql` (already installed through Homebrew) and `dig` (part of macOS).
+
+**New env variables:** `SUPABASE_DB_URL` (ingest); `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY` and `GEMINI_MODEL` (web); `GEMINI_API_KEY` (ingest and web). Their `.env.example` lines are in step 5.
+
+**Skipped:**
+- Restricting the Gemini keys to the Generative Language API in Cloud Console: worth adding if a key ever leaks.
+- A live test of the production branch rule (a scratch branch whose job names `environment: production`): the API evidence in step 4 covers AC5. Add the live test if the rule ever looks wrong.
 
 ## Open questions
 
