@@ -25,7 +25,10 @@ The developer reviews and owns the code. Explain your reasoning, keep changes to
 
 - The developer does all git work (branch, add, commit, pull, push, merge). Never run git commands that change the repo; read-only `git status`, `git diff` and `git log` are fine. Suggest commands and commit messages instead.
 - `develop` = staging, `main` = production. Never commit or push directly to either.
-- Feature branches merge into `develop` by PR. Releases are PRs from `develop` to `main`, tagged `vX.Y.Z`. Hotfixes branch from `main` and merge back into both.
+- Feature branches merge into `develop` by PR, with a squash merge.
+- Releases are PRs from `develop` to `main`, opened only at the end of a milestone, merged with a merge commit and tagged `vX.Y.Z`. The merge commit keeps the tip of `develop` as an ancestor of `main`, so the next release PR shows only new changes.
+- Hotfixes branch from `main`, merge into `main` with a merge commit and back into `develop` with a squash merge.
+- The rulesets enforce these merge methods ("protect develop": squash only; "protect main": merge commit only). PR titles follow Conventional Commits, because they become the squash or merge commit message.
 - Commit messages: Conventional Commits, for example `feat(api): add /v1/ask endpoint`, ending with `Refs #N`.
 - Never commit `.env` files or secrets. Each app (`api/`, `ingest/`, `web/`) has its own `.env.example`; update it when adding a variable. Never print secret values.
 

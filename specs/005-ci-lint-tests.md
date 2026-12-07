@@ -27,7 +27,7 @@ Every pull request into `develop` or `main` runs lint and tests automatically. A
 
 - `web/` job: the issue adds it once `web/` exists (v1 frontend ticket).
 - `ingest/` job: the ticket that creates `ingest/` adds it, with its required check, the same way as `web/`.
-- Allowing merge commits for release PRs from `develop` into `main`: separate board ticket.
+- Allowing merge commits for release PRs from `develop` into `main`: done as a separate commit in the verification PR (see open question 3).
 - Deploy workflows (staging and production), Docker image build, eval run, daily uptime check: separate tickets.
 - CI on push to `develop` or `main`: the PR run already covers it.
 - Testing on several Python versions, dependency update bots, README badge.
@@ -168,7 +168,7 @@ None. Resolved with the developer on 2026-12-07:
 
 1. **`ingest/` job:** the ticket that creates `ingest/` adds its job and required check, the same way as `web/`. This issue closes with `api/` only.
 2. **Who changes the ruleset:** the developer, in Settings → Rules, following the table in "Interface".
-3. **Release merge method:** a separate board ticket. The repo allows only squash and rebase merges, so a squash-merged release PR leaves `main` with a commit that `develop` lacks. That ticket must land before the first release (M3, Dec 20).
+3. **Release merge method:** the repo allowed only squash and rebase merges, so a squash-merged release PR would leave `main` with a commit that `develop` lacks. On 2026-12-07 the developer chose to fix this in the verification PR as a separate commit, with no ticket of its own, because it must land before the M0 release. The ruleset is split into "protect develop" (squash only) and "protect main" (merge commit only), both keeping the required check `api`. Merge commits are allowed in the repository settings, with the PR title as the merge commit message. The merge method for each kind of PR is in the CLAUDE.md Git rules.
 4. **"Branch must be up to date":** off. With one contributor a stale branch is rare.
 5. **The `Tests approved` gate:** this ticket has no pytest tests to approve, so approving the plan also counts as `Tests approved`. Step 0 commits the spec with that status.
 6. **The docs-only path is only checked after merge:** a PR runs the workflow file from its own merge commit, so a docs-only PR gets CI only once `ci.yml` is in `develop`. `/verify-spec` accepts the local check from step 2 for AC4's first half, and step 7 confirms it on a real PR right after the merge.
