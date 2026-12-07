@@ -71,6 +71,16 @@ Each app is self-contained; CI jobs run only when their folder changes. No monor
 - Models come from `.env`: answers `gemini-3.8-flash`, fallback `gemini-3.1-flash-lite`. Keep the model behind one small layer.
 - Every table has `created_at timestamptz not null default now()`. Tables: `documents`, `chunks`, `index_runs`, `questions`, `settings`, `rate_limits`.
 
+## Code style
+
+Functional core, imperative shell. This keeps Clean Architecture's dependency rule without its layers.
+
+- **Core:** pure functions over plain data (frozen dataclasses, Pydantic models). Examples: the "I don't know" decision, similarity, prompt building, source picking, chunking, rate-limit windows. Core modules never import `fastapi`, `google.genai`, Supabase or ONNX Runtime.
+- **Edges:** routes, the Gemini client, pgvector, the ONNX session. A small class or function holds the client; it is injected with `Depends` (Python) or passed in as an argument (TypeScript). Edges depend on the core, never the reverse.
+- **Coupling:** pass data between modules, not live objects. Add a `typing.Protocol` only when two real implementations exist (the v1 Gemini embedder and the v2 MiniLM embedder).
+- **Skip:** class hierarchies, abstract base classes, Repository/Service/Factory layers, and separate entity, use-case and adapter folders.
+- Ingest is a pipeline of functions (sitemap → pages → chunks → embeddings → upsert). In `web/`, pure logic lives in `lib/` and route handlers stay thin.
+
 ## Testing rules
 
 - Tests never call Gemini or Supabase. Inject them with `Depends` and replace them with fakes via `app.dependency_overrides` (Python) or mocks (TypeScript).
