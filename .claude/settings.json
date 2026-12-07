@@ -1,0 +1,43 @@
+{
+    "permissions": {
+      "allow": [
+        "Bash(gh issue view:*)",
+        "Bash(git status:*)",
+        "Bash(git diff:*)",
+        "Bash(git log:*)",
+        "Bash(pytest:*)",
+        "Bash(ruff:*)"
+      ],
+      "deny": [
+        "Bash(git add:*)",
+        "Bash(git commit:*)",
+        "Bash(git push:*)",
+        "Bash(git pull:*)",
+        "Bash(git fetch:*)",
+        "Bash(git checkout:*)",
+        "Bash(git switch:*)",
+        "Bash(git branch:*)",
+        "Bash(git merge:*)",
+        "Bash(git rebase:*)",
+        "Bash(git reset:*)",
+        "Bash(git restore:*)",
+        "Bash(git stash:*)",
+        "Bash(git tag:*)",
+        "Bash(git -C:*)",
+        "Bash(git rm:*)",
+        "Bash(git mv:*)",
+        "Bash(git clean:*)",
+        "Bash(git revert:*)",
+        "Bash(git cherry-pick:*)",
+        "Bash(git worktree:*)",
+        "Bash(git apply:*)",
+        "Bash(gh pr create:*)",
+        "Bash(gh pr merge:*)",
+        "Read(./.env)",
+        "Read(./**/.env)",
+        "Read(./**/.env.local)",
+        "Read(./**/.env.*.local)"
+      ]
+    }
+  }
+   

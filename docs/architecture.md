@@ -52,7 +52,8 @@ Every table has `created_at timestamptz not null default now()`.
 - Vercel (Next.js), Supabase (database and admin login), Cloud Run (FastAPI) in a European region on Google's free-tier list.
 - Cloud Run: 0 to 1 instances, 512 MB memory, budget alert on the billing account.
 - Docker image: slim Python, ONNX Runtime and the model file, no PyTorch. A cleanup rule keeps only recent images, to stay under Artifact Registry's free 0.5 GB.
-- GitHub Actions: lint and tests on every PR. On merge, Vercel deploys the frontend and an Action builds and deploys the API image. GitHub signs in to Google Cloud with Workload Identity Federation (no stored key file).
+- Two environments, each a GitHub Environment with its own Supabase project and secrets: `staging` and `production`. Merging to `develop` deploys to staging; merging the release PR from `develop` to `main` deploys to production, and that merge is the approval (no required reviewer on the environment). `.env` is local only and never committed.
+- GitHub Actions: lint and tests on every PR. On deploy, Vercel deploys the frontend and an Action builds and deploys the API image. GitHub signs in to Google Cloud with Workload Identity Federation (no stored key file).
 - A daily Action checks the live demo and keeps Supabase awake.
 
 ## 8. Quality and monitoring
@@ -73,3 +74,4 @@ Every table has `created_at timestamptz not null default now()`.
 
 - Dec 3, 2026: review changes. Cloud Run and ONNX Runtime, exact model names, `created_at` on every table, threshold per embedding model, chunks of about 200 tokens.
 - Dec 3, 2026: ingest job written in Python from v1 (from the ticket review).
+- Dec 4, 2026: staging and production environments (two Supabase projects); `develop` deploys to staging, `main` to production when the release PR is merged.
