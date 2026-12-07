@@ -13,7 +13,7 @@ Every ticket follows this flow. Do not skip steps or write code before the spec 
 1. Branch from `develop` (hotfixes from `main`): `type/NNN-slug` (NNN = zero-padded issue number; types: feat, fix, chore, spike, docs, test, refactor, hotfix).
 2. `/spec NNN`: draft `specs/NNN-slug.md` (same NNN-slug as the branch) from the issue using `specs/_template.md`. Stop and wait for the developer's approval.
 3. `/plan-from-spec NNN`: plan the change, mapping every step to an acceptance criterion. Stop and wait for approval.
-4. Tests first: write failing tests for each Given/When/Then criterion and run them to confirm they fail. Stop and wait for approval. Then implement until tests and lint pass.
+4. Tests first: write failing tests for each Given/When/Then criterion, marked `xfail(strict=True)`, and run them to confirm they xfail. Stop and wait for approval. Then implement one plan step at a time: remove that step's markers, run tests and lint, suggest the step's commit message and stop. Start the next step only after the developer has committed it (`git status` clean).
 5. `/verify-spec NNN`: check every criterion against a test or evidence; list gaps.
 6. The developer commits (Conventional Commits, `Refs #N`), pushes and opens a PR into `develop` with `Closes #N`. You may suggest the commit message.
 
@@ -71,10 +71,21 @@ Each app is self-contained; CI jobs run only when their folder changes. No monor
 - Models come from `.env`: answers `gemini-3.8-flash`, fallback `gemini-3.1-flash-lite`. Keep the model behind one small layer.
 - Every table has `created_at timestamptz not null default now()`. Tables: `documents`, `chunks`, `index_runs`, `questions`, `settings`, `rate_limits`.
 
+## Code style
+
+Functional core, imperative shell. This keeps Clean Architecture's dependency rule without its layers.
+
+- **Core:** pure functions over plain data (frozen dataclasses, Pydantic models). Examples: the "I don't know" decision, similarity, prompt building, source picking, chunking, rate-limit windows. Core modules never import `fastapi`, `google.genai`, Supabase or ONNX Runtime.
+- **Edges:** routes, the Gemini client, pgvector, the ONNX session. A small class or function holds the client; it is injected with `Depends` (Python) or passed in as an argument (TypeScript). Edges depend on the core, never the reverse.
+- **Coupling:** pass data between modules, not live objects. Add a `typing.Protocol` only when two real implementations exist (the v1 Gemini embedder and the v2 MiniLM embedder).
+- **Skip:** class hierarchies, abstract base classes, Repository/Service/Factory layers, and separate entity, use-case and adapter folders.
+- Ingest is a pipeline of functions (sitemap → pages → chunks → embeddings → upsert). In `web/`, pure logic lives in `lib/` and route handlers stay thin.
+
 ## Testing rules
 
 - Tests never call Gemini or Supabase. Inject them with `Depends` and replace them with fakes via `app.dependency_overrides` (Python) or mocks (TypeScript).
 - Every acceptance criterion in the spec maps to at least one test, named after the behaviour.
+- Unimplemented tests are committed marked `xfail(strict=True)` and import app code inside fixtures, so collection never fails. CI fails on any xfail marker, so develop and main never hold one.
 
 ## Constraints
 
