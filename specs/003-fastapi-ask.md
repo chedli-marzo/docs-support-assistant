@@ -1,6 +1,6 @@
 # Spec 003: `Spike: FastAPI /v1/ask calling Gemini, and free-tier limits`
 
-**Issue:** #3 · **Milestone:** M0 · **Status:** Spec approved (2026-12-05)
+**Issue:** #3 · **Milestone:** M0 · **Status:** Tests approved (2026-12-05)
 
 ## Goal
 
@@ -99,7 +99,49 @@ POST /v1/ask/stream
 
 ## Plan
 
-<Filled by /plan-from-spec once the spec is approved: numbered steps, each with the files it touches and the criteria it covers.>
+Estimated at about half a day, so no split is needed.
+
+1. **Failing tests and tooling** (tests for AC1 to AC4 and AC6 to AC9)
+   - `api/requirements.txt`: `fastapi`, `uvicorn`, `pydantic-settings`, `google-genai`. `api/requirements-dev.txt`: `pytest`, `httpx` (needed by `TestClient`), `ruff`. Each is pinned with `==` to the version pip installs.
+   - `api/pyproject.toml` holds `[project]` with `name`, `version` and `requires-python = ">=3.12"` (PEP 621 requires `name` and `version` once `[project]` exists), plus `[tool.pytest.ini_options] pythonpath = ["."]`, so `pytest` run from `api/` can import `app`.
+   - `api/.python-version` holds `3.12`, so pyenv or uv locally and `actions/setup-python` (`python-version-file`) in the future CI use the same version. The code needs at least 3.10 for `anext()`. `requires-python` is only metadata, which ruff reads as its target version; neither file stops `pytest` from running under another interpreter.
+   - `api/tests/test_ask.py` covers AC1, AC2 and AC6 to AC9. It defines a `FakeLLM` with an async `answer`, an async-generator `stream`, a list of the questions it received, and an option to raise. The fake is installed with `app.dependency_overrides[get_llm]` and the tests use `TestClient`.
+   - `api/tests/test_settings.py` covers AC3 and AC4. Each test calls `monkeypatch.delenv(name, raising=False)` for both variables, so it doesn't crash where a variable is unset. Each test also passes `_env_file` (a `tmp_path` file for AC3, `None` for AC4), so the developer's real shell variables or `api/.env` cannot leak in. The AC4 case with the model missing also asserts that the fake key's value does not appear in the error text (see step 2).
+   - Running `pytest` should fail every test with `ModuleNotFoundError` for `app`. AC7 is a negative check: an app with no CORS setup would also pass it, so it only proves something alongside AC6.
+   - Stop and wait for `Tests approved`.
+2. **Settings** (AC3, AC4, AC5): `api/app/settings.py`, `api/.env.example`.
+   - `Settings(BaseSettings)` with `env_file=".env"` has two fields. `gemini_api_key: SecretStr` prints as `**********` in str and repr (AC3). `gemini_model: str` has no default, so if either variable is missing, `ValidationError` names the field (AC4).
+   - `hide_input_in_errors=True` in the model config. Without it, a missing `GEMINI_MODEL` gives an error whose `input_value` holds the raw key, before `SecretStr` wraps it, and that error lands in the server log.
+   - `.env.example` holds `GEMINI_API_KEY=` and `GEMINI_MODEL=gemini-3.8-flash`.
+3. **Model layer** (AC1, AC2, AC9 on the real path): `api/app/llm.py`.
+   - `GeminiLLM(api_key, model)` holds one `genai.Client`. `answer` awaits `client.aio.models.generate_content` and returns `.text`. `stream` is an async generator over `await client.aio.models.generate_content_stream(...)` that yields each non-empty `chunk.text`.
+   - `get_llm()` uses `@lru_cache` to build `Settings()` and then `GeminiLLM`. Settings load on the first request, not at import, so route tests need no env variables.
+   - If a variable is missing, every request returns a plain 500, not 502, because the dependency fails before the route's error handling runs. The `ValidationError` naming the variable appears in the server log. This is acceptable for a spike. `lru_cache` does not cache the failure, so the next request after `api/.env` is fixed works without a restart.
+   - There is no Protocol or ABC: the fake just provides the same two methods.
+4. **Routes, validation, errors, CORS** (AC1, AC2, AC6 to AC9): `api/app/main.py`.
+   - `AskRequest.question: str = Field(max_length=1000)` plus a `field_validator` that rejects `not v.strip()`. A missing, non-string, empty, whitespace-only or too-long question returns 422 before the route runs, so the model layer is never called (AC8). The question is not stripped and reaches the model unchanged (AC1).
+   - `/v1/ask` awaits `llm.answer(...)`. On any exception it calls `logger.exception` on the server, then raises `HTTPException(502, "Model request failed")`, so the response body holds no key and no stack trace (AC9).
+   - `/v1/ask/stream` reads the first chunk with `await anext(chunks, "")` before it builds the response, so a failure at that point becomes the same 502. It then returns `StreamingResponse(first chunk + the rest, media_type="text/plain")`; Starlette adds `; charset=utf-8` (AC2).
+   - `CORSMiddleware(allow_origins=["http://localhost:3000"], allow_methods=["POST"], allow_headers=["Content-Type"])`. Starlette leaves out `Access-Control-Allow-Origin` for any other origin (AC6, AC7).
+5. **All tests and lint pass** (AC1 to AC4, AC6 to AC9): `cd api && ruff check . && ruff format --check . && pytest`.
+6. **Manual spike with a real key** (AC5, AC10). The developer runs this step because it needs their key.
+   - First, confirm the model names: in a REPL, list `client.models.list()` and check that `gemini-3.8-flash`, `gemini-3.1-flash-lite` and `gemini-embedding-2` are available to this key, with `embedContent` among the embedding model's supported actions. Google's docs list `gemini-embedding-2` as the stable ID on 2026-12-05.
+   - AC5: create `api/.env`. `git check-ignore -v api/.env` prints the `.env` rule, and `git status` does not list the file.
+   - Run `uvicorn app.main:app --reload` and call both endpoints with `curl` using `gemini-3.8-flash`. Switch `GEMINI_MODEL` to `gemini-3.1-flash-lite` only if that call fails.
+   - Vector size: run a one-off REPL snippet that is not committed. Call `client.models.embed_content(model="gemini-embedding-2", contents="test")` and print `len(...values)`, then repeat with `EmbedContentConfig(output_dimensionality=768)`.
+   - Note RPM, TPM and RPD for both models from aistudio.google.com/rate-limit, with the date you read them, because free-tier numbers change.
+   - Claude drafts the issue #3 comment from these results, and the developer posts it.
+7. **`/verify-spec 003`**: check every criterion against its test or evidence.
+
+**New dependencies:**
+- Runtime: `fastapi`, `uvicorn`, `pydantic-settings`, `google-genai`.
+- Dev: `pytest`, `httpx`, `ruff`.
+
+No `pytest-asyncio` is needed because `TestClient` is synchronous.
+
+**New env variables:** only the two listed in "Data changes".
+
+**Known limit (not a criterion):** if Gemini fails after the first chunk, the 200 response is already sent and the stream ends early. The v2 forwarding ticket decides the stream format and how errors appear in it.
 
 ## Open questions
 
@@ -114,8 +156,8 @@ None. Resolved with the developer on 2026-12-05:
 
 ## Done when
 
-- [ ] All criteria have passing tests
-- [ ] Lint passes
-- [ ] `/verify-spec` shows no gaps
-- [ ] Issue #3 comment with the recorded facts (AC10)
+- [x] All criteria have passing tests
+- [x] Lint passes
+- [x] `/verify-spec` shows no gaps (checked by hand on 2026-12-07)
+- [x] Issue #3 comment with the recorded facts (AC10)
 - [ ] PR into `develop` with `Closes #3`, reviewed and merged

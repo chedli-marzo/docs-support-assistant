@@ -48,9 +48,18 @@ RAG Q&A over n8n docs: the asker gets a streamed answer with 1 to 3 source links
 - **v2:** the answer path moves to FastAPI on Cloud Run; Next.js stays the frontend and forwards to it.
 - **Ingest:** Python from v1 onward, run as a GitHub Action (input: staging or production), started by the admin Re-index button.
 
-## Layout
+## Repo layout
 
-`web/` (Next.js), `api/` (FastAPI + `Dockerfile`), `ingest/` (Python), `eval/` (`questions.jsonl`, `run_eval.py`), `db/` (SQL migrations), `specs/` (one spec per ticket), `docs/` (PRD, architecture, ADRs), `.github/workflows/`.
+- `api/` — FastAPI service (Python). Own requirements, tests, .env.example.
+- `web/` — Next.js app (TypeScript). Added with the v1 frontend ticket.
+- `ingest/` — docs ingest job (Python), run as a GitHub Action.
+- `eval/` — test set (`questions.jsonl`) and scoring (`run_eval.py`).
+- `db/` — SQL migrations.
+- `specs/` — one spec per ticket (NNN-slug.md).
+- `docs/` — PRD, architecture, decisions.
+- `.github/workflows/` — CI and deploy.
+
+Each app is self-contained; CI jobs run only when their folder changes. No monorepo tooling.
 
 ## Invariants across components
 

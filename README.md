@@ -113,7 +113,16 @@ Pull requests run lint and tests. Merging to `develop` deploys staging. A releas
 
 ## Project layout
 
-`web/` Next.js · `api/` FastAPI · `ingest/` docs loading · `eval/` test set and scoring · `db/` migrations · `specs/` one spec per ticket · `docs/` PRD, architecture, decisions
+- `api/` — FastAPI service (Python). Own requirements, tests, .env.example.
+- `web/` — Next.js app (TypeScript). Added with the v1 frontend ticket.
+- `ingest/` — docs ingest job (Python), run as a GitHub Action.
+- `eval/` — test set (`questions.jsonl`) and scoring (`run_eval.py`).
+- `db/` — SQL migrations.
+- `specs/` — one spec per ticket (NNN-slug.md).
+- `docs/` — PRD, architecture, decisions.
+- `.github/workflows/` — CI and deploy.
+
+Each app is self-contained; CI jobs run only when their folder changes. No monorepo tooling.
 
 ## Licence
 
