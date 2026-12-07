@@ -27,7 +27,7 @@ Every pull request into `develop` or `main` runs lint and tests automatically. A
 
 - `web/` job: the issue adds it once `web/` exists (v1 frontend ticket).
 - `ingest/` job: the ticket that creates `ingest/` adds it, with its required check, the same way as `web/`.
-- Allowing merge commits for release PRs from `develop` into `main`: separate board ticket.
+- Allowing merge commits for release PRs from `develop` into `main`: done as a separate commit in the verification PR (see open question 3).
 - Deploy workflows (staging and production), Docker image build, eval run, daily uptime check: separate tickets.
 - CI on push to `develop` or `main`: the PR run already covers it.
 - Testing on several Python versions, dependency update bots, README badge.
@@ -88,7 +88,7 @@ This ticket is configuration, so each criterion is checked with evidence from re
 
 | Criterion | Test |
 | --- | --- |
-| AC1 | Evidence: this PR's Checks tab shows the `CI` run. A draft PR into `main`, closed without merging, also shows it. |
+| AC1 | Evidence: this PR's Checks tab shows the `CI` run. For `main`, the M0 release PR (`develop` → `main`) shows it. |
 | AC2 | Evidence: the run log of this PR's `api` job shows Python 3.12.x and the three commands passing. The repo has no Actions secrets (`gh secret list` is empty). |
 | AC3 | Evidence: a scratch PR with three commits pushed one at a time (an unused import, then a badly formatted line, then `assert False` in a test). Each run goes red at the matching step. |
 | AC4 | Evidence: a scratch PR that changes only `docs/` shows `api` as skipped and `gh pr view --json mergeStateStatus` returns `CLEAN`. This PR, which changes `ci.yml`, shows `api` running. |
@@ -129,7 +129,7 @@ This should take about half a day, so the ticket does not need splitting. It is 
    - Open this PR into `develop` as a draft, with `Closes #5`.
      - The PR changes `ci.yml`, so the `api` job runs (AC4, second half).
      - The run log shows Python 3.12.x and every step passing, and `gh secret list` is empty (AC2).
-   - Open a second draft PR from this branch into `main`. Close it without merging once its run appears (AC1).
+   - AC1 for `main` is checked on the M0 release PR, not here (see open question 7).
    - Run `grep -nE 'pull_request|permissions|contents' .github/workflows/ci.yml` (AC7).
 
 4. **Turn on the ruleset** (AC5, AC6). No commit: this is a repository setting. Do it after step 3, so the `api` check has reported once and appears in the picker.
@@ -168,15 +168,40 @@ None. Resolved with the developer on 2026-12-07:
 
 1. **`ingest/` job:** the ticket that creates `ingest/` adds its job and required check, the same way as `web/`. This issue closes with `api/` only.
 2. **Who changes the ruleset:** the developer, in Settings → Rules, following the table in "Interface".
-3. **Release merge method:** a separate board ticket. The repo allows only squash and rebase merges, so a squash-merged release PR leaves `main` with a commit that `develop` lacks. That ticket must land before the first release (M3, Dec 20).
+3. **Release merge method:** the repo allowed only squash and rebase merges, so a squash-merged release PR would leave `main` with a commit that `develop` lacks. On 2026-12-07 the developer chose to fix this in the verification PR as a separate commit, with no ticket of its own, because it must land before the M0 release. The ruleset is split into "protect develop" (squash only) and "protect main" (merge commit only), both keeping the required check `api`. Merge commits are allowed in the repository settings, with the PR title as the merge commit message. The merge method for each kind of PR is in the CLAUDE.md Git rules.
 4. **"Branch must be up to date":** off. With one contributor a stale branch is rare.
-
 5. **The `Tests approved` gate:** this ticket has no pytest tests to approve, so approving the plan also counts as `Tests approved`. Step 0 commits the spec with that status.
 6. **The docs-only path is only checked after merge:** a PR runs the workflow file from its own merge commit, so a docs-only PR gets CI only once `ci.yml` is in `develop`. `/verify-spec` accepts the local check from step 2 for AC4's first half, and step 7 confirms it on a real PR right after the merge.
+7. **AC1 for `main`:** a PR from `develop` into `main` is a release, and releases happen only at the end of a milestone, never within a ticket. The M0 release PR provides the evidence, and `/verify-spec` marks it as deferred until then.
+
+## Verification
+
+Checked by hand on 2026-12-07. The `/verify-spec` skill does not exist yet. PR #22 added the workflow, and scratch PR #23 was closed without merging.
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| AC1 | ✅ `develop`, ⏳ `main` | [Run 47809629980](https://github.com/chedli-marzo/docs-support-assistant/actions/runs/47809629980) is a `pull_request` run on PR #22 into `develop`. For `main`, the evidence is deferred to the M0 release PR (open question 7). |
+| AC2 | ✅ | The same run: `Successfully set up CPython (3.12.16)`, and install, ruff check, ruff format, the xfail check and pytest all succeeded. `gh secret list` is empty. |
+| AC3 | ✅ | PR #23. `03886e4` failed at Ruff check (``F401 `os` imported but unused``). `7608b0f` failed at Ruff format (`File would be reformatted`). `76482e8` failed at Pytest (`1 failed, 21 passed`). The later steps were skipped each time. |
+| AC4 | ✅ | PR #22 changed `ci.yml` and `specs/` but not `api/`, and `api` ran. PR #23 at `35ebe16` changed only `docs/architecture.md`: `changes` passed, `api` was skipped, and `mergeStateStatus` was `CLEAN`. |
+| AC5 | ✅ | The rules API lists `deletion`, `non_fast_forward`, `pull_request` and `required_status_checks` for both `develop` and `main`. The ruleset shows `enforcement: active`, `bypass_actors: []`, `current_user_can_bypass: never`, and required check `api` with source GitHub Actions (15368). |
+| AC6 | ✅ | PR #23 was `BLOCKED` while the `03886e4` run was in progress and after each red run. At `d04f5fa`, with every step green, it was `CLEAN` with no approving review. |
+| AC7 | ✅ | `ci.yml` line 4 is `pull_request:` and lines 7 to 8 are `permissions: contents: read`. There is no `pull_request_target`. |
+| AC8 | ✅ | PR #23 at `6306974` failed at "No xfail markers", which printed `tests/test_ask.py:68:@pytest.mark.xfail(strict=True, ...)`. Pytest was skipped. |
+
+**Gaps:** one, AC1 for `main`, which is deferred and accepted (open question 7).
+
+**Deviations from the plan:**
+
+- PR #22 was merged before verification. Its description had no `Closes #5`, and its squash commit (`Chore/005 ci lint tests (#22)`) does not follow Conventional Commits. The follow-up PR with this verification closes #5.
+- Step 5 took 6 commits instead of 5. If the 5th commit had undone every change, the PR would have changed no files and `api` would have been skipped, so `d04f5fa` kept a harmless comment in `api/` to get a green run. The 6th commit (`35ebe16`) made the PR docs-only, which replaced step 7's separate PR after the merge.
+- Step 4 needed a second try, because the first change to the ruleset was not saved.
+
+**Known limit:** the xfail check matches the text `xfail` anywhere in `api/tests`, test names included. A false match blocks the merge, which is the safe direction. If one ever does, narrow the pattern to `mark.xfail` and `pytest.xfail(`.
 
 ## Done when
 
-- [ ] Every criterion has its evidence
-- [ ] `ruff` and `pytest` pass in CI on this PR
-- [ ] `/verify-spec` shows no gaps
+- [x] Every criterion has its evidence (AC1 for `main` deferred, see open question 7)
+- [x] `ruff` and `pytest` pass in CI on this PR
+- [x] `/verify-spec` shows no gaps (checked by hand on 2026-12-07; one accepted deferral)
 - [ ] PR into `develop` with `Closes #5`
