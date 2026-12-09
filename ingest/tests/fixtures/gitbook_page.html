@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<!-- Hand-written test page in the structure of a GitBook docs page (checked on
+     docs.n8n.io, 2026-12-09). The text is made up. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Retries | Flow logic | Example Docs</title>
+<style>.is-hidden { display: none }</style>
+<script>window.siteConfig = { build: "a1b2c3" };</script>
+</head>
+<body>
+<header class="site-header">
+  <a href="/">Example Docs</a>
+  <nav aria-label="Site sections"><a href="/build">Build</a> <a href="/deploy">Deploy</a></nav>
+</header>
+<div class="layout">
+  <aside class="sidebar">
+    <nav><a href="/flow-logic">Flow logic</a> <a href="/flow-logic/retries">Retry failed nodes</a></nav>
+  </aside>
+  <main id="gitbook-main-content" class="relative min-w-0 flex-1">
+    <div class="min-w-0 grow">
+      <header class="max-w-3xl mx-auto">
+        <div class="float-right"><button type="button">On this page</button></div>
+        <nav aria-label="Breadcrumb"><a href="/flow-logic">Flow logic</a></nav>
+        <h1 class="text-2xl font-bold">Retry failed nodes</h1>
+      </header>
+      <div class="contents">
+        <div class="flex flex-col">
+          <p>A node can run again when it fails.</p>
+          <h2 id="retry-on-fail" class="heading">Retry On Fail<a href="#retry-on-fail" aria-label="Direct link to heading"><svg viewBox="0 0 24 24"><path d="M0 0h24v24H0z"></path></svg></a></h2>
+          <p>Open the node's <code>Settings</code> tab and turn on <strong>Retry On Fail</strong>.</p>
+          <ul>
+            <li><p>Max Tries: how many times the node runs.</p></li>
+            <li><p>Wait Between Tries: the pause in milliseconds.</p></li>
+          </ul>
+          <h3 class="heading">Good to know</h3>
+          <p>Retries count as separate executions.</p>
+          <!--$?--><template id="B:1"></template><!--/$-->
+          <h3 id="limits" class="heading">Limits<a href="#limits" aria-label="Direct link to heading"><svg viewBox="0 0 24 24"></svg></a></h3>
+          <div role="table">
+            <div role="row"><div role="columnheader">Setting</div><div role="columnheader">Maximum</div></div>
+            <div role="row"><div role="cell">Max Tries</div><div role="cell">5</div></div>
+          </div>
+          <h2 id="see-also" class="heading">See also<a href="#see-also" aria-label="Direct link to heading"><svg viewBox="0 0 24 24"></svg></a></h2>
+          <h2 id="error-workflows" class="heading">Error workflows<a href="#error-workflows" aria-label="Direct link to heading"><svg viewBox="0 0 24 24"></svg></a></h2>
+          <p>An error workflow runs when the last try fails.</p>
+        </div>
+      </div>
+    </div>
+    <div class="max-w-3xl mx-auto">
+      <a href="/flow-logic"><svg viewBox="0 0 24 24"></svg><div><span>Previous</span><span>Flow logic</span></div></a>
+      <a href="/flow-logic/error-workflows"><svg viewBox="0 0 24 24"></svg><div><span>Next</span><span>Error workflows</span></div></a>
+    </div>
+    <div class="max-w-3xl mx-auto">
+      <p class="text-sm">Last updated <time dateTime="2026-11-09T10:00:00.000Z">1 month ago</time></p>
+      <div class="flex"><span>Was this helpful?</span><button type="button">Yes</button><button type="button">No</button></div>
+    </div>
+  </main>
+</div>
+<footer class="site-footer"><p>Example Docs footer</p></footer>
+<div hidden id="S:1"><div class="code-block"><button type="button">Copy</button><pre><code><span class="highlight-line">const tries = 3;
+</span><span class="highlight-line">await retry(tries);
+</span></code></pre></div></div>
+<script>$RC("B:1","S:1")</script>
+</body>
+</html>
