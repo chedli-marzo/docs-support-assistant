@@ -269,10 +269,39 @@ Resolved by the developer on 2026-12-09:
 6. **The `Tests approved` gate:** docs-only ticket, so plan approval is the only gate.
 7. **ADR 0007, functional core and imperative shell:** added to #6 on 2026-12-09 at the developer's request, after the spec was approved, although the issue lists six records. It is the decision a code reviewer asks about first, and it adds about an hour. The rules stay in `CLAUDE.md` → "Code style", unchanged; the record gives the reasons and links there. #28 now numbers its records from 0008.
 
+## Verification
+
+Checked by hand on 2026-12-09, at `7613dfe`, on [PR #29](https://github.com/chedli-marzo/docs-support-assistant/pull/29). The `/verify-spec` command is not installed in this session.
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| AC1 | ✅ | §1 System (line 5), §2 Answer flow (line 36), §3 Loading the docs (line 40) and §7 Hosting and deploy (line 168) are present. §2, §3 and §7 were reread against the invariants in step 3 and needed no change. |
+| AC2 | ✅ content, ⏳ rendering | The v1 diagram (lines 9 to 18) and the v2 diagram (lines 22 to 34) have every component AC2 lists, and v2 has one MiniLM-on-ONNX node shared by the API and the ingest. The developer still has to confirm that GitHub draws both on PR #29. |
+| AC3 | ✅ | `ls docs/adr` prints exactly the seven files listed in AC3. |
+| AC4 | ✅ | Every record has Context, Decision, Alternatives considered and Consequences, in that order. The `Date` and `Status` greps print nothing. Each Consequences names a cost: 0001 the 2-project limit and the tie to Supabase Auth; 0002 the answer path written twice; 0003 two languages from v1; 0004 a billing account and more setup; 0005 our own tokenizing and pooling, and re-embedding on a new export; 0006 the tight free tier; 0007 a boundary kept only by review. |
+| AC5 | ✅ content, ⏳ PR table | Each number cites S1, S2 or S5, or the PRD or architecture section it comes from. ADR 0004 quotes no Cloud Run figures (S3) and ADR 0005 no footprint (S4). v2 is written as planned everywhere. The table of numbers and their sources is not in PR #29's description yet. |
+| AC6 | ✅ | `Open items for the spike` matches 0 lines. `## Spike results (#3, 2026-12-07)` matches 1 line and links the issue #3 comment. |
+| AC7 | ✅, ⏳ anchor clicks | The header links `prd.md` and `adr/`. §10 lists all seven records, and the `0007-functional-core-imperative-shell` grep matches 2 lines (§9 and §10). `Technical Decisions pages` and `notion` match nothing in `docs/`. The revision history has the #6 entry. All 49 relative links and anchors resolve under a one-off check that uses GitHub's anchor rules. The 4 external links (Supabase, Render, Cloud Run, issue #3) returned HTTP 200 on 2026-12-09. The developer still has to click the anchor links on GitHub. |
+| AC8 | ❌ now, ⏳ at merge | PR #29 targets `develop`. [CI run 48287973528](https://github.com/chedli-marzo/docs-support-assistant/actions/runs/48287973528): `changes` succeeded and `api` was skipped, and `mergeStateStatus` is `CLEAN`. **Gaps:** the title `Docs/006 architecture adrs` is not Conventional Commits, and the description is empty, so it has no `Closes #6`. The squash merge and closing #6 are checked at merge, with no commit after it. |
+
+**Gaps:**
+
+1. PR #29's title and description (AC8, and the AC5 table): fix with `gh pr edit` before merging.
+2. The developer confirms that the Mermaid diagrams draw (AC2) and that the anchor links work (AC7) on PR #29.
+
+**Deviations from the plan:**
+
+- Steps 6 and 7 went into one commit (`7613dfe`), at the developer's request.
+- Claude ran no Mermaid render check in step 3 and no `npx markdown-link-check` in step 8, because the auto-mode permission check blocked running `npx` packages. In their place: the developer's preview at step 3, the one-off link and anchor check, and `curl` on the 4 external links.
+- Someone merged `develop` into the branch on GitHub (`6753bbc`, a merge that changed no files) before the push. The local commits for steps 4 to 7 were rebased onto it, so their hashes changed (`c1ff8bf`, `dd94d47`, `7613dfe`).
+- PR #29 was opened ready for review, not as a draft, and without the drafted title and description.
+
+**Known limits:** ADR 0004 quotes no Cloud Run free-tier figures. ADR 0005's footprint numbers wait for the v2 Docker image ticket, which does not exist yet; when it is written, its acceptance criteria must include that measurement.
+
 ## Done when
 
 - [ ] Every criterion has its evidence
-- [ ] CI is green on the PR (`api` skipped, docs only)
+- [x] CI is green on the PR (`api` skipped, docs only)
 - [ ] `/verify-spec` shows no gaps
 - [ ] PR into `develop` with `Closes #6`
 - [ ] Follow-up ticket #28 for the remaining Notion decisions is in the board's "Later" column, and numbers its records after 0007
