@@ -41,7 +41,13 @@ The developer reviews and owns the code. Explain your reasoning, keep changes to
 - Test: `pytest` (one test: `pytest tests/test_ask.py::test_name`)
 - Lint: `ruff check . && ruff format --check .`
 
-Add `web/`, `ingest/` and `eval/` commands here when they land.
+`ingest/` (docs ingest job, Python 3.12):
+
+- Install: `cd ingest && python -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt -r requirements-dev.txt`
+- Test: `pytest` (one test: `pytest tests/test_chunks.py::test_name`)
+- Lint: `ruff check . && ruff format --check .`
+
+Add `web/` and `eval/` commands here when they land.
 
 ## What it is
 
