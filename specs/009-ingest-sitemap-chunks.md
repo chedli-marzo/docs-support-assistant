@@ -383,9 +383,53 @@ Not part of this ticket. Raise them when drafting these specs.
 - **#10:** `RunResult.chunked` pairs each `Page` (`url`, `title`, `content_hash`) with its chunks for the `documents` upsert. `RunResult.urls` is the full sitemap list, for deleting pages that left it (decision 5). Failed pages are in `RunResult.failed` and keep their stored rows.
 - **#11:** a full run downloads about 900 MB. Step 10 measures how long it takes.
 
+## Verification
+
+Checked by hand on 2026-12-09, because the `/verify-spec` skill does not exist yet. Claude ran the tests, the lint, the sitemap count and the checks on real pages. The developer ran the full run against staging, because it needs the database URL, and pasted the output.
+
+- **PR 1:** #33, merged on 2026-12-09 as `44dc005`. CI run [48334140512](https://github.com/chedli-marzo/docs-support-assistant/actions/runs/48334140512) on `85b33e6`: `changes`, `api` and `ingest` passed.
+- **PR 2:** #34, at `e93f23f`. CI run [48345426945](https://github.com/chedli-marzo/docs-support-assistant/actions/runs/48345426945): `changes` and `ingest` passed, `api` skipped.
+- **Tests:** `pytest -v` in `ingest/` gives 33 passed (31 test functions, one with 3 cases), no xfail markers, and `ruff check .` and `ruff format --check .` are clean. No test touches the network or the database.
+- **Real run:** `time python -m ingest` from `ingest/`, with the staging `SUPABASE_DB_URL`, printed:
+
+  ```text
+  sitemap https://docs.n8n.io/sitemap.xml: 1443 pages
+  processed 1442 (unchanged 0, chunked 1442), failed 1, chunks 15663, max tokens 200
+  failed https://docs.n8n.io/connect/n8n-api/models: no main text
+  python3 -m ingest  86.14s user 1.47s system 12% cpu 11:46.66 total
+  ```
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| AC1 | ✅ | `test_sitemap_index_is_followed_to_every_page` and `test_off_site_and_duplicate_urls_are_dropped` pass. **Real run:** the summary's sitemap URL comes from staging's `settings.docs_base_url`, and it lists 1,443 pages. `curl` of the same sitemap on the same day: 10 child sitemaps, 1,443 `<loc>`, all unique, none on another host. |
+| AC2 | ✅ | `test_unreadable_sitemap_stops_the_run` (HTTP error, not XML, a child sitemap's HTTP error), `test_empty_sitemap_stops_the_run`, `test_missing_settings_row_stops_the_run`, `test_unset_database_url_stops_the_run` and `test_database_error_hides_the_url` pass. In each, the exit code is `1`, stderr is one line, and no page is fetched. **Real command:** with `SUPABASE_DB_URL=postgresql://postgres:not-a-secret@127.0.0.1:1/postgres`, it printed `can't read the database (OperationalError)` and exited `1`; the output holds neither `not-a-secret`, `127.0.0.1` nor `postgresql://`. With no URL and no `.env`, it printed `SUPABASE_DB_URL is not set`. |
+| AC3 | ✅ | `test_main_text_drops_navigation_and_page_chrome`, `test_title_comes_from_h1` and `test_streamed_blocks_are_put_back_in_place` pass. On the real "Error handling" and "Google Sheets" pages, no "Last updated", "Previous", "Was this helpful", "Copy" or "Direct link" text is left. "On this page" appears only in a Google Sheets paragraph that is real body text. The streamed code blocks are back in place. |
+| AC4 | ✅ | `test_each_anchored_heading_starts_a_section`, `test_text_before_first_heading_has_no_anchor` and `test_heading_without_id_stays_in_current_section` pass. |
+| AC5 | ✅ | `test_short_section_is_one_chunk`, `test_long_section_splits_at_block_boundaries`, `test_oversized_block_splits_by_lines_then_words`, `test_no_chunk_exceeds_200_tokens`, `test_chunks_keep_all_body_text_in_order` and `test_token_counter_turns_off_shipped_truncation` pass. **Real run:** `max tokens 200` over 15,663 chunks. |
+| AC6 | ✅ | `test_chunk_keeps_page_url_and_anchor`, `test_token_count_includes_prefix` and `test_heading_only_section_makes_no_chunk` pass. **Real pages:** on 3 pages drawn at random (seed 9: Bitly credentials, Handle rate limits, Mailjet Trigger) and on Google Sheets and Slack, all 28 chunks with an anchor name an `id` of an `h2` to `h6` in that page's HTML, and that heading's text is the heading in the chunk's first line. For example, `…/handle-rate-limits#use-loop-over-items-and-wait` starts `Handle rate limits > Use Loop Over Items and Wait`. Chunks before the first heading have no anchor and link to the page. |
+| AC7 | ✅ | `test_chunk_starts_with_page_title_and_heading` and `test_chunk_before_first_heading_starts_with_page_title` pass. **Real pages:** the "Operations" chunks start with `Google Sheets > Operations` and `Slack > Operations`. |
+| AC8 | ✅ | `test_unchanged_page_is_skipped`, `test_changed_or_new_page_is_chunked` and `test_hash_ignores_markup_outside_main_text` pass, and `test_processed_and_failed_add_up_to_pages_listed` shows the run skipping an unchanged page. The real run has `unchanged 0`, as expected: nothing writes `documents` until #10. |
+| AC9 | ✅ | `test_failed_page_is_reported_and_run_continues`, `test_page_without_main_text_is_reported` and `test_processed_and_failed_add_up_to_pages_listed` pass. **Real run:** 1,442 processed + 1 failed = 1,443 listed, exit `0`. The failed page, `/connect/n8n-api/models`, is a generated schema index: its 44 entries are collapsed buttons ("auditVersion.generated Show properties"), and the properties are not in the HTML, so there is no text to answer from. |
+| AC10 | ✅ | PR 1's `ingest` check passed on `85b33e6`. The developer's rules API output, checked again by Claude: `required_status_checks` lists `api` and `ingest` for both `develop` and `main`. On PR 2, `ingest` ran and `api` was skipped, so the per-folder filter works; step 4 also checked it on sample file lists. `CLAUDE.md` → Commands lists the `ingest/` install, run, test and lint commands. |
+
+**Gaps:**
+
+- **Open: PR #34 has the title `Feat/009 ingest run`, an empty description and no closing issue.** It must become `feat(ingest): read the sitemap and run the ingest command`, with the description that starts `Closes #9`, before the squash merge, or #9 stays open and the squash commit gets the wrong title.
+- **Can't be fixed: #33 landed on `develop` as `Feat/009 ingest sitemap chunks (#33)`, with no body, so without `Refs #9`.** `develop` takes only squash merges and blocks force-pushes. A required check on PR titles would stop this from happening again; it needs its own ticket.
+
+**Deviations from the plan:**
+
+- **Tests added beyond the spec's test plan:** `test_streamed_blocks_are_put_back_in_place`, `test_token_counter_turns_off_shipped_truncation` and `test_database_error_hides_the_url` (listed in the plan), `test_unset_database_url_stops_the_run` (step 6, AC2's unset case) and `test_database_url_is_read_from_dotenv` (step 9; it xfailed first).
+- **`Settings` uses `extra="ignore"`** (step 9). By default, pydantic-settings refuses unknown keys in `.env`, so the `GEMINI_API_KEY` line in `ingest/.env` would have stopped every real run with "SUPABASE_DB_URL is not set". An empty `SUPABASE_DB_URL=` also counts as not set.
+- **Exceptions.** The page loop catches only `FetchError` and `ValueError` ("no main text"), not every exception as first written: ruff's default rules flag a broad `except` (BLE001), and the spec lists only those failures. The real run met no other error. The database read in `main` does catch every exception, with `# noqa: BLE001`, because any error message may hold parts of the URL.
+- **The tokenizer comes with its Apache-2.0 `LICENSE`** (step 3). Committing the file redistributes it, and §4(a) of the license requires a copy.
+- **An `h1` inside the body also ends a line** (step 2), in case a page has one there. Sections still start only at `h2` to `h6`.
+- **Markers.** The AC2 tests check the exit code, so they run through `main`, and their markers came off in step 9, not step 8 (the plan was updated in step 6).
+- **Commits.** Step 7 landed as two commits with the same message (`a4837e2` with `sitemap.py`, `50393ac` with the test and the spec); the squash merge folds them. The Status line for each PR's tests was committed one step late (in steps 2 and 7), because it was set after the developer had staged the files.
+
 ## Done when
 
-- [ ] PR 1: AC3 to AC8 and AC10 have passing tests or evidence, lint passes, the `ingest` check is required, PR into `develop` with `Refs #9`
-- [ ] PR 2: AC1, AC2 and AC9 have passing tests, the real-run evidence is recorded, lint passes
-- [ ] `/verify-spec` shows no gaps
-- [ ] PR 2 into `develop` with `Closes #9`
+- [x] PR 1: AC3 to AC8 and AC10 have passing tests or evidence, lint passes, the `ingest` check is required, PR into `develop` (#33; merged without `Refs #9`, see Gaps)
+- [x] PR 2: AC1, AC2 and AC9 have passing tests, the real-run evidence is recorded, lint passes
+- [ ] `/verify-spec` shows no gaps (checked by hand on 2026-12-09; one open: the PR #34 title)
+- [ ] PR 2 into `develop` with `Closes #9` (#34, once its title and description are fixed)
