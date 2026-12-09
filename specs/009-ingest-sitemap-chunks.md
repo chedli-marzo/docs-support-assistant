@@ -299,7 +299,7 @@ Tests use the real token counter where the count matters (AC5's limit, AC6's `to
      - `SUPABASE_DB_URL` is set with `monkeypatch.setenv`.
    - The tests:
      - AC1: `test_off_site_and_duplicate_urls_are_dropped` (in `test_sitemap.py`), `test_sitemap_index_is_followed_to_every_page` (in `test_run.py`; it includes a URL listed in two child sitemaps).
-     - AC2: `test_unreadable_sitemap_stops_the_run`, `test_empty_sitemap_stops_the_run`, `test_missing_settings_row_stops_the_run`, `test_database_error_hides_the_url` (added: a unit version of the spec's evidence; the fake raises an error whose message holds a host, a user and a password, and the output holds none of them).
+     - AC2: `test_unreadable_sitemap_stops_the_run` (three cases: the sitemap returns an HTTP error, isn't XML, or a child sitemap fails), `test_empty_sitemap_stops_the_run`, `test_missing_settings_row_stops_the_run`, `test_unset_database_url_stops_the_run` (added while writing the tests: AC2's unset case), `test_database_error_hides_the_url` (added: a unit version of the spec's evidence; the fake raises an error whose message holds the whole fake URL, and the output holds no part of it). All AC2 tests run through `main`, so they check the exit code, the one-line message and that no page is fetched.
      - AC9: `test_failed_page_is_reported_and_run_continues`, `test_page_without_main_text_is_reported`, `test_processed_and_failed_add_up_to_pages_listed`. The last one includes an unchanged page, which also shows AC8 at the level of the run.
    - The spec's Status becomes `Tests approved (PR 1 <date>, PR 2 <date>)` in this commit.
    - Commit: `test(ingest): add failing tests for the sitemap and the run` / `Refs #9`
@@ -324,7 +324,7 @@ Tests use the real token counter where the count matters (AC5's limit, AC6's `to
      - `failed`: a list of `(url, reason)`
      - `processed`: computed, `unchanged + len(chunked)`
    - `summary(result)` returns the Interface's text.
-   - Remove the markers on the AC1 index test, the two AC2 sitemap tests and the three AC9 tests.
+   - Remove the markers on `test_sitemap_index_is_followed_to_every_page`, `test_page_without_main_text_is_reported` and `test_processed_and_failed_add_up_to_pages_listed`. The AC2 tests and `test_failed_page_is_reported_and_run_continues` also call `main`, so they wait for step 9.
    - Commit: `feat(ingest): run extraction and chunking over every sitemap page` / `Refs #9`
 
 9. **The command** (the settings and database half of AC2).
@@ -338,7 +338,7 @@ Tests use the real token counter where the count matters (AC5's limit, AC6's `to
      - No row: "settings has no row".
      - A `SitemapError`: its message.
    - Otherwise `main` prints the summary to stdout and returns `0`.
-   - Remove the last two markers. `grep -rn xfail ingest/tests` prints nothing.
+   - Remove the last markers: the AC2 tests and `test_failed_page_is_reported_and_run_continues`. `grep -rn xfail ingest/tests` prints nothing.
    - Commit: `feat(ingest): add the ingest command with settings from Supabase` / `Refs #9`
 
 10. **Real run** (evidence for AC1, AC2, AC5, AC6, AC7, AC9). No commit: the results go into the Verification section in step 11.
