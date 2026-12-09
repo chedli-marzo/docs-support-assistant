@@ -276,18 +276,19 @@ Checked by hand on 2026-12-09, at `7613dfe`, on [PR #29](https://github.com/ched
 | Criterion | Result | Evidence |
 | --- | --- | --- |
 | AC1 | ✅ | §1 System (line 5), §2 Answer flow (line 36), §3 Loading the docs (line 40) and §7 Hosting and deploy (line 168) are present. §2, §3 and §7 were reread against the invariants in step 3 and needed no change. |
-| AC2 | ✅ content, ⏳ rendering | The v1 diagram (lines 9 to 18) and the v2 diagram (lines 22 to 34) have every component AC2 lists, and v2 has one MiniLM-on-ONNX node shared by the API and the ingest. The developer still has to confirm that GitHub draws both on PR #29. |
+| AC2 | ✅ | The v1 diagram (lines 9 to 18) and the v2 diagram (lines 22 to 34) have every component AC2 lists, and v2 has one MiniLM-on-ONNX node shared by the API and the ingest. The developer confirmed on 2026-12-09 that GitHub draws both on PR #29. |
 | AC3 | ✅ | `ls docs/adr` prints exactly the seven files listed in AC3. |
 | AC4 | ✅ | Every record has Context, Decision, Alternatives considered and Consequences, in that order. The `Date` and `Status` greps print nothing. Each Consequences names a cost: 0001 the 2-project limit and the tie to Supabase Auth; 0002 the answer path written twice; 0003 two languages from v1; 0004 a billing account and more setup; 0005 our own tokenizing and pooling, and re-embedding on a new export; 0006 the tight free tier; 0007 a boundary kept only by review. |
 | AC5 | ✅ | Each number cites S1, S2 or S5, or the PRD or architecture section it comes from. ADR 0004 quotes no Cloud Run figures (S3) and ADR 0005 no footprint (S4). v2 is written as planned everywhere. PR #29's description has the table of numbers and their sources. |
 | AC6 | ✅ | `Open items for the spike` matches 0 lines. `## Spike results (#3, 2026-12-07)` matches 1 line and links the issue #3 comment. |
-| AC7 | ✅, ⏳ anchor clicks | The header links `prd.md` and `adr/`. §10 lists all seven records, and the `0007-functional-core-imperative-shell` grep matches 2 lines (§9 and §10). `Technical Decisions pages` and `notion` match nothing in `docs/`. The revision history has the #6 entry. All 49 relative links and anchors resolve under a one-off check that uses GitHub's anchor rules. The 4 external links (Supabase, Render, Cloud Run, issue #3) returned HTTP 200 on 2026-12-09. The developer still has to click the anchor links on GitHub. |
+| AC7 | ✅ | The header links `prd.md` and `adr/`. §10 lists all seven records, and the `0007-functional-core-imperative-shell` grep matches 2 lines (§9 and §10). `Technical Decisions pages` and `notion` match nothing in `docs/`. The revision history has the #6 entry. All 49 relative links and anchors resolve under a one-off check that uses GitHub's anchor rules. The 4 external links (Supabase, Render, Cloud Run, issue #3) returned HTTP 200 on 2026-12-09. The developer clicked the anchor links on PR #29 on 2026-12-09, and they work. |
 | AC8 | ✅ so far, ⏳ at merge | PR #29 targets `develop`, and its title is `docs(architecture): add system diagrams and decision records`. GitHub links it to close #6. [CI run 48287973528](https://github.com/chedli-marzo/docs-support-assistant/actions/runs/48287973528): `changes` succeeded and `api` was skipped, and `mergeStateStatus` is `CLEAN`. The squash merge and closing #6 are checked at merge, with no commit after it. |
 
 **Gaps:**
 
-1. The developer confirms that the Mermaid diagrams draw (AC2) and that the anchor links work (AC7) on PR #29.
-2. Fixed on 2026-12-09: PR #29 was opened with the title `Docs/006 architecture adrs` and an empty description. `gh pr edit` set the Conventional Commits title and the drafted description, which has `Closes #6` and the sources table.
+None open. AC8's merge and the closing of #6 are checked at merge, as planned.
+
+- Fixed on 2026-12-09: PR #29 was opened with the title `Docs/006 architecture adrs` and an empty description. `gh pr edit` set the Conventional Commits title and the drafted description, which has `Closes #6` and the sources table.
 
 **Deviations from the plan:**
 
@@ -300,8 +301,8 @@ Checked by hand on 2026-12-09, at `7613dfe`, on [PR #29](https://github.com/ched
 
 ## Done when
 
-- [ ] Every criterion has its evidence
+- [x] Every criterion has its evidence (AC8's merge is checked at merge)
 - [x] CI is green on the PR (`api` skipped, docs only)
-- [ ] `/verify-spec` shows no gaps
+- [x] `/verify-spec` shows no gaps (checked by hand on 2026-12-09)
 - [ ] PR into `develop` with `Closes #6`
 - [ ] Follow-up ticket #28 for the remaining Notion decisions is in the board's "Later" column, and numbers its records after 0007
