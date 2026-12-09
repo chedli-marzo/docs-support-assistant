@@ -10,7 +10,6 @@ def parse_sitemap():
     return parse_sitemap
 
 
-@pytest.mark.xfail(strict=True, reason="AC1: not implemented")
 def test_off_site_and_duplicate_urls_are_dropped(parse_sitemap):
     xml = f"""<?xml version="1.0" encoding="utf-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
