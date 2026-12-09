@@ -1,6 +1,6 @@
 # Spec 009: `Python ingest: read the sitemap and split the docs into chunks`
 
-**Issue:** #9 · **Milestone:** M2 · **Status:** Plan approved (2026-12-09)
+**Issue:** #9 · **Milestone:** M2 · **Status:** Tests approved (PR 1, 2026-12-09)
 
 ## Goal
 

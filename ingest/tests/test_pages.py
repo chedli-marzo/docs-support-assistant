@@ -55,7 +55,6 @@ def all_text(page):
     return "\n".join(f"{s.heading or ''}\n{s.body}" for s in page.sections)
 
 
-@pytest.mark.xfail(strict=True, reason="AC3: not implemented")
 def test_main_text_drops_navigation_and_page_chrome(page):
     text = all_text(page)
     assert "A node can run again when it fails." in text
@@ -64,19 +63,16 @@ def test_main_text_drops_navigation_and_page_chrome(page):
         assert chrome not in text
 
 
-@pytest.mark.xfail(strict=True, reason="AC3: not implemented")
 def test_title_comes_from_h1(page):
     assert page.title == "Retry failed nodes"
 
 
-@pytest.mark.xfail(strict=True, reason="AC3: not implemented")
 def test_streamed_blocks_are_put_back_in_place(page):
     # GitBook leaves <template id="B:1"> in <main> and streams its content in
     # <div hidden id="S:1"> after <main>. It belongs where the template is.
     assert section(page, "retry-on-fail").body.splitlines() == RETRY_BODY
 
 
-@pytest.mark.xfail(strict=True, reason="AC4: not implemented")
 def test_each_anchored_heading_starts_a_section(page):
     assert [(s.anchor, s.heading) for s in page.sections] == [
         (None, None),
@@ -89,27 +85,23 @@ def test_each_anchored_heading_starts_a_section(page):
     assert section(page, "see-also").body == ""
 
 
-@pytest.mark.xfail(strict=True, reason="AC4: not implemented")
 def test_text_before_first_heading_has_no_anchor(pages, page):
     assert page.sections[0] == pages.Section(
         anchor=None, heading=None, body="A node can run again when it fails."
     )
 
 
-@pytest.mark.xfail(strict=True, reason="AC4: not implemented")
 def test_heading_without_id_stays_in_current_section(page):
     assert "Good to know" not in [s.heading for s in page.sections]
     assert "Good to know" in section(page, "retry-on-fail").body.splitlines()
 
 
-@pytest.mark.xfail(strict=True, reason="AC8: not implemented")
 def test_unchanged_page_is_skipped(pages, page):
     assert re.fullmatch(r"[0-9a-f]{64}", page.content_hash)
     again = pages.extract_page(URL, HTML)
     assert pages.is_unchanged(again, {URL: page.content_hash})
 
 
-@pytest.mark.xfail(strict=True, reason="AC8: not implemented")
 def test_changed_or_new_page_is_chunked(pages, page):
     edited = HTML.replace(
         "Retries count as separate executions.", "Retries count as one execution."
@@ -121,7 +113,6 @@ def test_changed_or_new_page_is_chunked(pages, page):
     assert not pages.is_unchanged(page, {f"{URL}/other": page.content_hash})
 
 
-@pytest.mark.xfail(strict=True, reason="AC8: not implemented")
 def test_hash_ignores_markup_outside_main_text(pages, page):
     rebuilt = (
         HTML.replace("1 month ago", "2 months ago")
