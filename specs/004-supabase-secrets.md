@@ -261,10 +261,50 @@ None. Resolved with the developer on 2026-12-07:
 6. **`.gitignore` `lib/` rule:** fixed in this ticket by removing the line (see Scope).
 7. **Supabase pause:** out of scope. The future daily uptime Action pings both projects.
 
+## Verification
+
+Checked by hand on 2026-12-09, because the `/verify-spec` skill does not exist yet. The developer ran steps 3 and 4 on 2026-12-09, and Claude ran the read-only GitHub and git checks. No secret value was printed at any point.
+
+| Project | Ref | Region |
+| --- | --- | --- |
+| `docs-support-assistant-staging` | `tsyudrjgiusswnucbukf` | `eu-central-1` |
+| `docs-support-assistant-production` | `wlvkwxcezfwhotgcncck` | `eu-central-1` |
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| AC1 | ✅ | The extension query, run through each project's pooler URL, returned `0.8.2` for both. The two refs differ (table above). Project Settings → General shows `eu-central-1` for both. |
+| AC2 | ✅ | The environments API lists `staging` and `production`. `gh secret list --env staging` and `--env production` each list exactly `GEMINI_API_KEY` and `SUPABASE_DB_URL`, set on 2026-12-09. Both Gemini keys (`gemini-key-staging`, `gemini-key-production`, one Google Cloud project) returned HTTP `200` from the models endpoint before they were stored. |
+| AC3 | ✅ | Each project's Connect dialog (Direct, method Session pooler) shows `aws-1-eu-central-1.pooler.supabase.com:5432`. `dig +short A` on that host returned `3.71.225.44`, `3.65.151.229` and `18.196.8.182`. `dig +short A` on `db.tsyudrjgiusswnucbukf.supabase.co` and `db.wlvkwxcezfwhotgcncck.supabase.co` returned nothing. Each secret was piped to `gh secret set` from the same shell variable that passed the AC1 query. |
+| AC4 | ✅ | `gh secret list` at repository level is empty. |
+| AC5 | ✅ | `production`: `deployment_branch_policy` is `{custom_branch_policies: true, protected_branches: false}`, its branch policies list is `["main"]`, its only protection rule is `branch_policy`, and `can_admins_bypass` is `false`. `staging`: no protection rules and a `null` branch policy. Neither environment has reviewers or a wait timer. |
+| AC6 | ✅ | `api/.env.example` is unchanged. `ingest/.env.example` and `web/.env.example` match the Interface table: secrets are empty, and the other variables hold examples or placeholders. |
+| AC7 | ✅ | `git check-ignore -v` matches `.gitignore:152:.env` for `api/.env` and `ingest/.env`, and `.gitignore:153:.env*.local` for `web/.env.local`. `git ls-files '*.env.example'` lists all three files. Push protection is `enabled`. |
+| AC8 | ✅ | `grep -n NEXT_PUBLIC_ web/.env.example` matches only `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and two comment lines. `CLAUDE.md` → Constraints holds the rule. |
+
+Also checked:
+
+- `git check-ignore -v web/lib/example.ts` prints nothing after commit `9d44e31`.
+- A search of the branch diff against `develop` for Gemini keys, Supabase keys, JWTs and database URLs with a password found nothing.
+
+**Gaps:** none.
+
+**Deviations from the plan:**
+
+- "Enable RLS on new tables automatically" is on in both projects, where the plan said to keep the defaults. It backs up the RLS decision for #8 (open question 5). The #8 migration still enables RLS on each table itself.
+- `production` has `can_admins_bypass` set to `false`, which the plan did not include. With bypass on, it was unclear whether an admin's job from another branch could get past the `main` rule. Production has no reviewers, so turning it off costs nothing.
+- The Supabase Connect dialog has moved: the session pooler is under Connect → Direct (Connection string), with method Session pooler. Instead of the copied string being edited by hand, each URL was built in the shell from the host and a password read with `read -rs`. The URL is the same, and the password never appears in shell history.
+- The pooler host has the form `aws-1-…`, so `ingest/.env.example` uses the real host `aws-1-eu-central-1.pooler.supabase.com`, not a `<region>` placeholder.
+
+**Follow-ups for other tickets:**
+
+- #8: the RLS criterion from open question 5. With "Grant API access to new tables automatically" off, check whether the secret key can reach new tables, and add a grant to the migration if it cannot.
+- After #11 is stable: lock `staging` to `develop` and `main`.
+- Daily uptime Action: reach both projects, so neither free project pauses.
+
 ## Done when
 
-- [ ] Every criterion has its evidence
-- [ ] No secret value appears in any commit, log or PR comment
-- [ ] `git check-ignore -v web/lib/example.ts` prints nothing (root `.gitignore` `lib/` rule removed)
-- [ ] `/verify-spec` shows no gaps
+- [x] Every criterion has its evidence
+- [x] No secret value appears in any commit, log or PR comment
+- [x] `git check-ignore -v web/lib/example.ts` prints nothing (root `.gitignore` `lib/` rule removed)
+- [x] `/verify-spec` shows no gaps (checked by hand on 2026-12-09)
 - [ ] PR into `develop` with `Closes #4`
