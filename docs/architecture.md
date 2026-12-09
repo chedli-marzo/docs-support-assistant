@@ -38,8 +38,107 @@ Every table has `created_at timestamptz not null default now()`. Exact columns, 
 ## 5. API contract (same in v1 and v2)
 
 - `POST /api/ask`, `POST /api/feedback` and the admin routes stay in Next.js.
-- In v2, `/api/ask` and `/api/feedback` forward to FastAPI's `/v1/ask` and `/v1/feedback`, protected by a shared API key. FastAPI also has `/health`.
+- In v2, `/api/ask` and `/api/feedback` forward to FastAPI's `/v1/ask` and `/v1/feedback`, protected by a shared API key, and keep the shapes below: Next.js passes FastAPI's response through or maps it to this format. FastAPI also has `/health`.
 - The admin Re-index button starts the GitHub Action in both versions.
+
+Our own JSON fields use snake_case. Parts of the AI SDK stream keep the SDK's own camelCase field names. Errors outside a stream are JSON: `{ "error": "<message for the user>" }`.
+
+### `POST /api/ask` (public, rate limited per visitor)
+
+Request, `Content-Type: application/json`:
+
+```json
+{ "question": "How do I retry a failed node?" }
+```
+
+- `question`: string, 1 to 1,000 characters, not only whitespace. Unknown fields are ignored.
+
+Response `200`: `text/event-stream` in the Vercel AI SDK UI message stream format (header `x-vercel-ai-ui-message-stream: v1`). Each event is `data: <json>`, and the stream ends with `data: [DONE]`.
+
+| Part | Example | Notes |
+| --- | --- | --- |
+| `start` | `{"type":"start","messageMetadata":{"question_id":"8f1c…"}}` | First part. The `questions.id` of this question, sent to `/api/feedback`. |
+| `text-start`, `text-delta` (repeated), `text-end` | `{"type":"text-delta","id":"answer","delta":"Open the node's"}` | The answer text. |
+| `source-url` (0 to 3) | `{"type":"source-url","sourceId":"1","url":"https://docs.n8n.io/flow-logic/error-handling/#retry","title":"Error handling"}` | The page URL plus the heading anchor. May arrive anywhere before `finish`. |
+| `finish` | `{"type":"finish"}` | Last part before `[DONE]`. |
+
+An answer, byte for byte as the client receives it (each event is one `data:` line followed by a blank line):
+
+```text
+data: {"type":"start","messageMetadata":{"question_id":"8f1c2a4e-5b6d-4c3e-9f10-2a3b4c5d6e7f"}}
+
+data: {"type":"text-start","id":"answer"}
+
+data: {"type":"text-delta","id":"answer","delta":"Open the node's settings "}
+
+data: {"type":"text-delta","id":"answer","delta":"and turn on Retry On Fail."}
+
+data: {"type":"text-end","id":"answer"}
+
+data: {"type":"source-url","sourceId":"1","url":"https://docs.n8n.io/flow-logic/error-handling/#retry","title":"Error handling"}
+
+data: {"type":"finish"}
+
+data: [DONE]
+
+```
+
+- **Answer:** 1 to 3 `source-url` parts.
+- **"I don't know":** the same stream, with a fixed reply as the only `text-delta` and **no** `source-url` part. Zero sources is the one signal the chat page, the admin "no source" filter and the eval use. Below the threshold, Gemini is not called.
+- **Failure after the stream started:** an error part, such as `data: {"type":"error","errorText":"The answer stopped early. Please try again."}`, replaces `finish`, and the stream ends.
+
+This is the AI SDK 5 UI message stream, the format `useChat` reads. It replaced AI SDK 4's data stream lines (`0:"Hello "`, `d:{…}`, `e:{…}`). Token usage is not sent to the browser; it is logged in `questions.input_tokens` and `output_tokens`.
+
+Errors before the stream starts:
+
+| Status | When |
+| --- | --- |
+| `400` | Body is not JSON, or `question` is missing, blank or over 1,000 characters. |
+| `429` | The visitor is over the rate limit. `Retry-After` header in seconds. Gemini is not called. |
+| `502` | The answer model and the fallback both failed before the first token. |
+| `500` | Any other server error, for example the database is unreachable. |
+
+### `POST /api/feedback` (public)
+
+Request:
+
+```json
+{ "question_id": "8f1c2a4e-5b6d-4c3e-9f10-2a3b4c5d6e7f", "rating": 1 }
+```
+
+- `question_id`: the UUID from the `start` part of `/api/ask`.
+- `rating`: `1` (thumbs up) or `-1` (thumbs down).
+
+| Status | When |
+| --- | --- |
+| `204` | Saved on the `questions` row. Rating the same answer again overwrites the earlier rating. |
+| `400` | Body is not JSON, `question_id` is not a UUID, or `rating` is not `1` or `-1`. |
+| `404` | No question has that id. |
+| `500` | Any other server error. |
+
+### Admin routes
+
+Every `/api/admin/*` route checks the Supabase Auth session on the server. Without a valid admin session it returns `401` and changes nothing.
+
+**`POST /api/admin/reindex`.** No body. The server calls GitHub's `workflow_dispatch` for the ingest workflow, with the environment and branch taken from its own environment variables. The Action reads `settings.docs_base_url` and writes the `index_runs` row.
+
+| Status | When |
+| --- | --- |
+| `202` | GitHub accepted the dispatch. No body. The run appears on the dashboard once the Action writes its row. |
+| `502` | GitHub refused the dispatch or did not answer. |
+
+**`PUT /api/admin/settings`.**
+
+```json
+{ "docs_base_url": "https://docs.n8n.io" }
+```
+
+| Status | When |
+| --- | --- |
+| `204` | Saved, and `updated_at` set. The next re-index uses it. |
+| `400` | Body is not JSON, or `docs_base_url` is missing or not an absolute `https://` URL. |
+
+**Admin page reads (no route).** The admin page is rendered on the server and reads with the server-only Supabase key: the latest `index_runs` row; the newest `questions`, with the filters "no source" (`sources = '[]'`) and "thumbs down" (`rating = -1`); and `settings`. Thresholds have no route: they change in the Supabase SQL editor.
 
 ## 6. Models
 
@@ -75,3 +174,4 @@ Every table has `created_at timestamptz not null default now()`. Exact columns, 
 - Dec 3, 2026: review changes. Cloud Run and ONNX Runtime, exact model names, `created_at` on every table, threshold per embedding model, chunks of about 200 tokens.
 - Dec 3, 2026: ingest job written in Python from v1 (from the ticket review).
 - Dec 4, 2026: staging and production environments (two Supabase projects); `develop` deploys to staging, `main` to production when the release PR is merged.
+- Dec 9, 2026: data model columns, `embedding_v1` at 768 dimensions, and the API request and response shapes (#7).
