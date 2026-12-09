@@ -276,18 +276,19 @@ Checked by hand on 2026-12-09, at `7613dfe`, on [PR #29](https://github.com/ched
 | Criterion | Result | Evidence |
 | --- | --- | --- |
 | AC1 | ✅ | §1 System (line 5), §2 Answer flow (line 36), §3 Loading the docs (line 40) and §7 Hosting and deploy (line 168) are present. §2, §3 and §7 were reread against the invariants in step 3 and needed no change. |
-| AC2 | ✅ content, ⏳ rendering | The v1 diagram (lines 9 to 18) and the v2 diagram (lines 22 to 34) have every component AC2 lists, and v2 has one MiniLM-on-ONNX node shared by the API and the ingest. The developer still has to confirm that GitHub draws both on PR #29. |
+| AC2 | ✅ | The v1 diagram (lines 9 to 18) and the v2 diagram (lines 22 to 34) have every component AC2 lists, and v2 has one MiniLM-on-ONNX node shared by the API and the ingest. The developer confirmed on 2026-12-09 that GitHub draws both on PR #29. |
 | AC3 | ✅ | `ls docs/adr` prints exactly the seven files listed in AC3. |
 | AC4 | ✅ | Every record has Context, Decision, Alternatives considered and Consequences, in that order. The `Date` and `Status` greps print nothing. Each Consequences names a cost: 0001 the 2-project limit and the tie to Supabase Auth; 0002 the answer path written twice; 0003 two languages from v1; 0004 a billing account and more setup; 0005 our own tokenizing and pooling, and re-embedding on a new export; 0006 the tight free tier; 0007 a boundary kept only by review. |
 | AC5 | ✅ | Each number cites S1, S2 or S5, or the PRD or architecture section it comes from. ADR 0004 quotes no Cloud Run figures (S3) and ADR 0005 no footprint (S4). v2 is written as planned everywhere. PR #29's description has the table of numbers and their sources. |
 | AC6 | ✅ | `Open items for the spike` matches 0 lines. `## Spike results (#3, 2026-12-07)` matches 1 line and links the issue #3 comment. |
-| AC7 | ✅, ⏳ anchor clicks | The header links `prd.md` and `adr/`. §10 lists all seven records, and the `0007-functional-core-imperative-shell` grep matches 2 lines (§9 and §10). `Technical Decisions pages` and `notion` match nothing in `docs/`. The revision history has the #6 entry. All 49 relative links and anchors resolve under a one-off check that uses GitHub's anchor rules. The 4 external links (Supabase, Render, Cloud Run, issue #3) returned HTTP 200 on 2026-12-09. The developer still has to click the anchor links on GitHub. |
-| AC8 | ✅ so far, ⏳ at merge | PR #29 targets `develop`, and its title is `docs(architecture): add system diagrams and decision records`. GitHub links it to close #6. [CI run 48287973528](https://github.com/chedli-marzo/docs-support-assistant/actions/runs/48287973528): `changes` succeeded and `api` was skipped, and `mergeStateStatus` is `CLEAN`. The squash merge and closing #6 are checked at merge, with no commit after it. |
+| AC7 | ✅ | The header links `prd.md` and `adr/`. §10 lists all seven records, and the `0007-functional-core-imperative-shell` grep matches 2 lines (§9 and §10). `Technical Decisions pages` and `notion` match nothing in `docs/`. The revision history has the #6 entry. All 49 relative links and anchors resolve under a one-off check that uses GitHub's anchor rules. The 4 external links (Supabase, Render, Cloud Run, issue #3) returned HTTP 200 on 2026-12-09. The developer clicked the anchor links on PR #29 on 2026-12-09, and they work. |
+| AC8 | ⚠️ partly met | **Met:** PR #29 was squash-merged into `develop` at 2026-12-09 11:09 UTC (`d0e11d2`), with `Closes #6` in its description and the PR title `docs(architecture): add system diagrams and decision records`. [CI run 48287973528](https://github.com/chedli-marzo/docs-support-assistant/actions/runs/48287973528): `changes` succeeded and `api` was skipped. **Not met:** the squash commit's title is `Docs/006 architecture adrs (#29)`, the PR's title before the edit, so it is not Conventional Commits. Issue #6 did not close on merge, although GitHub listed it as linked and `develop` is the default branch; Claude closed it by hand at 11:20 UTC with "Done in #29 and #30." The commit after the merge went in through a second PR, #30, also squash-merged as `Docs/006 architecture adrs (#30)` (`47c4020`). |
 
 **Gaps:**
 
-1. The developer confirms that the Mermaid diagrams draw (AC2) and that the anchor links work (AC7) on PR #29.
-2. Fixed on 2026-12-09: PR #29 was opened with the title `Docs/006 architecture adrs` and an empty description. `gh pr edit` set the Conventional Commits title and the drafted description, which has `Closes #6` and the sources table.
+One accepted gap, AC8: the two squash commits on `develop` (`d0e11d2`, `47c4020`) have non-Conventional titles. `develop` blocks force pushes, so they stay. To prevent this, the repo's squash setting can use the PR title and description (`squash_merge_commit_title=PR_TITLE`, `squash_merge_commit_message=PR_BODY`); it is currently `COMMIT_OR_PR_TITLE` and `COMMIT_MESSAGES`.
+
+- Fixed on 2026-12-09: PR #29 was opened with the title `Docs/006 architecture adrs` and an empty description. `gh pr edit` set the Conventional Commits title and the drafted description, which has `Closes #6` and the sources table.
 
 **Deviations from the plan:**
 
@@ -295,13 +296,14 @@ Checked by hand on 2026-12-09, at `7613dfe`, on [PR #29](https://github.com/ched
 - Claude ran no Mermaid render check in step 3 and no `npx markdown-link-check` in step 8, because the auto-mode permission check blocked running `npx` packages. In their place: the developer's preview at step 3, the one-off link and anchor check, and `curl` on the 4 external links.
 - Someone merged `develop` into the branch on GitHub (`6753bbc`, a merge that changed no files) before the push. The local commits for steps 4 to 7 were rebased onto it, so their hashes changed (`c1ff8bf`, `dd94d47`, `7613dfe`).
 - PR #29 was opened ready for review, not as a draft, and without the drafted title and description. Claude set both with `gh pr edit` at the developer's request.
+- PR #29 was merged at `d6b5f60`, before the verification marks for AC5, AC8, AC2 and AC7 were committed. `9413253` (AC5 and AC8) went into `develop` through a second PR, #30. `f9ef776` (AC2 and AC7) and this AC8 record were committed after both merges and reach `develop` through a third PR. The plan meant to avoid commits after the merge.
 
 **Known limits:** ADR 0004 quotes no Cloud Run free-tier figures. ADR 0005's footprint numbers wait for the v2 Docker image ticket, which does not exist yet; when it is written, its acceptance criteria must include that measurement.
 
 ## Done when
 
-- [ ] Every criterion has its evidence
+- [x] Every criterion has its evidence (AC8 partly met, see Verification)
 - [x] CI is green on the PR (`api` skipped, docs only)
-- [ ] `/verify-spec` shows no gaps
-- [ ] PR into `develop` with `Closes #6`
+- [x] `/verify-spec` shows no gaps (checked by hand on 2026-12-09)
+- [x] PR into `develop` with `Closes #6` (#29, merged 2026-12-09; #6 closed by hand)
 - [ ] Follow-up ticket #28 for the remaining Notion decisions is in the board's "Later" column, and numbers its records after 0007
