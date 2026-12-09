@@ -4,14 +4,33 @@ Project 1, milestone M1. Status: approved Dec 3, 2026. Companion to the PRD and 
 
 ## 1. System
 
-```
-v1 (Dec 20)
-Browser → Next.js on Vercel → Supabase (pgvector) + Gemini
-GitHub Action "ingest" (Python) → sitemap → pages → chunks → embeddings → Supabase
+**v1 (Dec 20):** Next.js answers questions itself.
 
-v2 (Dec 31)
-Browser → Next.js on Vercel → FastAPI on Cloud Run → Supabase + Gemini
-                              (MiniLM on ONNX Runtime)
+```mermaid
+flowchart LR
+  U["Browser"] --> W["Next.js on Vercel<br/>chat, admin page, /api routes"]
+  W -->|"search chunks, log question"| DB[("Supabase<br/>Postgres + pgvector + Auth")]
+  W -->|"embed question, answer"| G["Gemini"]
+  W -->|"admin Re-index<br/>(workflow_dispatch)"| GH["GitHub Action: ingest<br/>(Python)"]
+  GH -->|"sitemap, pages"| D["n8n docs"]
+  GH -->|"embed chunks"| G
+  GH -->|"chunks, index_runs"| DB
+```
+
+**v2 (Dec 31):** the answer path moves to FastAPI. Next.js keeps the same routes and forwards to it.
+
+```mermaid
+flowchart LR
+  U["Browser"] --> W["Next.js on Vercel<br/>chat, admin page, /api routes"]
+  W -->|"/v1/ask, /v1/feedback<br/>(shared API key)"| API["FastAPI on Cloud Run"]
+  W -->|"Auth, admin reads"| DB[("Supabase<br/>Postgres + pgvector + Auth")]
+  API -->|"embed question"| M["MiniLM on ONNX Runtime<br/>(one .onnx file for API and ingest)"]
+  API -->|"search chunks, log question"| DB
+  API -->|"answer"| G["Gemini"]
+  W -->|"admin Re-index<br/>(workflow_dispatch)"| GH["GitHub Action: ingest<br/>(Python)"]
+  GH -->|"sitemap, pages"| D["n8n docs"]
+  GH -->|"embed chunks"| M
+  GH -->|"chunks, index_runs"| DB
 ```
 
 ## 2. Answer flow
