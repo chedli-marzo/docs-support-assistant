@@ -67,7 +67,7 @@ Each app is self-contained; CI jobs run only when their folder changes. No monor
 ## Invariants across components
 
 - **Answer flow:** embed question -> top 5 chunks. If best similarity < the threshold for that embedding model (from `settings`), return "I don't know" without calling Gemini. Else Gemini answers only from those chunks. Similarity = `1 - (embedding <=> query)`. The prompt rule is a second guard, not the primary one.
-- **Two embedding columns:** `chunks.embedding_v1` (`gemini-embedding-2`) and `chunks.embedding_v2` (all-MiniLM-L6-v2, 384). Thresholds are per embedding model; never compare scores across them. `questions` logs the embedding model used.
+- **Two embedding columns:** `chunks.embedding_v1` (`gemini-embedding-2`, 768; ingest and query both request `output_dimensionality=768`) and `chunks.embedding_v2` (all-MiniLM-L6-v2, 384). Thresholds are per embedding model; never compare scores across them. `questions` logs the embedding model used.
 - v2 uses the same ONNX file for ingest and API so vectors match. Runtime is ONNX Runtime only: no PyTorch in the Docker image.
 - **Chunking:** split by headings, about 200 tokens (MiniLM reads at most 256), keep the heading anchor.
 - **API contract is fixed across v1 and v2:** `POST /api/ask`, `POST /api/feedback` and admin routes live in Next.js. In v2, ask and feedback forward to FastAPI `/v1/ask` and `/v1/feedback` with a shared API key; FastAPI also exposes `/health`. The eval calls `/api/ask`, so it scores either version unchanged.
