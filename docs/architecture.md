@@ -45,7 +45,7 @@ Read `sitemap.xml`, keep each page's main text, split by headings into chunks of
 
 Every table has `created_at timestamptz not null default now()`. Exact columns, types and constraints: `db/migrations/0001_init.sql`.
 
-`chunks.embedding_v1` has an HNSW cosine index (`chunks_embedding_v1_idx`, `vector_cosine_ops`). Every table has RLS on with no policies: the publishable key can't read or write them, while server code and ingest bypass RLS.
+`chunks.embedding_v1` has an HNSW cosine index (`chunks_embedding_v1_idx`, `vector_cosine_ops`). Every table has RLS on with no policies, and `anon` and `authenticated` hold no table privileges: the publishable key can't read or write them, while server code and ingest bypass RLS.
 
 | Table | Holds |
 | --- | --- |

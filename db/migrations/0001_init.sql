@@ -100,4 +100,16 @@ alter table questions enable row level security;
 alter table settings enable row level security;
 alter table rate_limits enable row level security;
 
+-- Supabase gives anon and authenticated TRUNCATE, TRIGGER and REFERENCES on new tables.
+-- TRUNCATE skips RLS, so take every table privilege back. A plain Postgres has neither role.
+do $$
+declare r text;
+begin
+  foreach r in array array['anon', 'authenticated'] loop
+    if exists (select from pg_roles where rolname = r) then
+      execute format('revoke all on table documents, chunks, index_runs, questions, settings, rate_limits from %I', r);
+    end if;
+  end loop;
+end $$;
+
 commit;
