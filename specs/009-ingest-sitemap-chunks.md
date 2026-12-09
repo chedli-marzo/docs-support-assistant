@@ -388,7 +388,7 @@ Not part of this ticket. Raise them when drafting these specs.
 Checked by hand on 2026-12-09, because the `/verify-spec` skill does not exist yet. Claude ran the tests, the lint, the sitemap count and the checks on real pages. The developer ran the full run against staging, because it needs the database URL, and pasted the output.
 
 - **PR 1:** #33, merged on 2026-12-09 as `44dc005`. CI run [48334140512](https://github.com/chedli-marzo/docs-support-assistant/actions/runs/48334140512) on `85b33e6`: `changes`, `api` and `ingest` passed.
-- **PR 2:** #34, at `e93f23f`. CI run [48345426945](https://github.com/chedli-marzo/docs-support-assistant/actions/runs/48345426945): `changes` and `ingest` passed, `api` skipped.
+- **PR 2:** #34, at `e93f23f`. CI run [48345426945](https://github.com/chedli-marzo/docs-support-assistant/actions/runs/48345426945): `changes` and `ingest` passed, `api` skipped. The verification commits change only this spec; each push runs the checks again, and the required `ingest` check must pass on the last one before the merge.
 - **Tests:** `pytest -v` in `ingest/` gives 33 passed (31 test functions, one with 3 cases), no xfail markers, and `ruff check .` and `ruff format --check .` are clean. No test touches the network or the database.
 - **Real run:** `time python -m ingest` from `ingest/`, with the staging `SUPABASE_DB_URL`, printed:
 
@@ -414,7 +414,7 @@ Checked by hand on 2026-12-09, because the `/verify-spec` skill does not exist y
 
 **Gaps:**
 
-- **Open: PR #34 has the title `Feat/009 ingest run`, an empty description and no closing issue.** It must become `feat(ingest): read the sitemap and run the ingest command`, with the description that starts `Closes #9`, before the squash merge, or #9 stays open and the squash commit gets the wrong title.
+- **Closed on 2026-12-09: PR #34 opened with the title `Feat/009 ingest run`, an empty description and no closing issue.** Before the merge, the developer set the title to `feat(ingest): read the sitemap and run the ingest command` and the description to the one that starts `Closes #9`. `gh pr view 34` now shows that title, and `closingIssuesReferences` lists #9.
 - **Can't be fixed: #33 landed on `develop` as `Feat/009 ingest sitemap chunks (#33)`, with no body, so without `Refs #9`.** `develop` takes only squash merges and blocks force-pushes. A required check on PR titles would stop this from happening again; it needs its own ticket.
 
 **Deviations from the plan:**
@@ -431,5 +431,5 @@ Checked by hand on 2026-12-09, because the `/verify-spec` skill does not exist y
 
 - [x] PR 1: AC3 to AC8 and AC10 have passing tests or evidence, lint passes, the `ingest` check is required, PR into `develop` (#33; merged without `Refs #9`, see Gaps)
 - [x] PR 2: AC1, AC2 and AC9 have passing tests, the real-run evidence is recorded, lint passes
-- [ ] `/verify-spec` shows no gaps (checked by hand on 2026-12-09; one open: the PR #34 title)
-- [ ] PR 2 into `develop` with `Closes #9` (#34, once its title and description are fixed)
+- [x] `/verify-spec` shows no gaps (checked by hand on 2026-12-09; the only one left is #33's commit, which can't be fixed)
+- [x] PR 2 into `develop` with `Closes #9` (#34)
