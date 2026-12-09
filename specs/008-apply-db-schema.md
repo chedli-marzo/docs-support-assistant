@@ -181,8 +181,171 @@ Not part of this ticket. Raise them when drafting these specs.
 
 Not part of this ticket's PR. After the release PR into `main` is merged, the developer runs the Interface command with the production `SUPABASE_DB_URL`. They check AC1 (with production's clean baseline first), AC2, AC3, AC4 and AC8 (including `rls_008.sql`) on production with the same queries, and record the results on the release PR.
 
+## Verification
+
+Checked by hand on 2026-12-09, because the `/verify-spec` skill does not exist yet. Claude ran the throwaway checks. The developer ran every staging command, because they need the database URL, and pasted the output.
+
+- **Throwaway checks:** `pgvector/pgvector:0.8.2-pg17` (Postgres 17.10, pgvector 0.8.2), with no published port, removed after each run.
+- **Staging:** project `tsyudrjgiusswnucbukf`, Postgres 17, pgvector 0.8.2, `search_path` `"$user", public, extensions`.
+- **What was applied:** `git status` was clean before each staging run. The step 4 run used the migration as committed in `fb31849`. The step 4a re-run used `2c577d4`, which adds only the `revoke`.
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| AC1 | ✅ | Before the first run, `select count(*) from pg_tables where schemaname = 'public'` returned `0` on staging (step 1, and again in step 4). The run printed `BEGIN`, six `CREATE TABLE`, `CREATE INDEX`, `INSERT 0 1`, six `ALTER TABLE` and `COMMIT`, then `exit 0`. `schema_008.sql` on staging and on the throwaway database gave the same output: `diff` printed nothing ("schemas match"). The output covers columns, types, nullability, defaults, identity, constraints, indexes and RLS flags. Step 4a changed only grants, which the dump does not include. |
+| AC2 | ✅ | `staging_008.sql` on staging: 8 rows. `created_at` is on all six tables, and `updated_at` on `documents` and `settings`. All are `timestamp with time zone`, `NO` nullable, default `now()`. |
+| AC3 | ✅ | `CREATE INDEX chunks_embedding_v1_idx ON public.chunks USING hnsw (embedding_v1 extensions.vector_cosine_ops)` on staging. |
+| AC4 | ✅ | On staging, with `enable_seqscan = off`, the generic plan of the prepared top-5 query is `Limit` → `Index Scan using chunks_embedding_v1_idx on chunks`, `Order By: (embedding_v1 <=> $1)`. `<=>` resolved without a schema prefix. |
+| AC5 | ✅ | On staging, `embedding_v1` is `extensions.vector(768)` and `embedding_v2` is `extensions.vector(384)`, both nullable. The index built, which pgvector refuses above 2,000 dimensions. In the throwaway run of `check_007.sql`, a 3,072-value `embedding_v1` was refused: `expected 768 dimensions, not 3072`. |
+| AC6 | ✅ | **Throwaway, clean container (steps 2 and 4a):** two runs in a row, both `exit 0`. The second run printed only "already exists, skipping" notices and `INSERT 0 0`, and `check_007.sql` then ended with `== all checks passed`. **Staging:** second run `exit 0` (step 4), and a third run with the `revoke` also `exit 0` (step 4a). |
+| AC7 | ✅ | Throwaway: after inserting a document and a chunk and setting `threshold_v1 = 0.7`, the query showed 2 documents, 1 chunk, 1 `settings` row, `0.7` and `https://docs.n8n.io`. The 2 documents are the new one plus one left by `check_007.sql`. After another run, `exit 0`, the same query returned the same values. |
+| AC8 | ✅ | **RLS on, no rules:** `staging_008.sql` shows `relrowsecurity` `t` on all six tables and `0` policies. **RLS blocks** (`rls_008.sql` on staging, after step 4a): `owner_sees` 1, `anon_sees` 0, and `ok AC8: anon insert refused by RLS (new row violates row-level security policy for table "questions")`. **Control, RLS off:** `anon_sees_without_rls` 1 and `INSERT 0 1`. **After `ROLLBACK`:** `questions` and `settings` RLS `t`, `rls_check_rows` 0, `anon_grants` 0, and the grants list shows only `service_role`. **Grants layer:** the publishable key's `GET /rest/v1/settings` and `POST /rest/v1/questions` returned `42501` `permission denied for table …`, the `POST` with `401`. These ran before step 4a, which removed only `TRUNCATE`, `TRIGGER` and `REFERENCES`, so `GET` and `POST` stay refused. |
+| AC9 | ✅ | At `2c577d4`, `docs/architecture.md` line 48 states the HNSW cosine index (`chunks_embedding_v1_idx`, `vector_cosine_ops`), RLS with no policies, and no table privileges for `anon` and `authenticated`. Line 229 is the revision line for #8. The index name and operator class appear in the migration (`grep`: 2 matches). |
+
+Also checked:
+
+- PR #32 into `develop`: the `changes` check passed, `api` was skipped (nothing under `api/` changed), and `mergeStateStatus` is `CLEAN`.
+- The branch is pushed: `git status -sb` shows nothing ahead of origin.
+
+<details>
+<summary>The check scripts, for the M2 release to run against production</summary>
+
+`check_007.sql` is in spec 007's Verification section, unchanged. It writes test rows, so run it only on a throwaway database. The three scripts below write nothing that lasts: `rls_008.sql` runs in a transaction that is rolled back. Run them from the repo root with `psql "$SUPABASE_DB_URL" -X -f <file>`. For `schema_008.sql`, add `-A`, save the output, and `diff` it with a throwaway database's output.
+
+`schema_008.sql`:
+
+```sql
+-- Read-only dump of the public schema, spec 008 AC1. Same output on any database with the same schema.
+set search_path = public;
+\pset pager off
+\pset footer off
+select 'column' as kind, c.relname as tbl, a.attnum::text as n, a.attname as name,
+       format_type(a.atttypid, a.atttypmod) as type, a.attnotnull::text as not_null,
+       coalesce(pg_get_expr(d.adbin, d.adrelid), '') as default_expr, a.attidentity::text as ident
+from pg_attribute a
+join pg_class c on c.oid = a.attrelid
+left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
+where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and a.attnum > 0 and not a.attisdropped
+order by c.relname, a.attnum;
+select 'constraint' as kind, conrelid::regclass::text as tbl, conname as name, pg_get_constraintdef(oid) as def
+from pg_constraint
+where connamespace = 'public'::regnamespace
+order by 2, 3;
+select 'index' as kind, tablename as tbl, indexname as name, indexdef as def
+from pg_indexes
+where schemaname = 'public'
+order by 2, 3;
+select 'rls' as kind, relname as tbl, relrowsecurity::text as rls
+from pg_class
+where relnamespace = 'public'::regnamespace and relkind = 'r'
+order by 2;
+```
+
+`staging_008.sql`:
+
+```sql
+-- Spec 008 checks on a migrated Supabase project. Read-only: catalog queries and explain without analyze.
+\pset pager off
+\echo '== AC2: created_at and updated_at'
+select table_name, column_name, data_type, is_nullable, column_default
+from information_schema.columns
+where table_schema = 'public' and column_name in ('created_at', 'updated_at')
+order by table_name, column_name;
+\echo '== AC4: the top-5 cosine query uses the index'
+-- A generic plan prints $1 instead of the 768 values, and is how the app sends the query.
+set enable_seqscan = off;
+set plan_cache_mode = force_generic_plan;
+prepare top5(extensions.vector) as
+  select id from chunks order by embedding_v1 <=> $1 limit 5;
+explain execute top5(array_fill(0.1::real, array[768])::extensions.vector);
+deallocate top5;
+reset plan_cache_mode;
+reset enable_seqscan;
+set search_path = public; -- from here, names print schema-qualified, as in the schema dump
+\echo '== AC3: HNSW cosine index'
+select indexdef from pg_indexes where schemaname = 'public' and indexname = 'chunks_embedding_v1_idx';
+\echo '== AC5: embedding column types'
+select attname, format_type(atttypid, atttypmod) as type, not attnotnull as nullable
+from pg_attribute
+where attrelid = 'public.chunks'::regclass and attname like 'embedding%'
+order by attname;
+\echo '== AC8: RLS on, no policies'
+select relname, relrowsecurity from pg_class
+where relnamespace = 'public'::regnamespace and relkind = 'r'
+order by relname;
+select count(*) as policies from pg_policies where schemaname = 'public';
+```
+
+`rls_008.sql`:
+
+```sql
+-- Spec 008 AC8: RLS, not missing grants, is what stops anon. Everything runs in one
+-- transaction that is rolled back, so the database is left exactly as it was.
+\set ON_ERROR_STOP 1
+\pset pager off
+\echo '== table grants today (expect none for anon; service_role matters to #15)'
+select grantee, table_name, string_agg(privilege_type, ',' order by privilege_type) as privileges
+from information_schema.role_table_grants
+where table_schema = 'public' and grantee in ('anon', 'authenticated', 'service_role')
+group by 1, 2 order by 1, 2;
+
+begin;
+-- Give anon what PostgREST would need, so that only RLS stands in the way.
+grant usage on schema public to anon;
+grant select on settings to anon;
+grant insert on questions to anon;
+
+\echo '== with RLS on'
+select count(*) as owner_sees from settings;          -- 1: the owner bypasses RLS
+set local role anon;
+select count(*) as anon_sees from settings;           -- 0: RLS hides the row
+do $$ begin
+  insert into questions (question, answer, latency_ms, embedding_model)
+  values ('rls check', 'x', 1, 'gemini-embedding-2');
+  raise exception 'FAIL AC8: anon insert accepted with RLS on';
+exception when insufficient_privilege then
+  if sqlerrm not like 'new row violates row-level security policy%' then
+    raise exception 'FAIL AC8: refused, but not by RLS: %', sqlerrm;
+  end if;
+  raise notice 'ok AC8: anon insert refused by RLS (%)', sqlerrm;
+end $$;
+reset role;
+
+\echo '== control: RLS off, same grants'
+alter table settings disable row level security;
+alter table questions disable row level security;
+set local role anon;
+select count(*) as anon_sees_without_rls from settings; -- 1: so RLS was what hid it
+insert into questions (question, answer, latency_ms, embedding_model)
+values ('rls check', 'x', 1, 'gemini-embedding-2');     -- succeeds: so RLS was what refused it
+\echo 'ok AC8: without RLS, anon reads the row and inserts'
+reset role;
+rollback;
+
+\echo '== after rollback: unchanged'
+select relname, relrowsecurity from pg_class
+where relnamespace = 'public'::regnamespace and relname in ('settings', 'questions') order by 1;
+select count(*) as rls_check_rows from questions where question = 'rls check';
+select count(*) as anon_grants from information_schema.role_table_grants
+where table_schema = 'public' and grantee = 'anon';
+```
+
+</details>
+
+**Gaps:**
+
+- **PR #32:** its title is `Chore/008 apply db schema`, which is not a Conventional Commit, and its description is empty, so `closingIssuesReferences` is empty and merging would not close #8. Fix: `gh pr edit 32 --title "feat(db): apply the schema with HNSW index and RLS" --body-file <scratchpad>/pr_008.md`.
+
+**Deviations from the plan:**
+
+- **AC8 was revised after review (decision 4).** The first REST check only reached the grants layer. AC8 now tests RLS as `anon` in a transaction that is rolled back, with a control, and `rls_008.sql` was added.
+- **Step 4a was added (decision 5).** The first `rls_008.sql` run found `TRUNCATE`, `TRIGGER` and `REFERENCES` for `anon` and `authenticated`. Commit `2c577d4` revokes them, and staging was re-applied.
+- **`staging_008.sql` changed from the plan.** AC4 runs a prepared statement with a generic plan, so the output shows `$1` instead of 768 values. AC3 and AC5 run with `search_path = public`, so names print schema-qualified, as in the dump.
+- **The §4 line adds the index name and operator class in brackets.** The Data changes wording did not have them, but step 3's check compares them with the migration.
+- **The throwaway checks ran more times than planned:** after the script changes, and in step 4a on a plain container and on one with Supabase-like grants.
+- **`check_007.sql` is referenced, not copied.** It is already in spec 007, unchanged.
+
 ## Done when
 
-- [ ] All criteria have evidence in the Verification section
+- [x] All criteria have evidence in the Verification section
 - [ ] `/verify-spec` shows no gaps
 - [ ] PR into `develop` with `Closes #8`
