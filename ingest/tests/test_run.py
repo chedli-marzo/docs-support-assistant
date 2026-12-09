@@ -102,7 +102,6 @@ def test_sitemap_index_is_followed_to_every_page(job, web):
     ]
 
 
-@pytest.mark.xfail(strict=True, reason="AC2: not implemented")
 @pytest.mark.parametrize(
     ("failing_url", "pages", "reason"),
     [
@@ -128,7 +127,6 @@ def test_unreadable_sitemap_stops_the_run(
     assert f"{BASE}/a" not in fetch.calls
 
 
-@pytest.mark.xfail(strict=True, reason="AC2: not implemented")
 def test_empty_sitemap_stops_the_run(main, web, capsys):
     fetch = web({SITEMAP: urlset("https://other.example.com/page")})
     assert main(fetch) == 1
@@ -138,7 +136,6 @@ def test_empty_sitemap_stops_the_run(main, web, capsys):
     assert fetch.calls == [SITEMAP]
 
 
-@pytest.mark.xfail(strict=True, reason="AC2: not implemented")
 def test_missing_settings_row_stops_the_run(main, web, capsys):
     seen = []
     fetch = web({})
@@ -148,7 +145,6 @@ def test_missing_settings_row_stops_the_run(main, web, capsys):
     assert fetch.calls == []
 
 
-@pytest.mark.xfail(strict=True, reason="AC2: not implemented")
 def test_unset_database_url_stops_the_run(main, web, capsys, monkeypatch):
     monkeypatch.delenv("SUPABASE_DB_URL")
     seen = []
@@ -159,7 +155,16 @@ def test_unset_database_url_stops_the_run(main, web, capsys, monkeypatch):
     assert fetch.calls == []
 
 
-@pytest.mark.xfail(strict=True, reason="AC2: not implemented")
+def test_database_url_is_read_from_dotenv(main, web, monkeypatch, tmp_path):
+    # Laid out like ingest/.env.example, which also holds GEMINI_API_KEY for #10.
+    monkeypatch.delenv("SUPABASE_DB_URL")
+    (tmp_path / ".env").write_text(f"GEMINI_API_KEY=\nSUPABASE_DB_URL={DB_URL}\n")
+    seen = []
+    fetch = web({})
+    assert main(fetch, read_db=lambda db_url: seen.append(db_url) or (None, {})) == 1
+    assert seen == [DB_URL]
+
+
 def test_database_error_hides_the_url(main, web, capsys):
     class OperationalError(Exception):
         pass
@@ -177,7 +182,6 @@ def test_database_error_hides_the_url(main, web, capsys):
     assert fetch.calls == []
 
 
-@pytest.mark.xfail(strict=True, reason="AC9: not implemented")
 def test_failed_page_is_reported_and_run_continues(job, main, web, capsys):
     fetch = web(
         {
