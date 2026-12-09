@@ -1,6 +1,6 @@
 # Architecture: n8n Docs Assistant
 
-Project 1, milestone M1. Status: approved Dec 3, 2026. Companion to the PRD and Technical Decisions pages.
+Project 1, milestone M1. Status: approved Dec 3, 2026. Companion to the [PRD](prd.md) and the [decision records](adr/).
 
 ## 1. System
 
@@ -182,6 +182,20 @@ Every `/api/admin/*` route checks the Supabase Auth session on the server. Witho
 
 `web/`, `api/` (with `Dockerfile`), `eval/`, `ingest/`, `docs/`, `.github/workflows/`.
 
+Code structure: in each app, the logic lives in pure functions over plain data, and the I/O lives at the edges (routes, the Gemini client, pgvector, the ONNX session), which are injected. Edges depend on the core, never the reverse. The reasons are in [ADR 0007](adr/0007-functional-core-imperative-shell.md).
+
+## 10. Decisions
+
+Each decision has a record in [`adr/`](adr/), with its context, the alternatives considered and its consequences.
+
+1. [Supabase instead of Neon](adr/0001-supabase-instead-of-neon.md)
+2. [TypeScript first, then the answer path in Python](adr/0002-typescript-first-then-python-answer-path.md)
+3. [Ingest job in Python from the start](adr/0003-python-ingest-from-the-start.md)
+4. [Cloud Run instead of Render](adr/0004-cloud-run-instead-of-render.md)
+5. [ONNX Runtime instead of PyTorch for MiniLM](adr/0005-onnx-runtime-instead-of-pytorch.md)
+6. [Gemini as the model provider](adr/0006-gemini-as-model-provider.md)
+7. [Functional core, imperative shell](adr/0007-functional-core-imperative-shell.md)
+
 ## Spike results (#3, 2026-12-07)
 
 Every number in this section comes from the [issue #3 comment](https://github.com/chedli-marzo/docs-support-assistant/issues/3#issuecomment-7478485933) of 2026-12-07. The spike ran on 2026-12-05 and 2026-12-07 with `google-genai` 3.7.0.
@@ -209,3 +223,4 @@ What follows:
 - Dec 3, 2026: ingest job written in Python from v1 (from the ticket review).
 - Dec 4, 2026: staging and production environments (two Supabase projects); `develop` deploys to staging, `main` to production when the release PR is merged.
 - Dec 9, 2026: data model columns, `embedding_v1` at 768 dimensions, and the API request and response shapes (#7).
+- Dec 9, 2026: Mermaid system diagram, spike results and decision records 0001 to 0007 (#6).
