@@ -333,8 +333,200 @@ Not part of this ticket. Raise them when drafting these specs.
 - **#18:** a plain SHA-256 of an IPv4 address can be reversed by trying all 4 billion addresses, so `ip_hash` should be a keyed hash (HMAC with a server-side secret). That keeps PRD §7 ("no personal data stored") true.
 - **#11:** a double click on Re-index dispatches two runs. A `concurrency` group per environment in the ingest workflow queues the second run, with no check needed in `POST /api/admin/reindex`.
 
+## Verification
+
+Checked by hand on 2026-12-09, because the `/verify-spec` skill does not exist yet. Claude ran every check; the developer opened the PR.
+
+AC1 to AC5 ran in a throwaway container, `pgvector/pgvector:0.8.2-pg17` (Postgres 17.10, pgvector 0.8.2), matching staging (Postgres 17, pgvector 0.8.2). The container had no published port and was removed after each run. They ran twice: once on the file before the step 2 commit, and once on the committed file (`git show HEAD:db/migrations/0001_init.sql`, HEAD = `73724ce`) after step 4. Both runs printed the same lines; only the order in which psql printed results and notices differed. `db/` has one commit, `946f760`.
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| AC1 | ✅ | `psql -v ON_ERROR_STOP=1` exits 0 and prints `BEGIN`, `CREATE SCHEMA`, `CREATE EXTENSION`, six `CREATE TABLE`, `INSERT 0 1` and `COMMIT`. `\dx vector` shows `0.8.2` in schema `extensions`. `\dt public.*` lists exactly `chunks`, `documents`, `index_runs`, `questions`, `rate_limits` and `settings`. `\d` for each table matches Data changes: types, nullability and defaults; `documents_url_key` (unique); `chunks_document_id_fkey … REFERENCES documents(id) ON DELETE CASCADE`; the `token_count`, `status`, `rating`, `settings.id` and both threshold checks; `rate_limits_pkey (ip_hash, window_start)`. |
+| AC2 | ✅ | The `information_schema.columns` query returns 8 rows: `created_at` on all six tables, and `updated_at` on `documents` and `settings`. All are `timestamp with time zone`, `is_nullable = NO`, default `now()`. |
+| AC3 | ✅ | `format_type` shows `extensions.vector(768)` for `embedding_v1` and `extensions.vector(384)` for `embedding_v2`, both nullable. A 3,072-value `embedding_v1` is refused with `expected 768 dimensions, not 3072`, and a 768-value `embedding_v2` with `expected 384 dimensions, not 768`. Vectors of the right size are accepted. |
+| AC4 | ✅ | Each rule printed its `ok` notice. A duplicate `url` is refused (`unique_violation`). A chunk with `document_id` 999999 is refused (`foreign_key_violation`). Deleting a document with two chunks leaves 0 chunks. A `questions` row inserted without an `id` gets a UUID. `rating` accepts `1`, `-1` and null, and refuses `0` and `2` (`check_violation`). `status = 'queued'` is refused (`check_violation`). A second `rate_limits` row with the same `(ip_hash, window_start)` is refused (`unique_violation`). |
+| AC5 | ✅ | `select * from settings` returns one row: `t`, `https://docs.n8n.io`, `0.5`, `0.5`. A second insert is refused (`unique_violation` on `settings_pkey`), and so are `threshold_v1 = 1.5` and `threshold_v2 = -0.1` (`check_violation`). |
+| AC6 | ✅ | `architecture.md` §5 at `73724ce` defines `POST /api/ask`: the request and its 1,000-character rule; the parts table with `question_id` in `start` and 0 to 3 `source-url` parts; the byte-for-byte stream example; "I don't know" as zero sources; the in-stream `error` part; and `400`, `429` (with `Retry-After`), `502` and `500` with the `{ "error": … }` body. |
+| AC7 | ✅ | §5 defines `POST /api/feedback`: the request, `204` (rating again overwrites), `400`, `404` and `500`. |
+| AC8 | ✅ | §5 defines the `401` on every admin route, `POST /api/admin/reindex` (`202`, `502`), `PUT /api/admin/settings` (`204`, `400`) and what the admin page reads without a route. A `grep` of §5 found each story's route and fields: #12 and #13 (`POST /api/ask`, `question_id`, `source-url`, zero sources), #14 (`"rating": 1`, `404`), #15 (`POST /api/admin/reindex`, `401`, the latest `index_runs` row), #16 ("no source", "thumbs down"), #17 (`PUT /api/admin/settings`) and #18 (`429`, `Retry-After`). |
+| AC9 | ✅ | All 44 names quoted in §4 appear in the migration. §4 line 27 points to `db/migrations/0001_init.sql`. §6 line 146 states 768 dimensions and `output_dimensionality=768` for both ingest and the ask route. `CLAUDE.md` line 70 states the same. The revision history has the Dec 9 line (line 177). |
+
+Also checked:
+
+- PR #27: the `changes` check passed, `api` was skipped (nothing under `api/` changed), and `mergeStateStatus` is `CLEAN`.
+- `git status` was clean when the checks ran.
+
+<details>
+<summary>The check script, for #8 to rerun against Supabase</summary>
+
+Run it after the migration with `psql -U postgres < check_007.sql`. It stops at the first rule that does not hold. It writes test rows, so run it only on a throwaway database, never on staging or production as they are.
+
+```sql
+-- Spec 007 checks, run after db/migrations/0001_init.sql on a throwaway database.
+-- Negative rules: each block catches only the expected error and prints "ok: ...";
+-- if the bad statement succeeds, the block raises, so a missing rule shows as an ERROR.
+\set ON_ERROR_STOP 1
+\pset pager off
+
+\echo '== AC1: extension and tables'
+\dx vector
+\dt public.*
+\d documents
+\d chunks
+\d index_runs
+\d questions
+\d settings
+\d rate_limits
+
+\echo '== AC2: created_at and updated_at'
+select table_name, column_name, data_type, is_nullable, column_default
+from information_schema.columns
+where table_schema = 'public' and column_name in ('created_at', 'updated_at')
+order by table_name, column_name;
+
+\echo '== AC3: embedding column types'
+select attname, format_type(atttypid, atttypmod) as type, not attnotnull as nullable
+from pg_attribute
+where attrelid = 'chunks'::regclass and attname like 'embedding%'
+order by attname;
+
+-- Fixtures for the rules below.
+insert into documents (url, title, content_hash, fetched_at)
+values ('https://docs.n8n.io/a/', 'A', 'h1', now());
+
+do $$ begin
+  insert into chunks (document_id, content, token_count, embedding_v1)
+  select id, 'x', 1, array_fill(0.1::real, array[3072])::extensions.vector
+  from documents where url = 'https://docs.n8n.io/a/';
+  raise exception 'FAIL AC3: 3072-value embedding_v1 accepted';
+exception when data_exception then
+  raise notice 'ok AC3: embedding_v1 refuses 3072 values (%)', sqlerrm;
+end $$;
+
+do $$ begin
+  insert into chunks (document_id, content, token_count, embedding_v2)
+  select id, 'x', 1, array_fill(0.1::real, array[768])::extensions.vector
+  from documents where url = 'https://docs.n8n.io/a/';
+  raise exception 'FAIL AC3: 768-value embedding_v2 accepted';
+exception when data_exception then
+  raise notice 'ok AC3: embedding_v2 refuses 768 values (%)', sqlerrm;
+end $$;
+
+\echo '== AC4: integrity rules'
+do $$ begin
+  insert into documents (url, title, content_hash, fetched_at)
+  values ('https://docs.n8n.io/a/', 'A again', 'h2', now());
+  raise exception 'FAIL AC4: duplicate documents.url accepted';
+exception when unique_violation then
+  raise notice 'ok AC4: duplicate documents.url refused';
+end $$;
+
+do $$ begin
+  insert into chunks (document_id, content, token_count) values (999999, 'x', 1);
+  raise exception 'FAIL AC4: chunk with missing document accepted';
+exception when foreign_key_violation then
+  raise notice 'ok AC4: chunk with missing document refused';
+end $$;
+
+do $$
+declare doc bigint; left_over int;
+begin
+  insert into documents (url, title, content_hash, fetched_at)
+  values ('https://docs.n8n.io/b/', 'B', 'h3', now()) returning id into doc;
+  insert into chunks (document_id, content, token_count, embedding_v1, embedding_v2)
+  values (doc, 'x', 1,
+          array_fill(0.1::real, array[768])::extensions.vector,
+          array_fill(0.1::real, array[384])::extensions.vector),
+         (doc, 'y', 2, null, null);
+  delete from documents where id = doc;
+  select count(*) into left_over from chunks where document_id = doc;
+  if left_over <> 0 then raise exception 'FAIL AC4: % chunks left after delete', left_over; end if;
+  raise notice 'ok AC4: deleting a document deleted its 2 chunks (right-size vectors accepted)';
+end $$;
+
+do $$
+declare qid uuid;
+begin
+  insert into questions (question, answer, latency_ms, embedding_model)
+  values ('q', 'a', 10, 'gemini-embedding-2') returning id into qid;
+  if qid is null then raise exception 'FAIL AC4: no default id'; end if;
+  update questions set rating = 1 where id = qid;
+  update questions set rating = -1 where id = qid;
+  update questions set rating = null where id = qid;
+  raise notice 'ok AC4: questions.id defaults to a UUID (%); rating takes 1, -1, null', qid;
+end $$;
+
+do $$ begin
+  update questions set rating = 0;
+  raise exception 'FAIL AC4: rating 0 accepted';
+exception when check_violation then
+  raise notice 'ok AC4: rating 0 refused';
+end $$;
+
+do $$ begin
+  update questions set rating = 2;
+  raise exception 'FAIL AC4: rating 2 accepted';
+exception when check_violation then
+  raise notice 'ok AC4: rating 2 refused';
+end $$;
+
+do $$ begin
+  insert into index_runs (base_url, status) values ('https://docs.n8n.io', 'queued');
+  raise exception 'FAIL AC4: status queued accepted';
+exception when check_violation then
+  raise notice 'ok AC4: index_runs.status queued refused';
+end $$;
+
+do $$ begin
+  insert into rate_limits (ip_hash, window_start) values ('h', '2026-12-09 10:00+00');
+  insert into rate_limits (ip_hash, window_start) values ('h', '2026-12-09 10:00+00');
+  raise exception 'FAIL AC4: duplicate rate_limits row accepted';
+exception when unique_violation then
+  raise notice 'ok AC4: duplicate (ip_hash, window_start) refused';
+end $$;
+
+\echo '== AC5: settings'
+select * from settings;
+
+do $$ begin
+  insert into settings (docs_base_url, threshold_v1, threshold_v2)
+  values ('https://example.com', 0.5, 0.5);
+  raise exception 'FAIL AC5: second settings row accepted';
+exception when unique_violation then
+  raise notice 'ok AC5: second settings row refused';
+end $$;
+
+do $$ begin
+  update settings set threshold_v1 = 1.5;
+  raise exception 'FAIL AC5: threshold 1.5 accepted';
+exception when check_violation then
+  raise notice 'ok AC5: threshold_v1 = 1.5 refused';
+end $$;
+
+do $$ begin
+  update settings set threshold_v2 = -0.1;
+  raise exception 'FAIL AC5: threshold -0.1 accepted';
+exception when check_violation then
+  raise notice 'ok AC5: threshold_v2 = -0.1 refused';
+end $$;
+
+\echo '== all checks passed'
+```
+
+</details>
+
+**Gaps:**
+
+- PR #27 has an empty body, so it does not close #7 (`closingIssuesReferences` is empty). Its title, `Feat/007 data model api contract`, is not a Conventional Commit, and `CLAUDE.md` requires one because the title becomes the squash commit message. The developer fixes both on GitHub; no commit is needed.
+
+**Deviations from the plan:**
+
+- The PR was opened ready for review, not as a draft. This has no effect.
+- The checks also ran a second time, on the committed file. The plan asked for one run.
+- The full check script is kept here, folded, instead of a list of its queries.
+
 ## Done when
 
-- [ ] All criteria have evidence in the Verification section
-- [ ] `/verify-spec` shows no gaps
+- [x] All criteria have evidence in the Verification section
+- [x] `/verify-spec` shows no gaps in the criteria (checked by hand on 2026-12-09); one PR gap remains, see Verification
 - [ ] PR into `develop` with `Closes #7`
