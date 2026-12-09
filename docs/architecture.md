@@ -1,17 +1,36 @@
 # Architecture: n8n Docs Assistant
 
-Project 1, milestone M1. Status: approved Dec 3, 2026. Companion to the PRD and Technical Decisions pages.
+Project 1, milestone M1. Status: approved Dec 3, 2026. Companion to the [PRD](prd.md) and the [decision records](adr/).
 
 ## 1. System
 
-```
-v1 (Dec 20)
-Browser → Next.js on Vercel → Supabase (pgvector) + Gemini
-GitHub Action "ingest" (Python) → sitemap → pages → chunks → embeddings → Supabase
+**v1 (Dec 20):** Next.js answers questions itself.
 
-v2 (Dec 31)
-Browser → Next.js on Vercel → FastAPI on Cloud Run → Supabase + Gemini
-                              (MiniLM on ONNX Runtime)
+```mermaid
+flowchart LR
+  U["Browser"] --> W["Next.js on Vercel<br/>chat, admin page, /api routes"]
+  W -->|"search chunks, log question"| DB[("Supabase<br/>Postgres + pgvector + Auth")]
+  W -->|"embed question, answer"| G["Gemini"]
+  W -->|"admin Re-index<br/>(workflow_dispatch)"| GH["GitHub Action: ingest<br/>(Python)"]
+  GH -->|"sitemap, pages"| D["n8n docs"]
+  GH -->|"embed chunks"| G
+  GH -->|"chunks, index_runs"| DB
+```
+
+**v2 (Dec 31):** the answer path moves to FastAPI. Next.js keeps the same routes and forwards to it.
+
+```mermaid
+flowchart LR
+  U["Browser"] --> W["Next.js on Vercel<br/>chat, admin page, /api routes"]
+  W -->|"/v1/ask, /v1/feedback<br/>(shared API key)"| API["FastAPI on Cloud Run"]
+  W -->|"Auth, admin reads"| DB[("Supabase<br/>Postgres + pgvector + Auth")]
+  API -->|"embed question"| M["MiniLM on ONNX Runtime<br/>(one .onnx file for API and ingest)"]
+  API -->|"search chunks, log question"| DB
+  API -->|"answer"| G["Gemini"]
+  W -->|"admin Re-index<br/>(workflow_dispatch)"| GH["GitHub Action: ingest<br/>(Python)"]
+  GH -->|"sitemap, pages"| D["n8n docs"]
+  GH -->|"embed chunks"| M
+  GH -->|"chunks, index_runs"| DB
 ```
 
 ## 2. Answer flow
@@ -163,11 +182,40 @@ Every `/api/admin/*` route checks the Supabase Auth session on the server. Witho
 
 `web/`, `api/` (with `Dockerfile`), `eval/`, `ingest/`, `docs/`, `.github/workflows/`.
 
-## Open items for the spike
+Code structure: in each app, the logic lives in pure functions over plain data, and the I/O lives at the edges (routes, the Gemini client, pgvector, the ONNX session), which are injected. Edges depend on the core, never the reverse. The reasons are in [ADR 0007](adr/0007-functional-core-imperative-shell.md).
 
-- Confirm `gemini-3.8-flash` works on the free tier with your key; otherwise use `gemini-3.1-flash-lite`.
-- Confirm the vector size of `gemini-embedding-2`.
-- Note your free-tier limits from aistudio.google.com/rate-limit to set the visitor rate limit.
+## 10. Decisions
+
+Each decision has a record in [`adr/`](adr/), with its context, the alternatives considered and its consequences.
+
+1. [Supabase instead of Neon](adr/0001-supabase-instead-of-neon.md)
+2. [TypeScript first, then the answer path in Python](adr/0002-typescript-first-then-python-answer-path.md)
+3. [Ingest job in Python from the start](adr/0003-python-ingest-from-the-start.md)
+4. [Cloud Run instead of Render](adr/0004-cloud-run-instead-of-render.md)
+5. [ONNX Runtime instead of PyTorch for MiniLM](adr/0005-onnx-runtime-instead-of-pytorch.md)
+6. [Gemini as the model provider](adr/0006-gemini-as-model-provider.md)
+7. [Functional core, imperative shell](adr/0007-functional-core-imperative-shell.md)
+
+## Spike results (#3, 2026-12-07)
+
+Every number in this section comes from the [issue #3 comment](https://github.com/chedli-marzo/docs-support-assistant/issues/3#issuecomment-7478485933) of 2026-12-07. The spike ran on 2026-12-05 and 2026-12-07 with `google-genai` 3.7.0.
+
+- **Answer model:** `gemini-3.8-flash` works on the free tier, both plain and streamed. The fallback `gemini-3.1-flash-lite` works too. One streamed call failed before the first chunk and a retry worked, so the rate limit and the fallback should expect occasional failures.
+- **Embedding size:** `gemini-embedding-2` returns 3072 values by default, and `output_dimensionality=768` returns 768. pgvector's HNSW and IVFFlat indexes take at most 2,000 dimensions, so #7 chose 768 for `embedding_v1` (§6).
+- **Free-tier limits,** read on 2026-12-07 from aistudio.google.com/rate-limit. Free-tier numbers change, so check them again before relying on them.
+
+| Model | Requests per minute | Tokens per minute | Requests per day |
+| --- | --- | --- | --- |
+| `gemini-3.8-flash` | 5 | 250,000 | 20 |
+| `gemini-3.1-flash-lite` | 15 | 250,000 | 500 |
+| `gemini-embedding-2` | 100 | 30,000 | 1,000 |
+
+What follows:
+
+- Flash allows 20 answers a day, shared by every visitor, the eval and testing. One eval run makes up to 30 Gemini calls, so it cannot finish in a day on Flash. Flash Lite's 500 a day can.
+- The eval must space its calls: 12 s apart on Flash, 4 s on Flash Lite.
+- Embeddings allow 30,000 tokens a minute, about 150 chunks of 200 tokens, which caps the ingest rate. In v1 the 1,000 requests a day are shared by ingest and every question asked.
+- **Open:** whether to swap the main and fallback answer models, and whether to add a global daily cap next to the per-visitor limit. This gets its own ticket before M3. Until then §6 stays as it is.
 
 ## Revision history
 
@@ -175,3 +223,4 @@ Every `/api/admin/*` route checks the Supabase Auth session on the server. Witho
 - Dec 3, 2026: ingest job written in Python from v1 (from the ticket review).
 - Dec 4, 2026: staging and production environments (two Supabase projects); `develop` deploys to staging, `main` to production when the release PR is merged.
 - Dec 9, 2026: data model columns, `embedding_v1` at 768 dimensions, and the API request and response shapes (#7).
+- Dec 9, 2026: Mermaid system diagram, spike results and decision records 0001 to 0007 (#6).
