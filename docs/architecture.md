@@ -24,16 +24,16 @@ Read `sitemap.xml`, keep each page's main text, split by headings into chunks of
 
 ## 4. Data model
 
-Every table has `created_at timestamptz not null default now()`.
+Every table has `created_at timestamptz not null default now()`. Exact columns, types and constraints: `db/migrations/0001_init.sql`.
 
 | Table | Holds |
 | --- | --- |
-| `documents` | URL, title, content hash, fetched date, `updated_at` |
-| `chunks` | text, heading anchor, token count, `embedding_v1` (Gemini), `embedding_v2` (MiniLM, 384) |
-| `index_runs` | base URL, start, finish, pages, chunks, status, error |
-| `questions` | question, answer, sources, best score, rating, latency, tokens, model, embedding model |
-| `settings` | docs base URL, one threshold per embedding model, `updated_at` |
-| `rate_limits` | hashed IP, time window, count |
+| `documents` | `url` (unique), `title`, `content_hash`, `fetched_at`, `updated_at` |
+| `chunks` | `document_id` (deleting a document deletes its chunks), `content`, `heading_anchor`, `token_count`, `embedding_v1` (Gemini, 768), `embedding_v2` (MiniLM, 384) |
+| `index_runs` | `base_url`, `finished_at`, `pages`, `chunks`, `status` (`running`, `succeeded`, `failed`), `error`; `created_at` is the start time |
+| `questions` | `id` (UUID), `question`, `answer`, `sources`, `best_score`, `rating` (`1` or `-1`), `latency_ms`, `input_tokens`, `output_tokens`, `model`, `embedding_model` |
+| `settings` | one row: `docs_base_url`, `threshold_v1`, `threshold_v2`, `updated_at` |
+| `rate_limits` | `ip_hash`, `window_start`, `request_count`; one row per hashed IP per window |
 
 ## 5. API contract (same in v1 and v2)
 
@@ -44,7 +44,7 @@ Every table has `created_at timestamptz not null default now()`.
 ## 6. Models
 
 - Answers: `gemini-3.8-flash`, fallback `gemini-3.1-flash-lite`, read from `.env`.
-- v1 embeddings: `gemini-embedding-2` (vector size confirmed in the spike).
+- v1 embeddings: `gemini-embedding-2` at 768 dimensions. Its default is 3072, which pgvector can't index, so both ingest and the ask route request `output_dimensionality=768`.
 - v2 embeddings: all-MiniLM-L6-v2, exported once from sentence-transformers to ONNX. The ingest job and the API use the same file, so vectors match.
 
 ## 7. Hosting and deploy
