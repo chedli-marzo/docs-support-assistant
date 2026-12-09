@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      api: ${{ steps.diff.outputs.api }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      # HEAD is the PR's merge commit; its first parent is the base branch tip.
+      # The diff is captured first so a git error fails this job instead of reading as "no changes".
+      - id: diff
+        run: |
+          files=$(git diff --name-only HEAD^1 HEAD)
+          if grep -qE '^(api/|\.github/workflows/ci\.yml$)' <<< "$files"; then api=true; else api=false; fi
+          echo "api=$api" >> "$GITHUB_OUTPUT"
+
+  api:
+    needs: changes
+    # Also runs when `changes` fails (empty output), so a broken check never skips this required one.
+    if: ${{ !cancelled() && needs.changes.outputs.api != 'false' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version-file: api/.python-version
+      - name: Install
+        run: pip install -r requirements.txt -r requirements-dev.txt
+      - name: Ruff check
+        run: ruff check .
+      - name: Ruff format
+        run: ruff format --check .
+      - name: No xfail markers
+        run: |
+          if grep -rn --include='*.py' xfail tests; then
+            echo "::error::Remove xfail markers before merging"
+            exit 1
+          fi
+      - name: Pytest
+        run: pytest
