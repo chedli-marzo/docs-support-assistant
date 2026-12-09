@@ -45,6 +45,8 @@ Read `sitemap.xml`, keep each page's main text, split by headings into chunks of
 
 Every table has `created_at timestamptz not null default now()`. Exact columns, types and constraints: `db/migrations/0001_init.sql`.
 
+`chunks.embedding_v1` has an HNSW cosine index (`chunks_embedding_v1_idx`, `vector_cosine_ops`). Every table has RLS on with no policies, and `anon` and `authenticated` hold no table privileges: the publishable key can't read or write them, while server code and ingest bypass RLS.
+
 | Table | Holds |
 | --- | --- |
 | `documents` | `url` (unique), `title`, `content_hash`, `fetched_at`, `updated_at` |
@@ -224,3 +226,4 @@ What follows:
 - Dec 4, 2026: staging and production environments (two Supabase projects); `develop` deploys to staging, `main` to production when the release PR is merged.
 - Dec 9, 2026: data model columns, `embedding_v1` at 768 dimensions, and the API request and response shapes (#7).
 - Dec 9, 2026: Mermaid system diagram, spike results and decision records 0001 to 0007 (#6).
+- Dec 9, 2026: HNSW index on `embedding_v1` and RLS on every table (#8).
