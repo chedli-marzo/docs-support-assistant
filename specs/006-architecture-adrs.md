@@ -1,6 +1,6 @@
 # Spec 006: `Add the architecture and decision records to the repo`
 
-**Issue:** #6 · **Milestone:** M1 · **Status:** Spec approved (2026-12-09)
+**Issue:** #6 · **Milestone:** M1 · **Status:** Plan approved (2026-12-09)
 
 **Gate:** this is a docs-only ticket, so approving the plan is the only gate. It also counts as `Tests approved` (open question 6).
 
@@ -167,12 +167,95 @@ This ticket is docs only, so each criterion is checked with evidence instead of 
 | AC4 | Evidence: for each file, `grep -E '^## '` prints the four sections in order. `grep -L 'Date:\*\* 2026-12-03' docs/adr/000[1-6]-*.md`, `grep -L 'Date:\*\* 2026-12-07' docs/adr/0007-*.md` and `grep -L 'Status:\*\* Accepted' docs/adr/*.md` print nothing. The reviewer checks that each Consequences section names a cost. |
 | AC5 | Evidence: the PR description lists each number in the records and the spike results with its source id (S1 to S5). The reviewer reads each record against `architecture.md`. |
 | AC6 | Evidence: `grep -n 'Open items for the spike' docs/architecture.md` prints nothing. `grep -n '^## Spike results (#3, 2026-12-07)' docs/architecture.md` prints one line, and that section links the issue #3 comment URL. |
-| AC7 | Evidence: run `npx --yes markdown-link-check docs/architecture.md docs/adr/*.md` once (not committed). It checks every relative file link and external URL. GitHub generates heading anchors (`#…`), so the developer also clicks each anchor link in GitHub's rendered view of the branch. `grep -rin notion docs/` prints nothing. The revision history has the #6 entry. `grep -n '0007-functional-core-imperative-shell' docs/architecture.md` prints the decisions-list link and the §9 link. |
+| AC7 | Evidence: run `npx --yes markdown-link-check docs/architecture.md docs/adr/*.md` once (not committed). It checks every relative file link and external URL. GitHub generates heading anchors (`#…`), so the developer also clicks each anchor link in GitHub's rendered view of the branch. `grep -n 'Technical Decisions pages' docs/architecture.md` and `grep -rin notion docs/` print nothing. The revision history has the #6 entry. `grep -n '0007-functional-core-imperative-shell' docs/architecture.md` prints the decisions-list link and the §9 link. |
 | AC8 | Evidence: `gh pr view <N> --json state,baseRefName,title,body` shows `MERGED`, `develop`, a Conventional Commits title and `Closes #6`. `gh issue view 6 --json state` shows `CLOSED`. |
 
 ## Plan
 
-<Filled by /plan-from-spec once the spec is approved: numbered steps, each with the files it touches and the criteria it covers.>
+This should take half a day to a day, so the ticket does not need splitting. It is docs only, so no pytest tests are written: step 2 records that the criteria fail today, which takes the place of the failing-tests step, and approving this plan also counts as `Tests approved` (open question 6). No step adds a dependency or an env variable.
+
+**Branch base:** `docs/006-architecture-adrs` was branched from `feat/007-data-model-api-contract` on purpose, so it carries `3cb55ae` (the spec 007 verification gap) into `develop` with this PR. The developer confirmed on 2026-12-09 that no rebase is needed.
+
+1. **Commit the approved plan.**
+   - File: `specs/006-architecture-adrs.md`, with the Status line set to `Plan approved (<date>)`. Under the gate above, that status also means tests are approved.
+   - Commit: `docs(specs): add plan for architecture and ADRs` / `Refs #6`
+
+2. **Baseline: the criteria fail today** (AC2, AC3, AC6, AC7). No commit: these are read-only checks.
+   - §1 is an ASCII diagram, and its v2 part shows no ingest and no Re-index (AC2).
+   - `ls docs/adr` fails because the folder does not exist (AC3).
+   - `grep -n 'Open items for the spike' docs/architecture.md` prints line 166 (AC6).
+   - `grep -n 'Technical Decisions pages' docs/architecture.md` prints line 3 (AC7).
+   - `grep -rin notion docs/` already prints nothing today, because the header names "Technical Decisions pages" without the word Notion, so on its own it proves nothing. The `Technical Decisions pages` grep is added to AC7's evidence (see "Changes to the approved test plan" below).
+
+3. **Redraw the system diagram in Mermaid** (AC1, AC2). File: `docs/architecture.md` §1.
+   - The ASCII block is replaced by two ` ```mermaid ` blocks, each a `flowchart LR`. Labels are quoted (`N["Next.js on Vercel"]`), because brackets, dots and slashes in bare labels break Mermaid.
+   - **v1 (Dec 20):**
+     - The browser talks to Next.js on Vercel.
+     - Next.js talks to Supabase (Postgres, pgvector, Auth) and to Gemini (embeds the question and writes the answer).
+     - The admin Re-index button in Next.js starts the GitHub Action "ingest" (Python) through `workflow_dispatch`.
+     - The Action reads the n8n docs sitemap and pages, gets embeddings from Gemini, and writes `chunks` and `index_runs` to Supabase.
+   - **v2 (Dec 31):**
+     - The browser talks to Next.js, which forwards `/api/ask` and `/api/feedback` to FastAPI on Cloud Run with the shared API key.
+     - FastAPI embeds the question with MiniLM on ONNX Runtime, searches Supabase, and calls Gemini for the answer.
+     - Next.js still talks to Supabase for Auth and the admin page reads.
+     - The Re-index button starts the same Action. The Action now embeds chunks with the same MiniLM ONNX file as the API and writes them to Supabase.
+     - The diagram does not say whether v2 ingest still makes Gemini embeddings: the docs do not decide it.
+   - Reread §2, §3 and §7 against the invariants listed under Context. No change is expected; any contradiction found is fixed in this step and named in the commit body.
+   - Check: the Mermaid Live Editor (mermaid.live) or VS Code's Markdown preview draws both blocks with no error. GitHub's rendering is checked in step 9.
+   - Commit: `docs(architecture): redraw system diagram in Mermaid` / `Refs #6`
+
+4. **Replace the spike open items with the results** (AC5, AC6). File: `docs/architecture.md`, lines 166 to 170.
+   - The heading `## Open items for the spike` and its three bullets are replaced by `## Spike results (#3, 2026-12-07)`, holding the items listed under "Interface".
+   - The section opens with one line that links the issue #3 comment as the source of every number in it (S5).
+   - The free-tier table copies three rows from the comment exactly: `gemini-3.8-flash`, `gemini-3.1-flash-lite` and `gemini-embedding-2`. It says the values were read on 2026-12-07 and that free-tier numbers change.
+   - The model swap is written as an open question for its own ticket before M3. §6 is not changed.
+   - Commit: `docs(architecture): replace spike open items with results` / `Refs #6`
+
+5. **Add decision records 0001 to 0006** (AC3, AC4, AC5). Files: the six `docs/adr/000[1-6]-*.md` files listed in AC3.
+   - Each file follows the approved format: title `# 000N. <decision>`, `Status: Accepted`, `Date: 2026-12-03`, then Context, Decision, Alternatives considered and Consequences. The content comes from the "What each record says" table.
+   - Links to architecture sections use GitHub's heading anchors, for example `../architecture.md#7-hosting-and-deploy` and `../architecture.md#6-models`.
+   - Each number cites its source inline: the vendor URL with "accessed 2026-12-09" (S1, S2), or the issue #3 comment (S5). ADR 0004 gives no Cloud Run free-tier figures (S3), and ADR 0005 gives no footprint numbers (S4).
+   - v2 work is written as planned (for example "In v2 the answer path moves to FastAPI"), never as done.
+   - Commit: `docs(adr): add decision records 0001 to 0006` / `Refs #6`
+
+6. **Add decision record 0007 and the §9 code-structure paragraph** (AC3, AC4, AC5, AC7). Files: `docs/adr/0007-functional-core-imperative-shell.md` and `docs/architecture.md` §9.
+   - ADR 0007 is dated `2026-12-07`, the day #22 added "Code style" to `CLAUDE.md`. Its content comes from the 0007 row of the table. It links the rules at `../../CLAUDE.md#code-style` and does not copy them.
+   - §9 gets two or three sentences: logic lives in pure core functions, I/O lives at the edges and is injected, and a link to ADR 0007.
+   - These are kept together because the paragraph exists to link the record.
+   - Commit: `docs(adr): add decision record 0007 for code structure` / `Refs #6`
+
+7. **Link the records from the architecture doc** (AC7). File: `docs/architecture.md`.
+   - The header line becomes "Companion to the [PRD](prd.md) and the [decision records](adr/)."
+   - A new `## 10. Decisions` section, after §9 and before the spike results, lists the seven records, each linked with its title.
+   - The revision history gets a new entry: "Dec 9, 2026: Mermaid system diagram, spike results and decision records 0001 to 0007 (#6)."
+   - Commit: `docs(architecture): link the decision records` / `Refs #6`
+
+8. **Local checks** (AC1, AC3, AC4, AC6, AC7). No commit: these are read-only checks, which Claude runs.
+   - Run the greps from the test plan for AC1, AC3, AC4 and AC6. Each should print what the test plan expects.
+   - `grep -n 'Technical Decisions pages' docs/architecture.md` and `grep -rin notion docs/` print nothing. `grep -n '0007-functional-core-imperative-shell' docs/architecture.md` prints two lines (AC7).
+   - Run `npx --yes markdown-link-check docs/architecture.md docs/adr/*.md`. Node 24 is installed, and nothing is committed. All relative links must pass. If a vendor site refuses the checker (403) but opens in a browser, that is recorded and accepted.
+
+9. **Push and open the PR** (AC2, AC5, AC7, AC8). No commit: the developer pushes and opens it.
+   - Open a draft PR into `develop`, titled `docs(architecture): add system diagrams and decision records`, with `Closes #6` in the description.
+   - Claude drafts the description, including the table of each number with its source id (S1 to S5) for AC5. The description also says the PR carries `3cb55ae`, the spec 007 verification fix.
+   - On GitHub's rendered view of the branch, the developer checks that both Mermaid diagrams draw (AC2) and clicks each heading-anchor link (AC7).
+   - CI: `changes` passes and `api` is skipped (AC8).
+
+10. **`/verify-spec 6`** (AC1 to AC8).
+    - File: `specs/006-architecture-adrs.md`. A "Verification" section records the evidence.
+    - AC8 is marked as checked at merge, so nothing has to be committed after the squash merge. A commit made after the merge would be stranded on the old branch, which is what happened to `3cb55ae`.
+    - Commit: `docs(specs): record verification for spec 006` / `Refs #6`
+
+11. **After the merge** (AC8). No commit.
+    - The developer marks the PR ready and squash-merges it into `develop`.
+    - Claude runs `gh pr view <N> --json state,baseRefName,title,body` and `gh issue view 6 --json state`, both read-only, and reports the result.
+    - The developer drags #28 into the board's "Later" column (Done when).
+
+**Change to the test plan** (approved with the plan on 2026-12-09): AC7 adds `grep -n 'Technical Decisions pages' docs/architecture.md` printing nothing. `grep -rin notion docs/` passes even before any change, so on its own it checks nothing.
+
+**New dependencies:** none committed. `npx --yes markdown-link-check` runs once and is not committed.
+
+**New env variables:** none.
 
 ## Open questions
 
