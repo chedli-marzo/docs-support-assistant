@@ -333,7 +333,7 @@ where table_schema = 'public' and grantee = 'anon';
 
 **Gaps:**
 
-- **PR #32:** its title is `Chore/008 apply db schema`, which is not a Conventional Commit, and its description is empty, so `closingIssuesReferences` is empty and merging would not close #8. Fix: `gh pr edit 32 --title "feat(db): apply the schema with HNSW index and RLS" --body-file <scratchpad>/pr_008.md`.
+- None open. At first PR #32 had the title `Chore/008 apply db schema`, which is not a Conventional Commit, and an empty description, so it did not close #8. The developer fixed both on 2026-12-09: the title is now `feat(db): apply the schema with HNSW index and RLS`, and `closingIssuesReferences` lists #8.
 
 **Deviations from the plan:**
 
@@ -347,5 +347,5 @@ where table_schema = 'public' and grantee = 'anon';
 ## Done when
 
 - [x] All criteria have evidence in the Verification section
-- [ ] `/verify-spec` shows no gaps
-- [ ] PR into `develop` with `Closes #8`
+- [x] `/verify-spec` shows no gaps (checked by hand on 2026-12-09)
+- [x] PR into `develop` with `Closes #8` (#32)
