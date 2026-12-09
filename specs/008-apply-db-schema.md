@@ -23,7 +23,7 @@ Put the #7 schema into the staging Supabase project, with the HNSW index that th
 
 - Edit `db/migrations/0001_init.sql` so it can run more than once, add the HNSW cosine index on `chunks.embedding_v1`, and enable RLS on the six tables.
 - Apply the file to the **staging** project with `psql` and the staging `SUPABASE_DB_URL`.
-- Check the file in a throwaway local container (clean database, run twice, the spec 007 check script) and on staging (read-only catalog queries, plus the RLS check through the REST API).
+- Check the file in a throwaway local container (clean database, run twice, the spec 007 check script) and on staging (read-only catalog queries, an RLS check as `anon` in a transaction that is rolled back, and two REST requests with the publishable key).
 - `docs/architecture.md` §4: one line on the index and RLS, and one revision history line (decision 3).
 
 **Out:**
@@ -69,12 +69,12 @@ Staging: the six tables, the index and RLS exist. Production is unchanged until 
 - **AC5:** Given gemini-embedding-2's default of 3,072 values, then on staging `chunks.embedding_v1` is `vector(768)`, under the 2,000-dimension HNSW limit, with no `halfvec` needed. In the throwaway database, inserting a 3,072-value `embedding_v1` is refused (spec 007 check script).
 - **AC6:** Given a clean throwaway database (`pgvector/pgvector:0.8.2-pg17`), when the migration runs twice in a row, then both runs exit 0, and the spec 007 check script passes after the second run. On staging, a second run of the Interface command also exits 0.
 - **AC7 (added):** Given a migrated throwaway database with one document, one chunk and `threshold_v1` set to `0.7`, when the migration runs again, then the document and chunk are still there, `settings` still has one row, and `threshold_v1` is still `0.7`.
-- **AC8 (added, from spec 004, open question 5):** Given the migrated staging database, then all six tables have RLS enabled, and `pg_policies` has no row for them. A REST request with the publishable key to `GET /rest/v1/settings` returns `[]`, although the table holds one row, and a `POST /rest/v1/questions` is refused.
+- **AC8 (added, from spec 004, open question 5; revised 2026-12-09, decision 4):** Given the migrated staging database, then all six tables have RLS enabled and `pg_policies` has no row for them. In a transaction that is rolled back, with `anon` given `SELECT` on `settings` and `INSERT` on `questions`: the owner sees 1 `settings` row and `anon` sees 0, and `anon`'s insert into `questions` fails with `new row violates row-level security policy`. With RLS disabled in the same transaction, `anon` sees 1 row and its insert succeeds. After the rollback, RLS is still on and `anon` has no table grants. Outside the transaction, the publishable key's REST `GET` and `POST` are refused with `42501 permission denied` (401): a second layer, because `anon` has no grants.
 - **AC9 (added, decision 3):** Given `docs/architecture.md`, then §4 states the HNSW cosine index on `chunks.embedding_v1` and RLS on every table with no policies, and the revision history has a line for #8.
 
 ## Test plan
 
-This ticket adds SQL and applies it, and the testing rules keep pytest away from Supabase. So, as in #4, #5 and #7, each criterion is checked with evidence, recorded in the Verification section. The checks that write rows run only in the throwaway container. Staging gets the migration itself, read-only catalog queries, `explain` and the two REST requests.
+This ticket adds SQL and applies it, and the testing rules keep pytest away from Supabase. So, as in #4, #5 and #7, each criterion is checked with evidence, recorded in the Verification section. The checks that write rows run only in the throwaway container. Staging gets the migration itself, read-only catalog queries, `explain`, the AC8 RLS check in a transaction that is rolled back, and the two REST requests.
 
 | Criterion | Test |
 | --- | --- |
@@ -85,7 +85,7 @@ This ticket adds SQL and applies it, and the testing rules keep pytest away from
 | AC5 | Evidence: `embedding_v1_fits_hnsw_limit`. `format_type` on staging shows `extensions.vector(768)`. The spec 007 script's AC3 notice `expected 768 dimensions, not 3072` appears in the throwaway run. |
 | AC6 | Evidence: `migration_reruns_cleanly`. Exit codes of both throwaway runs and of the second staging run. The spec 007 script ends with `== all checks passed`. |
 | AC7 | Evidence: `rerun_keeps_data_and_settings`. Counts and `threshold_v1` from before and after the re-run in the throwaway container. |
-| AC8 | Evidence: `rls_blocks_publishable_key`. `select relname, relrowsecurity from pg_class` for the six tables shows `t`; `select count(*) from pg_policies where schemaname = 'public'` returns 0; the `curl` for `settings` prints `[]`; the `curl` `POST` prints a 401 or 403 status. |
+| AC8 | Evidence: `rls_blocks_anon_not_just_grants`. `relrowsecurity` is `t` on the six tables and the `pg_policies` count is 0 (`staging_008.sql`). `rls_008.sql` prints `owner_sees` 1, `anon_sees` 0, `ok AC8: anon insert refused by RLS (new row violates row-level security policy …)`, then with RLS off `anon_sees_without_rls` 1 and `INSERT 0 1`, then `ROLLBACK`, RLS still `t`, 0 `rls check` rows and 0 `anon` grants. The two `curl` requests print `42501` `permission denied for table`, the `POST` with status 401. |
 | AC9 | Evidence: `architecture_states_index_and_rls`. The PR diff of `docs/architecture.md` shows the §4 line and the revision line, and the index name and operator class in it match the migration. |
 
 ## Plan
@@ -99,6 +99,7 @@ The check queries live in the scratchpad, are not committed, and are copied into
 - `check_007.sql`: the spec 007 script, taken from its Verification section unchanged.
 - `schema_008.sql`: one read-only dump of the `public` schema, ordered, starting with `set search_path = public` so that types print the same way on both databases (`extensions.vector(768)`): columns (name, `format_type`, not null, default, identity), constraints (`pg_get_constraintdef`), indexes (`indexdef`) and each table's `relrowsecurity`.
 - `staging_008.sql`: AC2 (the spec 007 AC2 query), AC3 (`pg_indexes`), AC4 (`set enable_seqscan = off`, then `explain` of the top-5 query with `array_fill(0.1::real, array[768])::extensions.vector`), AC5 (`format_type` of both embedding columns) and AC8 (`relrowsecurity` and the `pg_policies` count).
+- `rls_008.sql` (added with decision 4): the table grants of `anon`, `authenticated` and `service_role`, then one transaction that is rolled back. It grants `anon` usage on `public`, `SELECT` on `settings` and `INSERT` on `questions`, so only RLS stands in the way, and switches with `set local role anon`, as PostgREST does. It checks the reads and the insert with RLS on, then the same with RLS off as a control. The insert check matches the RLS message, because a missing grant has the same code `42501`. After the rollback it checks that nothing changed.
 
 0. **Commit the plan.** The spec was committed in `10c0b92`.
    - File: `specs/008-apply-db-schema.md`, with the Status line set to `Tests approved (2026-12-09)`.
@@ -139,14 +140,15 @@ The check queries live in the scratchpad, are not committed, and are copied into
    - The same command again prints `exit 0` (AC6). The "already exists, skipping" notices are expected.
    - `psql "$SUPABASE_DB_URL" -X -A -f <scratchpad>/schema_008.sql > <scratchpad>/schema_staging.txt`, then `diff` against `schema_throwaway.txt` prints nothing (AC1, AC5).
    - `psql "$SUPABASE_DB_URL" -X -f <scratchpad>/staging_008.sql`: 8 `created_at`/`updated_at` rows (AC2), the `hnsw … vector_cosine_ops` index (AC3), `Index Scan using chunks_embedding_v1_idx` (AC4), `extensions.vector(768)` (AC5), and RLS `t` on six tables with 0 policies (AC8).
+   - `psql "$SUPABASE_DB_URL" -X -f <scratchpad>/rls_008.sql` prints the results listed in the AC8 test plan row (AC8). If `postgres` may not switch to `anon`, the script stops, the transaction rolls back, and nothing changes. The `alter table` locks `settings` and `questions` for under a second.
    - Only once RLS shows `t`, the REST check (AC8). `read -rs PUB` holds the publishable key, from Project Settings → API Keys:
-     - `curl -s "https://<staging-ref>.supabase.co/rest/v1/settings?select=docs_base_url" -H "apikey: $PUB"` prints `[]`.
-     - `curl -s -w '\n%{http_code}\n' -X POST "https://<staging-ref>.supabase.co/rest/v1/questions" -H "apikey: $PUB" -H "Content-Type: application/json" -d '{"question":"rls check","answer":"x","latency_ms":1,"embedding_model":"gemini-embedding-2"}'` prints a `42501` error and `401`.
-     - If it prints `201` instead, RLS is not working: delete the row (`delete from questions where question = 'rls check'`) and stop.
+     - `curl -s "https://<staging-ref>.supabase.co/rest/v1/settings?select=docs_base_url" -H "apikey: $PUB"` prints `42501` `permission denied for table settings`.
+     - `curl -s -w '\n%{http_code}\n' -X POST "https://<staging-ref>.supabase.co/rest/v1/questions" -H "apikey: $PUB" -H "Content-Type: application/json" -d '{"question":"rls check","answer":"x","latency_ms":1,"embedding_model":"gemini-embedding-2"}'` prints `42501` `permission denied for table questions` and `401`.
+     - If it prints `201` instead, the insert got through: delete the row (`delete from questions where question = 'rls check'`) and stop.
 
 5. **Open the PR and verify** (all criteria).
    - The developer pushes and opens the PR: `gh pr create --base develop --title "feat(db): apply the schema with HNSW index and RLS" --body "Closes #8"`. The `api` job shows as skipped, and the PR is mergeable.
-   - `/verify-spec 8` fills the Verification section: the step 2 and step 4 outputs, the three check scripts folded for the M2 release, and the diff check for AC9.
+   - `/verify-spec 8` fills the Verification section: the step 2 and step 4 outputs, the four check scripts folded for the M2 release, and the diff check for AC9.
    - Commit: `docs(specs): record verification for spec 008` / `Refs #8`
    - Push it **before** merging. `git status -sb` shows nothing ahead of origin, and the squash dialog keeps the PR title.
 
@@ -157,6 +159,7 @@ None open. The developer decided the following on 2026-12-09, and the spec above
 1. **Production at the M2 release, not in this ticket.** `main` = production, so a feature branch never sets up production. #11 can only reach production from `main`, so nothing needs the schema there before the release.
 2. **No CI job for migrations in this ticket.** A job that applies `db/migrations/*.sql` twice to a pgvector service container on PRs that touch `db/` goes to the board's "Later" column. M2 needs only one migration.
 3. **`docs/architecture.md` §4 gets one line on the index and RLS, plus a revision history line,** so §4 stays a true summary of the migration, as #7 did (AC9).
+4. **AC8 revised after review (2026-12-09).** On staging, the publishable key's REST requests were refused with `42501 permission denied for table`, because this project gives `anon` no table grants. That proves the grants layer, not RLS, and the catalog flag only shows RLS is on. AC8 now isolates RLS: in a transaction that is rolled back, `anon` gets the grants, RLS must still hide the row and refuse the insert, and a control with RLS off must let both through. `anon` gets no lasting grant just to make a REST request reach RLS: that would remove the grants layer. The REST requests stay as evidence for the grants layer.
 
 ## At the M2 release
 
