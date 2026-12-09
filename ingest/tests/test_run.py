@@ -76,7 +76,6 @@ def stored_hash():
     return lambda url: extract_page(url, HTML).content_hash
 
 
-@pytest.mark.xfail(strict=True, reason="AC1: not implemented")
 def test_sitemap_index_is_followed_to_every_page(job, web):
     fetch = web(
         {
@@ -197,7 +196,6 @@ def test_failed_page_is_reported_and_run_continues(job, main, web, capsys):
     assert f"failed {BASE}/b: HTTP 503" in capsys.readouterr().out.splitlines()
 
 
-@pytest.mark.xfail(strict=True, reason="AC9: not implemented")
 def test_page_without_main_text_is_reported(job, web):
     fetch = web(
         {
@@ -211,7 +209,6 @@ def test_page_without_main_text_is_reported(job, web):
     assert [page.url for page, _ in result.chunked] == [f"{BASE}/b"]
 
 
-@pytest.mark.xfail(strict=True, reason="AC9: not implemented")
 def test_processed_and_failed_add_up_to_pages_listed(job, web, stored_hash):
     fetch = web(
         {
