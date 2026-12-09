@@ -1,6 +1,6 @@
 # Spec 008: `Apply the database schema in Supabase`
 
-**Issue:** #8 · **Milestone:** M2 · **Status:** Spec approved (2026-12-09)
+**Issue:** #8 · **Milestone:** M2 · **Status:** Tests approved (2026-12-09)
 
 ## Goal
 
@@ -90,7 +90,65 @@ This ticket adds SQL and applies it, and the testing rules keep pytest away from
 
 ## Plan
 
-<Filled by /plan-from-spec once the spec is approved: numbered steps, each with the files it touches and the criteria it covers.>
+This should take about half a day, so the ticket does not need splitting. As in #4, #5 and #7, no pytest tests are written: the ticket changes SQL and docs and applies them to Supabase, and every criterion is checked with evidence (see the test plan). Step 1 records that the criteria fail today, which takes the place of the failing-tests step. Approving this plan also counts as `Tests approved`.
+
+No new dependencies and no env variables. Docker Desktop runs the throwaway database. The host's `psql` 14 is enough for staging: it only sends SQL, and the checks use catalog queries, not `\d`. The publishable key for AC8 is read from the Supabase dashboard and is not stored. The CI `api` job skips this PR, because nothing under `api/` changes.
+
+The check queries live in the scratchpad, are not committed, and are copied into the Verification section in step 5, so they can be run again on production at the M2 release:
+
+- `check_007.sql`: the spec 007 script, taken from its Verification section unchanged.
+- `schema_008.sql`: one read-only dump of the `public` schema, ordered, starting with `set search_path = public` so that types print the same way on both databases (`extensions.vector(768)`): columns (name, `format_type`, not null, default, identity), constraints (`pg_get_constraintdef`), indexes (`indexdef`) and each table's `relrowsecurity`.
+- `staging_008.sql`: AC2 (the spec 007 AC2 query), AC3 (`pg_indexes`), AC4 (`set enable_seqscan = off`, then `explain` of the top-5 query with `array_fill(0.1::real, array[768])::extensions.vector`), AC5 (`format_type` of both embedding columns) and AC8 (`relrowsecurity` and the `pg_policies` count).
+
+0. **Commit the plan.** The spec was committed in `10c0b92`.
+   - File: `specs/008-apply-db-schema.md`, with the Status line set to `Tests approved (2026-12-09)`.
+   - Commit: `docs(specs): add plan for applying the database schema` / `Refs #8`
+
+1. **Baseline: the criteria fail today** (AC1 to AC9). No commit: these are read-only checks.
+   - Already confirmed on 2026-12-09 while writing this plan: `grep -i -E "hnsw|row level|on conflict"` finds nothing in `db/migrations/0001_init.sql`, and its tables have no `if not exists` (AC3, AC6 to AC8). `docs/architecture.md` §4 does not mention HNSW or RLS (AC9). Docker 27.4 is running, and `pgvector/pgvector:0.8.2-pg17` is pulled.
+   - **The developer** checks staging, with the URL read by `read -rs SUPABASE_DB_URL`:
+     - `psql "$SUPABASE_DB_URL" -Atc "select count(*) from pg_tables where schemaname = 'public'"` returns `0` (AC1's clean start).
+     - `psql "$SUPABASE_DB_URL" -Atc "show search_path"` includes `extensions`. AC4 relies on it. If it does not, stop: the spec needs a change, and #12 needs a note.
+
+2. **Make the migration re-runnable, add the index and RLS, and check it in a throwaway database** (AC5, AC6 throwaway part, AC7; dry runs of AC3, AC4, AC8). File: `db/migrations/0001_init.sql`.
+   - **Changes, nothing else:**
+     - Line 3's comment becomes how to apply the file: the Interface `psql` command, and the fact that it can run again.
+     - `create table if not exists` for the six tables.
+     - The `settings` seed ends with `on conflict (id) do nothing`.
+     - After `chunks`: `create index if not exists chunks_embedding_v1_idx on chunks using hnsw (embedding_v1 extensions.vector_cosine_ops);`
+     - Before `commit`: `alter table <name> enable row level security;` for each of the six tables.
+     - Limit of `if not exists`: a table that already exists with another shape is skipped without an error. The AC1 diff against the throwaway database is what catches that.
+   - **Throwaway database.** Claude runs this and shows the output, as in #7: `docker run -d --rm --name pg008 -e POSTGRES_HOST_AUTH_METHOD=trust pgvector/pgvector:0.8.2-pg17`, wait for `pg_isready -h 127.0.0.1`, then:
+     - Run the migration twice with `docker exec -i pg008 psql -U postgres -v ON_ERROR_STOP=1 < db/migrations/0001_init.sql`. Both runs exit 0 (AC6).
+     - `schema_008.sql` → `schema_throwaway.txt`, kept for the AC1 diff in step 4.
+     - `check_007.sql` ends with `== all checks passed`, including `expected 768 dimensions, not 3072` (AC5, AC6).
+     - AC7: insert a document and a chunk and set `threshold_v1 = 0.7`, then record the document, chunk and settings counts and `threshold_v1`. Run the migration a third time, and the same query returns the same values.
+     - Dry runs before touching staging, not evidence: the `pg_indexes` line (AC3); `relrowsecurity` is `t` on all six (AC8); the AC4 `explain`, with `set search_path = public, extensions` to stand in for Supabase's, shows `Index Scan using chunks_embedding_v1_idx`.
+     - `docker stop pg008` removes the container.
+   - Commit: `feat(db): make the migration re-runnable, add HNSW index and RLS` / `Refs #8`
+
+3. **Bring §4 in line** (AC9). File: `docs/architecture.md`.
+   - §4: the line from Data changes, after "Exact columns, types and constraints…".
+   - Revision history: the line from Data changes.
+   - Check: the index name and `vector_cosine_ops` in the §4 line match the migration (`grep` both files).
+   - Commit: `docs(architecture): note the HNSW index and RLS in the data model` / `Refs #8`
+
+4. **Apply to staging and check it** (AC1 to AC6, AC8). No commit: this changes Supabase, not the repo. First, `git status` is clean, so the file applied is the committed one. **The developer** runs everything below in one terminal and pastes the output. No command prints the URL or the key. Close the terminal at the end.
+   - `read -rs SUPABASE_DB_URL` (staging session pooler URI). The table count is still `0` (AC1).
+   - `psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f db/migrations/0001_init.sql; echo "exit $?"` prints `exit 0` (AC1).
+   - The same command again prints `exit 0` (AC6). The "already exists, skipping" notices are expected.
+   - `psql "$SUPABASE_DB_URL" -X -A -f <scratchpad>/schema_008.sql > <scratchpad>/schema_staging.txt`, then `diff` against `schema_throwaway.txt` prints nothing (AC1, AC5).
+   - `psql "$SUPABASE_DB_URL" -X -f <scratchpad>/staging_008.sql`: 8 `created_at`/`updated_at` rows (AC2), the `hnsw … vector_cosine_ops` index (AC3), `Index Scan using chunks_embedding_v1_idx` (AC4), `extensions.vector(768)` (AC5), and RLS `t` on six tables with 0 policies (AC8).
+   - Only once RLS shows `t`, the REST check (AC8). `read -rs PUB` holds the publishable key, from Project Settings → API Keys:
+     - `curl -s "https://<staging-ref>.supabase.co/rest/v1/settings?select=docs_base_url" -H "apikey: $PUB"` prints `[]`.
+     - `curl -s -w '\n%{http_code}\n' -X POST "https://<staging-ref>.supabase.co/rest/v1/questions" -H "apikey: $PUB" -H "Content-Type: application/json" -d '{"question":"rls check","answer":"x","latency_ms":1,"embedding_model":"gemini-embedding-2"}'` prints a `42501` error and `401`.
+     - If it prints `201` instead, RLS is not working: delete the row (`delete from questions where question = 'rls check'`) and stop.
+
+5. **Open the PR and verify** (all criteria).
+   - The developer pushes and opens the PR: `gh pr create --base develop --title "feat(db): apply the schema with HNSW index and RLS" --body "Closes #8"`. The `api` job shows as skipped, and the PR is mergeable.
+   - `/verify-spec 8` fills the Verification section: the step 2 and step 4 outputs, the three check scripts folded for the M2 release, and the diff check for AC9.
+   - Commit: `docs(specs): record verification for spec 008` / `Refs #8`
+   - Push it **before** merging. `git status -sb` shows nothing ahead of origin, and the squash dialog keeps the PR title.
 
 ## Open questions
 
