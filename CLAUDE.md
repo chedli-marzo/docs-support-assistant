@@ -95,5 +95,6 @@ Functional core, imperative shell. This keeps Clean Architecture's dependency ru
 - Free tiers only: Vercel, Supabase (2 projects: staging, prod), Gemini, Cloud Run (0 to 1 instance, 512 MB), Artifact Registry under 0.5 GB.
 - Per-visitor rate limit (hashed IP in `rate_limits`) protects the Gemini quota.
 - Privacy: no personal data stored; log only the question text.
+- Secrets stay server-side: in `web/`, only `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` use the `NEXT_PUBLIC_` prefix.
 - CI: lint and tests on every PR to `develop` and `main`. `develop` deploys to staging, `main` to production (Vercel for web; an Action builds and deploys the API image to Cloud Run via Workload Identity Federation, no key files).
 - Out of scope for v1 and v2: asker accounts, cross-session history, multiple docs sites at once, embeddable widget, non-English.
