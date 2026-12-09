@@ -517,7 +517,7 @@ end $$;
 
 **Gaps:**
 
-- PR #27 has an empty body, so it does not close #7 (`closingIssuesReferences` is empty). Its title, `Feat/007 data model api contract`, is not a Conventional Commit, and `CLAUDE.md` requires one because the title becomes the squash commit message. The developer fixes both on GitHub; no commit is needed.
+- None open. At first PR #27 had an empty body, so it did not close #7, and its title `Feat/007 data model api contract` was not a Conventional Commit. The developer fixed both on 2026-12-09: the title is now `feat(db): add data model migration and API contract`, and `closingIssuesReferences` lists #7.
 
 **Deviations from the plan:**
 
@@ -528,5 +528,5 @@ end $$;
 ## Done when
 
 - [x] All criteria have evidence in the Verification section
-- [x] `/verify-spec` shows no gaps in the criteria (checked by hand on 2026-12-09); one PR gap remains, see Verification
-- [ ] PR into `develop` with `Closes #7`
+- [x] `/verify-spec` shows no gaps (checked by hand on 2026-12-09)
+- [x] PR into `develop` with `Closes #7` (#27)
