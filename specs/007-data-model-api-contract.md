@@ -253,7 +253,65 @@ This ticket adds SQL and documentation, and the testing rules keep pytest away f
 
 ## Plan
 
-<Filled by /plan-from-spec once the spec is approved: numbered steps, each with the files it touches and the criteria it covers.>
+This should take about half a day to a day, so the ticket does not need splitting. As in #4 and #5, no pytest tests are written: the ticket adds SQL and documentation, and every criterion is checked with evidence (see the test plan). Step 1 records that the criteria fail today, which takes the place of the failing-tests step. Approving this plan also counts as `Tests approved`.
+
+No new dependencies and no env variables. Docker Desktop, already installed, runs the throwaway database. No SQL linter exists in the repo, and the CI `api` job skips this PR because nothing under `api/` changes.
+
+0. **Commit the plan.** The spec itself was committed in `0daadb8`.
+   - File: `specs/007-data-model-api-contract.md`, with the Status line set to `Tests approved (<date of approval>)`.
+   - Commit: `docs(specs): add plan for data model and API contract` / `Refs #7`
+
+1. **Baseline: the criteria fail today** (AC1 to AC9). No commit: these are read-only checks. Already confirmed on 2026-12-09 while writing this plan:
+   - `ls db` fails, so there is no migration (AC1 to AC5).
+   - `grep -c -E "question_id|text/event-stream|/api/admin" docs/architecture.md` returns `0` (AC6 to AC8).
+   - `grep -n 768 CLAUDE.md docs/architecture.md` finds nothing (AC9).
+   - The image `pgvector/pgvector:0.8.2-pg17` exists on Docker Hub (`docker manifest inspect`).
+   - **The developer** reads the Postgres version of the staging project in Supabase (Project Settings → Infrastructure). If it is not 17, step 2 uses the `0.8.2-pg<major>` tag instead. This read needs no secret.
+   - **The developer** starts Docker Desktop. The daemon was not running on 2026-12-09.
+
+2. **Write the migration and check it in a throwaway database** (AC1, AC2, AC3, AC4, AC5). File: `db/migrations/0001_init.sql`.
+   - **Contents, in this order:**
+     - `begin;`
+     - `create schema if not exists extensions;` then `create extension if not exists vector with schema extensions;`
+     - `documents`, `chunks`, `index_runs`, `questions`, `settings`, `rate_limits`, with exactly the columns, types, defaults and checks in Data changes. Parents come before children, so `documents` comes before `chunks`.
+       - `bigint generated always as identity primary key` for the `id` columns.
+       - `rating smallint check (rating in (-1, 1))`, which lets null through.
+       - `settings.id boolean primary key default true check (id)`.
+     - `insert into settings (docs_base_url, threshold_v1, threshold_v2) values ('https://docs.n8n.io', 0.5, 0.5);`
+     - `commit;`
+     - `begin` and `commit` are in the file, so a failure halfway leaves nothing behind, whether it runs through `psql` or the Supabase SQL editor (#8).
+     - No `if not exists` on the tables, no indexes and no RLS: these belong to #8 (spec Out).
+   - **Throwaway database.** Claude runs this and shows the output. The container uses `--rm`, has no published port and uses `trust` auth, so no password is involved:
+     - `docker run -d --rm --name pg007 -e POSTGRES_HOST_AUTH_METHOD=trust pgvector/pgvector:0.8.2-pg17`
+     - Wait until `docker exec pg007 pg_isready -h 127.0.0.1 -U postgres` succeeds. Checking over TCP, not the socket, skips the brief window while the image initialises and restarts.
+     - `docker exec -i pg007 psql -U postgres -v ON_ERROR_STOP=1 < db/migrations/0001_init.sql` exits 0 (AC1). The container's own `psql` runs it; the host's is version 14.
+   - **Checks.** These are queries in a script in the scratchpad, which is not committed. Step 5 copies the queries and their results into the Verification section.
+     - AC1: `\dx vector` (schema `extensions`), `\dt public.*` (exactly six tables), and `\d <table>` for each table, compared with Data changes.
+     - AC2: one `information_schema.columns` query for `created_at` and `updated_at`.
+     - AC3: `format_type(atttypid, atttypmod)` for both embedding columns.
+     - AC3 to AC5 negative rules: one `do` block per rule. Each block runs the bad statement and catches only the expected error: `data_exception` for a wrong vector size, `unique_violation`, `foreign_key_violation` or `check_violation`. It then raises `ok: <rule>`. If the statement succeeds, the block raises an exception, so a missing rule shows as an error, not as silence.
+     - AC4 positive rules: delete a document and count its chunks (0); insert a `questions` row without an `id` and check the `id` is not null; set `rating` to null, `1` and `-1`.
+     - AC5: `select count(*) from settings` returns 1 with the seeded values.
+     - `docker stop pg007` removes the container.
+   - Commit: `feat(db): add initial schema migration` / `Refs #7`
+
+3. **Bring the data-model docs in line with the migration** (AC9, except the revision line). Files: `docs/architecture.md` (§4, §6), `CLAUDE.md`.
+   - §4: column names as in the migration (`latency_ms`, `input_tokens` and `output_tokens`, `created_at` as the run start, `request_count`), plus one line: "Exact columns and types: `db/migrations/0001_init.sql`."
+   - §6: `gemini-embedding-2` at 768 dimensions (`output_dimensionality=768`), requested by both ingest and the ask route.
+   - `CLAUDE.md` → Invariants → "Two embedding columns": `chunks.embedding_v1` (`gemini-embedding-2`, 768, ingest and query both request `output_dimensionality=768`).
+   - Check: every column name §4 mentions appears in `db/migrations/0001_init.sql` (`grep`).
+   - Commit: `docs(architecture): align data model with the migration` / `Refs #7`
+
+4. **Write the API contract into §5** (AC6, AC7, AC8, and the AC9 revision line). File: `docs/architecture.md`.
+   - §5 keeps its three existing bullets, then adds the spec's Interface: the casing rule, `POST /api/ask` with the raw stream example, `POST /api/feedback`, the admin routes, the admin page reads and v2 forwarding.
+   - Revision history: "Dec 9, 2026: data model columns and API request and response shapes (#7)."
+   - Check: each story finds its route and fields in §5: #12 and #13 (`/api/ask`, `question_id`, zero sources for "I don't know"), #14 (`question_id`, `rating`), #15 (`POST /api/admin/reindex`, latest `index_runs` row), #16 (filters), #17 (`PUT /api/admin/settings`) and #18 (`429`, `Retry-After`).
+   - Commit: `docs(architecture): add API request and response shapes` / `Refs #7`
+
+5. **Open the PR and verify** (all criteria). The PR itself needs no commit; the Verification section does.
+   - The developer pushes and opens a draft PR into `develop` with `Closes #7`. The `api` job shows as skipped, and the PR is mergeable, as in #5 AC4.
+   - `/verify-spec 7` fills the Verification section with the step 2 query results and the diff checks for AC6 to AC9.
+   - Commit: `docs(specs): record verification for spec 007` / `Refs #7`
 
 ## Open questions
 
