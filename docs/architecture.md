@@ -182,11 +182,26 @@ Every `/api/admin/*` route checks the Supabase Auth session on the server. Witho
 
 `web/`, `api/` (with `Dockerfile`), `eval/`, `ingest/`, `docs/`, `.github/workflows/`.
 
-## Open items for the spike
+## Spike results (#3, 2026-12-07)
 
-- Confirm `gemini-3.8-flash` works on the free tier with your key; otherwise use `gemini-3.1-flash-lite`.
-- Confirm the vector size of `gemini-embedding-2`.
-- Note your free-tier limits from aistudio.google.com/rate-limit to set the visitor rate limit.
+Every number in this section comes from the [issue #3 comment](https://github.com/chedli-marzo/docs-support-assistant/issues/3#issuecomment-7478485933) of 2026-12-07. The spike ran on 2026-12-05 and 2026-12-07 with `google-genai` 3.7.0.
+
+- **Answer model:** `gemini-3.8-flash` works on the free tier, both plain and streamed. The fallback `gemini-3.1-flash-lite` works too. One streamed call failed before the first chunk and a retry worked, so the rate limit and the fallback should expect occasional failures.
+- **Embedding size:** `gemini-embedding-2` returns 3072 values by default, and `output_dimensionality=768` returns 768. pgvector's HNSW and IVFFlat indexes take at most 2,000 dimensions, so #7 chose 768 for `embedding_v1` (§6).
+- **Free-tier limits,** read on 2026-12-07 from aistudio.google.com/rate-limit. Free-tier numbers change, so check them again before relying on them.
+
+| Model | Requests per minute | Tokens per minute | Requests per day |
+| --- | --- | --- | --- |
+| `gemini-3.8-flash` | 5 | 250,000 | 20 |
+| `gemini-3.1-flash-lite` | 15 | 250,000 | 500 |
+| `gemini-embedding-2` | 100 | 30,000 | 1,000 |
+
+What follows:
+
+- Flash allows 20 answers a day, shared by every visitor, the eval and testing. One eval run makes up to 30 Gemini calls, so it cannot finish in a day on Flash. Flash Lite's 500 a day can.
+- The eval must space its calls: 12 s apart on Flash, 4 s on Flash Lite.
+- Embeddings allow 30,000 tokens a minute, about 150 chunks of 200 tokens, which caps the ingest rate. In v1 the 1,000 requests a day are shared by ingest and every question asked.
+- **Open:** whether to swap the main and fallback answer models, and whether to add a global daily cap next to the per-visitor limit. This gets its own ticket before M3. Until then §6 stays as it is.
 
 ## Revision history
 
