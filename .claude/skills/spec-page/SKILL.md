@@ -1,5 +1,5 @@
 ---
-description: Update a ticket's plain-language page (docs/spec-pages/NNN-slug.html) after /verify-spec, with what was done and the check results.
+description: Update a ticket's plain-language page (specs/NNN-slug/page.html) after /verify-spec, with what was done and the check results.
 argument-hint: "<issue number>"
 disable-model-invocation: true
 ---
@@ -10,10 +10,10 @@ Issue: $ARGUMENTS
 
 ## 1. Find the files
 
-- Open `specs/NNN-*.md` (NNN = the issue number padded to 3 digits) and `docs/spec-pages/NNN-slug.html` with the same NNN-slug.
+- Open the ticket's folder `specs/NNN-*/` (NNN = the issue number padded to 3 digits): `spec.md` and `page.html`.
 - No spec: ask the developer to run `/spec NNN` first, then stop.
 - No Verification section in the spec: ask the developer to run `/verify-spec NNN` first, then stop.
-- No page, because the spec is older than the pages: create it from `docs/spec-pages/_template.html`, filling sections 1 and 2 as `/spec` step 4 describes, then go on.
+- No `page.html`, because the spec is older than the pages: copy it from `specs/_template/page.html`, filling sections 1 and 2 as `/spec` step 4 describes, then go on.
 
 ## 2. Read the spec
 

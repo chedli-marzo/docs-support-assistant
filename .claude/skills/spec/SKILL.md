@@ -19,13 +19,13 @@ Ticket: $ARGUMENTS
 
 - `docs/prd.md` and `docs/architecture.md` (the sections this ticket touches).
 - The "Invariants" and "Testing rules" sections of `CLAUDE.md`.
-- Existing files in `specs/` that this ticket depends on.
+- Existing specs in `specs/` (`specs/NNN-slug/spec.md`) that this ticket depends on.
 
 ## 3. Write the spec
 
-- Copy `specs/_template.md` to `specs/NNN-slug.md`, with NNN and slug taken from the branch (`spike/003-fastapi-ask` → `specs/003-fastapi-ask.md`).
-- If the file already exists, show what you would change and ask before overwriting.
-- Set Status to `Draft` and leave the Plan section as it is.
+- Copy the folder `specs/_template/` to `specs/NNN-slug/`, with NNN and slug taken from the branch (`spike/003-fastapi-ask` → `specs/003-fastapi-ask/`). It holds `spec.md` and `page.html`, and any other file the ticket's spec needs goes there too.
+- If the folder already exists, show what you would change and ask before overwriting.
+- In `spec.md`, set Status to `Draft` and leave the Plan section as it is.
 - Every acceptance criterion in the issue becomes at least one Given/When/Then criterion (AC1, AC2, ...).
 - Add the edge cases a reviewer would ask about (validation, errors, limits, empty results) and mark them "(added)" so the developer sees what is new.
 - Do not invent scope. Anything not in the issue, the PRD or the architecture goes under "Open questions".
@@ -33,7 +33,7 @@ Ticket: $ARGUMENTS
 
 ## 4. Draft the page
 
-Copy `docs/spec-pages/_template.html` to `docs/spec-pages/NNN-slug.html` (same NNN-slug as the spec). If the file already exists, show what you would change and ask before overwriting. The page explains the spec to a reader who doesn't know the codebase. The spec stays the source of truth: the page adds no fact the spec doesn't hold.
+Fill `specs/NNN-slug/page.html`, copied with the folder in step 3. The page explains the spec to a reader who doesn't know the codebase. The spec stays the source of truth: the page adds no fact the spec doesn't hold.
 
 - **Header:** `status-draft` pill reading `Draft · <date>`. The title says what the ticket does, verb first. The lead (3 or 4 sentences): what exists today, naming the file or ticket, what this ticket adds, and what it lets the app do. Pull request: "not opened yet".
 - **Section 1, the big picture:**
@@ -50,7 +50,7 @@ Copy `docs/spec-pages/_template.html` to `docs/spec-pages/NNN-slug.html` (same N
 - **Section 6:** "For later tickets" comes from "Notes for other tickets", if any. The other card says what happens after this ticket, such as its PR or the next milestone.
 
 Rules:
-- Fill every `{{…}}` slot, repeat the blocks marked "repeat", and delete every template comment. `grep -nE '\{\{|<!--' docs/spec-pages/NNN-slug.html` prints nothing.
+- Fill every `{{…}}` slot, repeat the blocks marked "repeat", and delete every template comment. `grep -nE '\{\{|<!--' specs/NNN-slug/page.html` prints nothing.
 - Don't change the design tokens, the CSS or the script. The page stays one self-contained file, with no external fonts, scripts or images.
 - No secret, key or real connection string, even in an example.
 
@@ -60,4 +60,4 @@ If the spec has more than about 8 criteria, or looks like more than 1 to 2 days 
 
 ## 6. Stop
 
-Show a short summary: both file paths, the criteria count, what you added, and the open questions. Ask the developer to approve or change the spec and the page. Do not write code. Do not run any git command that changes the repo; the developer does all git work.
+Show a short summary: the folder and its two files, the criteria count, what you added, and the open questions. Ask the developer to approve or change the spec and the page. Do not write code. Do not run any git command that changes the repo; the developer does all git work.

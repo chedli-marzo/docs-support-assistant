@@ -177,7 +177,7 @@ This should take half a day to a day, so the ticket does not need splitting. It 
 **Branch base:** `docs/006-architecture-adrs` was branched from `feat/007-data-model-api-contract` on purpose, so it carries `3cb55ae` (the spec 007 verification gap) into `develop` with this PR. The developer confirmed on 2026-12-09 that no rebase is needed.
 
 1. **Commit the approved plan.**
-   - File: `specs/006-architecture-adrs.md`, with the Status line set to `Plan approved (<date>)`. Under the gate above, that status also means tests are approved.
+   - File: `specs/006-architecture-adrs/spec.md`, with the Status line set to `Plan approved (<date>)`. Under the gate above, that status also means tests are approved.
    - Commit: `docs(specs): add plan for architecture and ADRs` / `Refs #6`
 
 2. **Baseline: the criteria fail today** (AC2, AC3, AC6, AC7). No commit: these are read-only checks.
@@ -242,7 +242,7 @@ This should take half a day to a day, so the ticket does not need splitting. It 
    - CI: `changes` passes and `api` is skipped (AC8).
 
 10. **`/verify-spec 6`** (AC1 to AC8).
-    - File: `specs/006-architecture-adrs.md`. A "Verification" section records the evidence.
+    - File: `specs/006-architecture-adrs/spec.md`. A "Verification" section records the evidence.
     - AC8 is marked as checked at merge, so nothing has to be committed after the squash merge. A commit made after the merge would be stranded on the old branch, which is what happened to `3cb55ae`.
     - Commit: `docs(specs): record verification for spec 006` / `Refs #6`
 

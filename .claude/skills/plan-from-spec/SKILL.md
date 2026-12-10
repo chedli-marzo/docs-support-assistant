@@ -10,7 +10,7 @@ Issue: $ARGUMENTS
 
 ## 1. Find the spec
 
-- Open `specs/NNN-*.md` (NNN = the issue number padded to 3 digits).
+- Open `specs/NNN-*/spec.md` (NNN = the issue number padded to 3 digits).
 - No spec: ask the developer to run `/spec NNN` first, then stop.
 - Status still `Draft`: ask the developer to approve the spec first, then stop.
 
@@ -35,7 +35,7 @@ Fill the spec's "Plan" section with numbered steps. If it is already filled, sho
   (scope = folder: api, web, ingest, specs, ci), then `Refs #N`.
 - A step that changes no repo file (GitHub settings, manual checks, /verify-spec)
   says "No commit" and why.
-- The approved spec, its draft page (`docs/spec-pages/NNN-slug.html`) and the plan are committed first (`docs(specs): ...`). The
+- The approved spec, its draft page (`specs/NNN-slug/page.html`) and the plan are committed first (`docs(specs): ...`). The
   `Tests approved` status line goes in the failing-tests commit.
 - Each step names the files it creates or changes and the criteria it covers (AC1, AC2, ...).
 - Every criterion appears in at least one step. A code step that covers no criterion is out of scope: move it to "Open questions".

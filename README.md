@@ -118,7 +118,7 @@ Pull requests run lint and tests. Merging to `develop` deploys staging. A releas
 - `ingest/` — docs ingest job (Python), run as a GitHub Action.
 - `eval/` — test set (`questions.jsonl`) and scoring (`run_eval.py`).
 - `db/` — SQL migrations.
-- `specs/` — one spec per ticket (NNN-slug.md).
+- `specs/` — one folder per ticket (`NNN-slug/`): its spec (`spec.md`) and a plain-language page (`page.html`).
 - `docs/` — PRD, architecture, decisions.
 - `.github/workflows/` — CI and deploy.
 

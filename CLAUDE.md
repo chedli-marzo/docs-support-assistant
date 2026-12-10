@@ -11,7 +11,7 @@ M0 in progress: PRD (`docs/prd.md`), architecture (`docs/architecture.md`) and t
 Every ticket follows this flow. Do not skip steps or write code before the spec is approved.
 
 1. Branch from `develop` (hotfixes from `main`): `type/NNN-slug` (NNN = zero-padded issue number; types: feat, fix, chore, spike, docs, test, refactor, hotfix).
-2. `/spec NNN`: draft `specs/NNN-slug.md` (same NNN-slug as the branch) from the issue using `specs/_template.md`, and its draft page `docs/spec-pages/NNN-slug.html` from `docs/spec-pages/_template.html`. The page explains the spec in plain words: the goal, a drawing, the tables or files involved, words to know, the scope, the planned checks marked "Not checked yet", and the open questions. Stop and wait for the developer to approve or change both.
+2. `/spec NNN`: create the ticket's folder `specs/NNN-slug/` (same NNN-slug as the branch) from `specs/_template/`: the spec `spec.md`, drafted from the issue, and its draft page `page.html`. The page explains the spec in plain words: the goal, a drawing, the tables or files involved, words to know, the scope, the planned checks marked "Not checked yet", and the open questions. Stop and wait for the developer to approve or change both.
 3. `/plan-from-spec NNN`: plan the change, mapping every step to an acceptance criterion. Stop and wait for approval.
 4. Tests first: write failing tests for each Given/When/Then criterion, marked `xfail(strict=True)`, and run them to confirm they xfail. Stop and wait for approval. Then implement one plan step at a time: remove that step's markers, run tests and lint, suggest the step's commit message and stop. Start the next step only after the developer has committed it (`git status` clean).
 5. `/verify-spec NNN`: check every criterion against a test or evidence; list gaps.
@@ -66,9 +66,8 @@ RAG Q&A over n8n docs: the asker gets a streamed answer with 1 to 3 source links
 - `ingest/` — docs ingest job (Python), run as a GitHub Action.
 - `eval/` — test set (`questions.jsonl`) and scoring (`run_eval.py`).
 - `db/` — SQL migrations.
-- `specs/` — one spec per ticket (NNN-slug.md).
-- `docs/spec-pages/` — one plain-language HTML page per spec (NNN-slug.html), from `_template.html`.
-- `docs/` — PRD, architecture, decisions.
+- `specs/` — one folder per ticket (`NNN-slug/`) holding its files: `spec.md` and the plain-language `page.html`, both from `_template/`.
+- `docs/` — PRD, architecture, decisions, and the workflow map (`workflow.html`).
 - `.github/workflows/` — CI and deploy.
 
 Each app is self-contained; CI jobs run only when their folder changes. No monorepo tooling.
