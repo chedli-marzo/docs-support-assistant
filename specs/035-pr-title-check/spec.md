@@ -230,9 +230,54 @@ Not part of this ticket. Raise them when drafting these specs.
 - **The M2 release PR** (`develop` → `main`): its title must pass, for example `chore(release): v0.2.0`. Its run is AC1's and AC3's evidence for `main`.
 - **#10, PR 2, and the docs PR that closes #10:** their titles and descriptions are checked from the moment this merges.
 
+## Verification
+
+Checked on 2026-12-10 by hand, in the session that wrote the code, not by the `/verify-spec` skill. Claude ran the case table, read every run of PR #37 and the rules API, and, with the developer's permission for this once, made the PR edits that produced the red runs. The developer saved the rulesets. `/verify-spec 35` can re-check all of it as an independent reviewer.
+
+- **PR:** #37, head `eb7e8e5`. Every run below is on that commit.
+- **Case table:** `python3 specs/035-pr-title-check/check_cases.py` prints `41 of 41 checks as expected` and exits `0`. Before the workflow existed it exited `1` with `pr-title.yml not found`. Against a scratch copy of plan step 2's script, before the tests were approved, it gave 40 of 41: only the `CLAUDE.md` types check failed, since that line came in step 2.
+- **Runs of PR #37** (UTC):
+
+  | Time | What happened | `PR title` | `CI` |
+  | --- | --- | --- | --- |
+  | 12:16:19 | Opened, with a valid title and description | ✅ `48543841787` | ✅ `48543841744` |
+  | 12:21:27 | Title set to `Chore/035 pr title check` | ❌ `48544719466`: the Title error only | none |
+  | 12:21:52 | Description emptied | ❌ `48544791605`: the Title and Description errors | none |
+  | 12:22:15 | Title and description restored, no commit | ✅ `48544857643` | none |
+  | 12:22:47 | Closed and reopened | ✅ `48544947840` | ✅ `48544947848` |
+  | 12:31:35 | `pr-title` now required; title set to `Chore/035 pr title check` | ❌ `48546485165`; `mergeStateStatus` = `BLOCKED` | none |
+  | 12:31:56 | Title restored | ✅ `48546547565`; `mergeStateStatus` = `CLEAN` | none |
+
+  The PR's timeline records the four renames, the close and the reopen. Description edits don't show in the timeline; the runs do.
+- **Rulesets:** "protect develop" (saved 12:30:16) and "protect main" (saved 12:30:55) both list `api`, `ingest` and `pr-title` as required checks, each with GitHub Actions (integration 15368) as its source.
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| AC1 | ⏳ Partly | `pr-title` ran on opened (12:16:19), edited (12:21:27, 12:21:52, 12:22:15, 12:31:35, 12:31:56) and reopened (12:22:47). **Open:** new commits (`synchronize`), shown by this verification commit's push, and a PR into `main`, shown by the M2 release PR. |
+| AC2 | ✅ | The table: the 13 passing titles pass, and the 9 failing ones fail with the Title error (uppercase type, empty scope, no space after the colon, empty subject, and the rest). On PR #37, the branch-name title went red (`48544719466`), and fixing it went green with no commit (`48544857643`). |
+| AC3 | ✅ | The table: on `develop`, an empty description and 5 bad references fail, and `Closes #35`, `fixes #35`, `REFS #35` and a reference on line 3 pass. On `main`, an empty description passes. On PR #37, the empty description went red (`48544791605`), and restoring `Closes #35` went green with no commit. |
+| AC4 | ✅ | The workflow reads `TITLE`, `BODY` and `BASE` from `env:` (lines 21 to 23), with `permissions: {}` (line 11) and no `uses:`. The table checks there is no `${{` inside `run:`. A title holding `$(touch …)` and backticks passed as text and created no file. |
+| AC5 | ✅ | The rules API lists `pr-title` for `develop` and `main`. With the check required, the red run left PR #37 `BLOCKED`; once green, it was `CLEAN`. |
+| AC6 | ✅ | `CLAUDE.md` → Git rules has the `pr-title` line ending `Types: feat, fix, chore, spike, docs, test, refactor, hotfix, ci.` The table's "types match CLAUDE.md" check compares it with the workflow's `types=` line and decision 1. |
+| AC7 | ✅ | The five title and description edits started a `PR title` run each and no `CI` run. `CI` ran only on opened and reopened, which `ci.yml` always reacts to. |
+| AC8 | ✅ | Each red run's log shows `##[error]Title must be … Example: feat(ingest): embed chunks` and, when the description was empty, `##[error]Description must name the PR's issue … Example: Closes #35`. Neither line repeats the PR's own text, which the table also checks. |
+
+**Gaps:**
+
+- **AC1, new commits:** pushing this verification commit starts a `synchronize` run. Claude checks it before the merge, and it is recorded with the next gap.
+- **AC1, `main`:** the M2 release PR's `pr-title` run, recorded in this spec once the release PR opens.
+
+**Deviations from the plan:**
+
+- **Step 3 order.** The developer opened PR #37 with its final title and description rather than GitHub's defaults. The red runs came from editing the open PR to the defaults and back. This proves the same thing, and it also proves the `edited` trigger.
+- **Who made the edits.** The plan gave them to the developer. The developer asked Claude to run them, for this ticket only.
+- **The first ruleset save didn't take.** The rules API still showed only `api` and `ingest`, with update times of 2026-12-09. The second save worked, at 12:30.
+- **`check_cases.py` takes an optional workflow path.** It was added in step 1, to check the table against a scratch copy of the planned script before approval.
+- **Spec 010 moved on this branch.** Scope "Out" left the move to `feat/010-ingest-save`, but the developer committed it here as `059afa6`, a pure rename. Git should follow the rename when PR 2 merges.
+
 ## Done when
 
-- [ ] All criteria have evidence
+- [x] All criteria have evidence, except AC1's `synchronize` and `main` runs (Gaps)
 - [ ] `/verify-spec` shows no gaps (the `main` part waits for the M2 release PR)
-- [ ] `/spec-page 35` updates `page.html` with the results
-- [ ] PR into `develop` with `Closes #35`
+- [x] `/spec-page 35` updates `page.html` with the results
+- [ ] PR into `develop` with `Closes #35` (#37, open)

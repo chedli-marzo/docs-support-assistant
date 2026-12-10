@@ -165,7 +165,7 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
         <li><button class="nav-item-btn" data-target="1" id="nav-1"><span class="nav-dot" style="background:var(--sec-data)"></span>Words to know</button></li>
         <li><button class="nav-item-btn" data-target="2" id="nav-2"><span class="nav-dot" style="background:var(--sec-plan)"></span>What we did</button></li>
         <li><button class="nav-item-btn" data-target="3" id="nav-3"><span class="nav-dot" style="background:var(--sec-criteria)"></span>How we checked</button></li>
-        <li><button class="nav-item-btn" data-target="4" id="nav-4"><span class="nav-dot" style="background:var(--sec-decisions)"></span>Decisions</button></li>
+        <li><button class="nav-item-btn" data-target="4" id="nav-4"><span class="nav-dot" style="background:var(--sec-decisions)"></span>Surprises and decisions</button></li>
         <li><button class="nav-item-btn" data-target="5" id="nav-5"><span class="nav-dot" style="background:var(--sec-next)"></span>What comes next</button></li>
       </ul>
     </nav>
@@ -177,15 +177,15 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
   <header class="spec-header">
     <div class="spec-eyebrow">
       <span class="spec-id">Spec 035</span>
-      <span class="status-pill status-draft">Tests approved · 2026-12-10</span>
+      <span class="status-pill status-draft">Verified, 1 gap open · 2026-12-10</span>
     </div>
     <h1 class="spec-title">Check every pull request's title and description before it can merge</h1>
-    <p class="lead">When a pull request is squash-merged, GitHub copies its title and description into the commit on <code>develop</code>. But GitHub fills a new pull request's title from the branch name and leaves the description empty: 7 commits on <code>develop</code> already carry titles like "Feat/009 ingest sitemap chunks", and #33's commit never mentions its issue. This ticket adds a required check, <code>pr-title</code>, that keeps a pull request red until its title reads <code>type(scope): subject</code> and, for <code>develop</code>, its description names its issue. Every commit on <code>develop</code> and <code>main</code> then reads well and links back to its ticket.</p>
+    <p class="lead">Squash merges copy a pull request's title and description into the commit on <code>develop</code>, and 7 commits there already carried branch-name titles such as "Feat/009 ingest sitemap chunks". We added a required check, <code>pr-title</code>, with a table of 41 sample cases that it passes. It turned pull request #37 red as soon as its title or description broke a rule, and green again when they were fixed, with no new commit. With the check required in both rulesets, a red <code>pr-title</code> now blocks the merge, so every commit on <code>develop</code> and <code>main</code> reads <code>type(scope): subject</code> and names its ticket.</p>
     <div class="meta-strip">
       <span><strong>Ticket:</strong> #35</span>
       <span><strong>Milestone:</strong> M2</span>
       <span><strong>Runs in:</strong> GitHub Actions, on every pull request into develop and main</span>
-      <span><strong>Pull request:</strong> not opened yet</span>
+      <span><strong>Pull request:</strong> #37</span>
     </div>
   </header>
 
@@ -216,14 +216,15 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
       <p class="staff">One gap stays open: GitHub's merge dialog fills the commit message from the pull request, but you can still edit it as you click Merge, and no check can see that edit.</p>
     </div>
     <div class="card">
-      <h3 class="card-title">What the ticket touches</h3>
+      <h3 class="card-title">What the ticket touched</h3>
       <div class="table-wrap" style="margin:0">
         <table class="stack">
           <thead><tr><th>Name</th><th>What it is</th></tr></thead>
           <tbody>
             <tr><td data-l="Name"><code>.github/workflows/pr-title.yml</code></td><td data-l="What it is">A new workflow with one job, <code>pr-title</code>, which runs on every pull request into <code>develop</code> and <code>main</code></td></tr>
             <tr><td data-l="Name"><code>protect develop</code>, <code>protect main</code></td><td data-l="What it is">The two rulesets; they gain <code>pr-title</code> beside <code>api</code> and <code>ingest</code> as a check that must pass before merging</td></tr>
-            <tr><td data-l="Name"><code>CLAUDE.md</code> &rarr; Git rules</td><td data-l="What it is">Gets one line on the check and the list of allowed types</td></tr>
+            <tr><td data-l="Name"><code>CLAUDE.md</code> &rarr; Git rules</td><td data-l="What it is">Got one line on the check, ending with the 9 allowed types</td></tr>
+            <tr><td data-l="Name"><code>specs/035-pr-title-check/check_cases.py</code></td><td data-l="What it is">The case table: runs the workflow's own script on 37 sample pull requests and checks the workflow's text, 41 checks in all</td></tr>
           </tbody>
         </table>
       </div>
@@ -245,7 +246,8 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
           <li>For pull requests into <code>develop</code>, the description must say <code>Closes #N</code>, <code>Fixes #N</code> or <code>Refs #N</code></li>
           <li>Made <code>pr-title</code> required in both rulesets, so a red check blocks the merge</li>
           <li>Wrote the check and its types into <code>CLAUDE.md</code> &rarr; Git rules</li>
-          <li>Also on this branch: the spec pages and the one-folder-per-ticket layout, listed in the pull request</li>
+          <li>Added a case table, <code>check_cases.py</code>, so anyone can re-run the 41 checks on a laptop</li>
+          <li>Also on this branch: the spec pages, the one-folder-per-ticket layout and spec 010's move, listed in the pull request</li>
         </ul>
       </div>
       <div class="card scope-card-out">
@@ -253,7 +255,6 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
         <ul>
           <li>The merge dialog's message box: it can't be checked, so it stays filled from the pull request</li>
           <li>The pull request's own commits: only the merged commit reaches <code>develop</code> and <code>main</code></li>
-          <li>Moving spec 010 into its folder: done on its own branch, to avoid a conflict with its second pull request</li>
           <li>A pull request template: nobody asked for one</li>
         </ul>
       </div>
@@ -268,48 +269,58 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
       <div class="term"><b>Required check</b><p>A job the rulesets "protect develop" and "protect main" wait for. Today <code>api</code> and <code>ingest</code>; this ticket adds <code>pr-title</code>.</p><span class="like">Like a turnstile that stays locked until the ticket scans green.</span></div>
       <div class="term"><b>Issue reference</b><p><code>Closes #35</code>, <code>Fixes #35</code> or <code>Refs #35</code> in the description, which links the commit to its ticket.</p><span class="like">Like the case number written on every page of a file.</span></div>
       <div class="term"><b>Script injection</b><p>Anyone who opens a pull request chooses its title. Pasted straight into a <code>run:</code> script with <code>$&#123;&#123; &#125;&#125;</code>, a title like <code>$(…)</code> would run as a command. The check reads it from an environment variable instead.</p><span class="like">Like reading a visitor's note aloud, rather than doing whatever it says.</span></div>
+      <div class="term"><b>Case table</b><p><code>specs/035-pr-title-check/check_cases.py</code> takes the script out of <code>pr-title.yml</code> and runs it on sample titles and descriptions, each with the result it must give.</p><span class="like">Like a stack of test envelopes the clerk must accept or hand back, run through before the counter opens.</span></div>
     </div>
   </section>
 
   <section class="spec-page" data-page="2" id="sec-2">
     <div class="section-banner theme-plan"><span class="sec-tag">Section 3</span><h2>What we did, step by step</h2></div>
     <ol class="step-list">
-      <li class="step-card"><span class="step-marker">1</span><div class="card"><h3 class="card-title">Not planned yet</h3><p>The plan comes with <code>/plan-from-spec 35</code>, once the spec is approved. When the work is done, <code>/spec-page 35</code> fills this section with what really happened. <span class="who">Claude</span></p></div></li>
+      <li class="step-card"><span class="step-marker">0</span><div class="card"><h3 class="card-title">Spec, page and plan committed</h3><p>The approved <code>spec.md</code>, this page and the six-step plan went in first, as <code>docs(specs): add spec and plan for the PR title check</code>. <span class="who">Claude, then developer</span></p></div></li>
+      <li class="step-card"><span class="step-marker">1</span><div class="card"><h3 class="card-title">The case table, failing on purpose</h3><p><code>check_cases.py</code> held 41 checks and stopped at "<code>pr-title.yml</code> not found". A dry run against the plan's script, kept outside the repo, showed the table and the plan agreed. <span class="who">Claude</span></p></div></li>
+      <li class="step-card"><span class="step-marker">2</span><div class="card"><h3 class="card-title">The check and its list of types</h3><p>Added <code>.github/workflows/pr-title.yml</code>, about 15 lines of bash with no outside code, and the <code>pr-title</code> line in <code>CLAUDE.md</code>. The table went to 41 of 41. <span class="who">Claude</span></p></div></li>
+      <li class="step-card"><span class="step-marker">3</span><div class="card"><h3 class="card-title">Pull request #37, broken and fixed on purpose</h3><p>The pull request opened green. Setting GitHub's default title, then emptying the description, turned <code>pr-title</code> red with one and then two errors; restoring them turned it green on the same commit. Closing and reopening started one more run. <span class="who">Developer opened it; Claude made the edits, with permission</span></p></div></li>
+      <li class="step-card"><span class="step-marker">4</span><div class="card"><h3 class="card-title">The check made required</h3><p><code>pr-title</code> was added to "protect develop" and "protect main". A bad title then left the pull request <code>BLOCKED</code>, and the fixed title made it <code>CLEAN</code>. <span class="who">Developer; Claude checked</span></p></div></li>
+      <li class="step-card"><span class="step-marker">5</span><div class="card"><h3 class="card-title">Verified and explained</h3><p>The spec's Verification section and this page record every run. Pushing them starts one more run, on new commits. <span class="who">Claude, then developer</span></p></div></li>
     </ol>
   </section>
 
   <section class="spec-page" data-page="3" id="sec-3">
     <div class="section-banner theme-criteria"><span class="sec-tag">Section 4</span><h2>How we checked it</h2></div>
     <div class="card">
-      <div class="tally"><b>0 of 8</b><span>checks passed</span></div>
-      <div class="bar"><i style="width:0%"></i></div>
-      <p>This ticket is configuration, so each check is proved with evidence: the check's own script run on a table of sample titles, and real runs on this ticket's pull request. The <code>main</code> part is proved on the M2 release pull request.</p>
+      <div class="tally"><b>7 of 8</b><span>checks passed</span></div>
+      <div class="bar"><i style="width:87.5%"></i></div>
+      <p>The case table passes all 41 of its checks on a laptop, and pull request #37's 7 runs prove the rest on GitHub. One check waits: the run on new commits comes with this page's push, and the run on a pull request into <code>main</code> comes with the M2 release.</p>
     </div>
     <div class="table-wrap">
       <table class="stack">
-        <thead><tr><th>What we wanted</th><th>How we'll prove it</th><th>Result</th></tr></thead>
+        <thead><tr><th>What we wanted</th><th>How we proved it</th><th>Result</th></tr></thead>
         <tbody>
-          <tr><td data-l="What we wanted"><span class="ac">AC1</span> The check runs whenever a pull request into <code>develop</code> or <code>main</code> is opened, edited, reopened or gets new commits</td><td data-l="How we'll prove it">Planned: this pull request's checks after opening, after a title edit and after a push; the M2 release for <code>main</code></td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC2</span> A bad title turns it red; fixing the title turns it green with no new commit</td><td data-l="How we'll prove it">Planned: a table of good and bad titles, and this pull request opened with a branch-name title, then fixed</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC3</span> Into <code>develop</code>, a description with no issue reference turns it red; into <code>main</code>, none is needed</td><td data-l="How we'll prove it">Planned: a table of descriptions, and this pull request opened empty, then given <code>Refs #35</code></td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC4</span> The title and description are read safely, as text, with no permissions and no outside code</td><td data-l="How we'll prove it">Planned: a search of the workflow, and a title holding <code>$(id)</code> that runs nothing</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC5</span> Both rulesets require <code>pr-title</code>, so a red check blocks the merge</td><td data-l="How we'll prove it">Planned: the rules API for <code>develop</code> and <code>main</code>, and this pull request blocked while red</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC6</span> <code>CLAUDE.md</code> mentions the check and lists the same types it uses</td><td data-l="How we'll prove it">Planned: the two lists compared side by side</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC7</span> Editing a title re-runs only this check, not the lint and tests</td><td data-l="How we'll prove it">Planned: the runs started by a title edit on this pull request</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC8</span> A red check says which rule failed and shows a good example</td><td data-l="How we'll prove it">Planned: the error lines of the red runs above</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC1</span> The check runs whenever a pull request into <code>develop</code> or <code>main</code> is opened, edited, reopened or gets new commits</td><td data-l="How we proved it">It ran when #37 was opened, on each of 5 edits, and when it was reopened. Still to see: a run on new commits, and one on a pull request into <code>main</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC2</span> A bad title turns it red; fixing the title turns it green with no new commit</td><td data-l="How we proved it">13 good and 9 bad titles in the table. On #37, "Chore/035 pr title check" went red and the fixed title went green, on the same commit.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC3</span> Into <code>develop</code>, a description with no issue reference turns it red; into <code>main</code>, none is needed</td><td data-l="How we proved it">13 descriptions in the table, for both branches. On #37, the emptied description went red and restoring <code>Closes #35</code> went green.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC4</span> The title and description are read safely, as text, with no permissions and no outside code</td><td data-l="How we proved it">They arrive only as environment variables, with <code>permissions: {}</code> and no <code>uses:</code>. A title holding <code>$(touch …)</code> ran nothing.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC5</span> Both rulesets require <code>pr-title</code>, so a red check blocks the merge</td><td data-l="How we proved it">The rules API lists it for <code>develop</code> and <code>main</code>; a red run left #37 <code>BLOCKED</code>.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC6</span> <code>CLAUDE.md</code> mentions the check and lists the same types it uses</td><td data-l="How we proved it">The table compares the two lists, and they match decision 1's 9 types.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC7</span> Editing a title re-runs only this check, not the lint and tests</td><td data-l="How we proved it">The 5 edits started 5 <code>pr-title</code> runs and no <code>CI</code> run.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC8</span> A red check says which rule failed and shows a good example</td><td data-l="How we proved it">Every red run's log names the rule with an example, and never repeats the pull request's own text.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
         </tbody>
       </table>
     </div>
   </section>
 
   <section class="spec-page" data-page="4" id="sec-4">
-    <div class="section-banner theme-decisions"><span class="sec-tag">Section 5</span><h2>Decisions</h2></div>
+    <div class="section-banner theme-decisions"><span class="sec-tag">Section 5</span><h2>Surprises and decisions</h2></div>
+    <div class="callout callout-warn">
+      <span class="callout-title">The surprise: the first save of the rulesets didn't take</span>
+      <p>After <code>pr-title</code> was added in the settings, the rules API still listed only <code>api</code> and <code>ingest</code>, and both rulesets still showed the previous day's date. Checking the API, rather than trusting the settings page, caught it; the second save worked. Before it, a red <code>pr-title</code> only made the pull request "unstable", and it could still have been merged.</p>
+    </div>
     <div class="card">
       <h3 class="card-title">Decisions made on 2026-12-10</h3>
       <ol>
         <li><strong>Nine allowed types: the 8 branch types plus <code>ci</code>.</strong> A pull request can always use its branch's type, and <code>ci:</code> covers workflow changes.</li>
         <li><strong>Our own short script, no ready-made action.</strong> No outside code runs with access to the repo, and the ready-made action can't check descriptions anyway.</li>
-        <li><strong><code>pr-title</code> becomes required after its first run on this pull request.</strong> GitHub only offers a check in the rulesets once it has reported.</li>
+        <li><strong><code>pr-title</code> became required after its first run.</strong> GitHub only offers a check in the rulesets once it has reported.</li>
       </ol>
     </div>
   </section>
@@ -317,7 +328,7 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
   <section class="spec-page" data-page="5" id="sec-5">
     <div class="section-banner theme-next"><span class="sec-tag">Section 6</span><h2>What comes next</h2></div>
     <div class="grid-2">
-      <div class="card"><h3 class="card-title">After this spec is approved</h3><p>The spec and its plan were approved on 2026-12-10. The plan starts with a table of sample titles and descriptions that the check must accept or refuse. This ticket's own pull request is the first one the check reads, so its first red and green runs are the evidence.</p></div>
+      <div class="card"><h3 class="card-title">To finish this ticket</h3><p>The developer pushes this page and the spec's Verification section. That push starts a <code>pr-title</code> run on new commits, which Claude checks before #37 is squash-merged. At the M2 release, the pull request into <code>main</code> runs the check one more time, and that run closes the last gap.</p></div>
       <div class="card"><h3 class="card-title">For later tickets</h3><ul>
         <li><strong>The M2 release:</strong> its pull request into <code>main</code> needs a title such as <code>chore(release): v0.2.0</code>, and its run proves the <code>main</code> part.</li>
         <li><strong>#10:</strong> its second pull request and its docs pull request are checked from the moment this merges.</li>
