@@ -44,6 +44,7 @@ The developer reviews and owns the code. Explain your reasoning, keep changes to
 `ingest/` (docs ingest job, Python 3.12):
 
 - Install: `cd ingest && python -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt -r requirements-dev.txt`
+- Run: `python -m ingest` (reads `SUPABASE_DB_URL` from `ingest/.env`; prints a summary, writes nothing yet)
 - Test: `pytest` (one test: `pytest tests/test_chunks.py::test_name`)
 - Lint: `ruff check . && ruff format --check .`
 
