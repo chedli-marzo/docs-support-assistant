@@ -99,7 +99,7 @@ Functional core, imperative shell. This keeps Clean Architecture's dependency ru
 
 ## Constraints
 
-- Free tiers only: Vercel, Supabase (2 projects: staging, prod), Gemini, Cloud Run (0 to 1 instance, 512 MB), Artifact Registry under 0.5 GB.
+- Free tiers only: Vercel, Supabase (2 projects: staging, prod), Gemini, Cloud Run (0 to 1 instance, 512 MB), Artifact Registry under 0.5 GB. One exception: ingest embeds with a paid Gemini key from its own billed project (ADR 0008); answers and question embeddings stay on free keys.
 - Per-visitor rate limit (hashed IP in `rate_limits`) protects the Gemini quota.
 - Privacy: no personal data stored; log only the question text.
 - Secrets stay server-side: in `web/`, only `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` use the `NEXT_PUBLIC_` prefix.
