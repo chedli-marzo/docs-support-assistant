@@ -50,9 +50,10 @@ One issue, one spec and one plan; two PRs into `develop`, merged in order.
 | Holds | The Gemini edge, batching, retries and the response check, with `google-genai`. Not wired into `main` yet, and no database writes. | The writes, the deletions, `index_runs`, the wiring into `main`, the summary lines, the exit code, the staging runs and the sample questions |
 | Criteria | AC1 to AC3 at the embedder level: the batches, the retries and the error that stops the run | AC4 to AC10, and the run-level half of AC1 to AC3: unchanged pages are never sent, a stop marks the run `failed`, and no page of a bad batch is saved |
 | Dependencies | `google-genai` | None new |
-| Body | `Refs #10` | `Closes #10` |
+| Body | `Refs #10` | `Refs #10` (decision 12) |
 
 - Each PR has its own tests-first step and its own commits, as in "How we work". `/verify-spec 10` runs on PR 2 and checks all ten criteria.
+- A third, docs-only PR closes #10 once the paid key gives the full-run evidence (decision 12, plan step 10).
 - PR 2 starts from `develop` after PR 1's squash merge, not from PR 1's branch.
 
 ## Interface
@@ -324,22 +325,34 @@ ingest/tests/test_save.py, additions to ingest/tests/test_run.py                
      - Before the staging runs, Claude ran `Store` against a throwaway `pgvector/pgvector:0.8.2-pg17` container with `db/migrations/0001_init.sql` applied. Every method behaved as specified, including a save with a bad vector being refused and rolled back, and step 8's top-5 query ran. On Supabase, `extensions` is on the default search path, so `vector_dims` and `<=>` work unqualified; `Store` casts to `extensions.vector` explicitly and doesn't depend on it.
    - Commit: `feat(ingest): save chunks to Supabase and record each run` / `Refs #10`
 
-8. **Runs on staging** (evidence for AC2, AC4 to AC10). No commit: results go into the Verification section in step 9. The developer runs each command from `ingest/` with the staging values and the paid key (decision 11) in `ingest/.env`, and pastes the output. Claude writes the SQL and the scratchpad script, and reads the results.
-   1. **Interrupted first run** (AC8 interrupt, AC5): `python -m ingest`, then Ctrl+C once embedding has started: after the fetch phase (about 12 minutes), when `select count(*) from documents` in another terminal shows a rising count. Expected: exit `1`, and `select status, error, finished_at from index_runs order by id desc limit 1` shows `failed`, `interrupted`, a time.
-   2. **Full run** (AC2, AC4, AC5, AC7): `time python -m ingest`. Its summary shows `unchanged` equal to the pages run 1 saved. The `(N retried)` count is recorded; on the paid tier it may be 0, and AC2 then rests on its tests. Then the SQL checks:
-      - `count(*)` of `documents` and `chunks` against the summary.
-      - `count(*) where embedding_v1 is null` is 0.
-      - `min/max(vector_dims(embedding_v1))` is 768.
-      - The latest `index_runs` row is `succeeded`, `finished_at > created_at`, with a null `error` and the summary's counts.
-   3. **Sample questions** (AC9): a scratchpad script embeds each question as `task: search result | query: <question>` at 768 dimensions and runs `select d.url, 1 - (c.embedding_v1 <=> %s::extensions.vector) as similarity from chunks c join documents d on d.id = c.document_id order by c.embedding_v1 <=> %s::extensions.vector limit 5`. It prints the 5 URLs, the expected page's rank and the best similarity per question. It uses 5 requests.
-   4. **Second run** (AC10): `python -m ingest` right after. Expected: `unchanged` equals `processed`, `embedded 0 chunks in 0 requests`, and the same counts on its row.
-   5. **Changed and stale pages** (AC4, AC6): set `content_hash = 'x'` on the Google Sheets page, and insert a `documents` row for `https://docs.n8n.io/not-a-page` with one chunk; note the Google Sheets chunk ids. Run again. Expected: `deleted 1 pages, saved 1 pages`, the stale row and its chunk are gone, and Google Sheets has new chunk ids and the count the summary gives.
+8. **Runs on staging, in two parts** (decision 12). No commit: results go into the Verification section. The developer runs each command from `ingest/` with the staging values in `ingest/.env`, and pastes the output. Claude writes the SQL and the scratchpad script, and reads the results.
 
-9. **Open PR 2 and verify** (all criteria).
-   - The developer pushes and opens the PR: `gh pr create --base develop --title "feat(ingest): save embedded chunks and record index runs" --body "Closes #10"`. `ingest` runs and passes.
-   - `/verify-spec 10` fills the Verification section with PR 1's CI run, the test runs, and step 8's evidence.
+   **8a. On the free key, after the daily reset** (midnight Pacific time). One day's quota is 1,000 texts, so these three runs come in this order:
+   1. **Interrupted run** (AC8 interrupt, AC5): `python -m ingest`, then Ctrl+C once embedding has started: after the fetch phase (about 12 minutes), when `select count(*) from documents` in another terminal shows a rising count. Expected: exit `1`, and the latest `index_runs` row is `failed`, `interrupted`, with a `finished_at`.
+   2. **A changed and a stale page** (AC4, AC6), in SQL: set the first saved page's `content_hash` to `'x'` and note its chunk ids. Insert a `documents` row for `https://docs.n8n.io/not-a-page` with one chunk.
+   3. **Run until the daily limit** (AC2, AC4, AC5, AC6, AC7, AC8): `time python -m ingest`. Expected:
+      - The summary's `unchanged` count equals the pages run 1 saved, less the changed one.
+      - The run stops at the daily limit: exit `1`, and stderr shows `embedding: HTTP 429 after 6 attempts`.
+      - The row is closed `failed` with that error and its counts.
+      - The changed page has new chunk ids, and the stale row and its chunk are gone.
+      - SQL checks: `count(*)` of `documents` and `chunks` equal the row's `pages` and `chunks`, no `embedding_v1` is null, and `vector_dims` is 768 for every chunk.
+
+   **8b. On the paid key** (decision 11), once it exists:
+   1. **Full run** (AC4, AC7): `time python -m ingest` finishes the index. Its summary shows `unchanged` equal to the pages already saved. The row is `succeeded`, with a null `error`, the summary's counts, and the same SQL checks as 8a.
+   2. **Sample questions** (AC9): a scratchpad script embeds each question as `task: search result | query: <question>` at 768 dimensions and runs `select d.url, 1 - (c.embedding_v1 <=> %s::extensions.vector) as similarity from chunks c join documents d on d.id = c.document_id order by c.embedding_v1 <=> %s::extensions.vector limit 5`. It prints the 5 URLs, the expected page's rank and the best similarity per question. It uses 5 requests.
+   3. **Second run** (AC10): `python -m ingest` right after. Expected: `unchanged` equals `processed`, `embedded 0 chunks in 0 requests`, and the same counts on its row.
+
+9. **Open PR 2 and verify what 8a proves** (decision 12).
+   - The developer pushes and opens the PR: `gh pr create --base develop --title "feat(ingest): save embedded chunks and record index runs" --body "Refs #10"`. `ingest` runs and passes.
+   - `/verify-spec 10` fills the Verification section with PR 1's CI run, the test runs and 8a's evidence, and lists 8b's checks (AC4 and AC7 on a full run, AC9, AC10) as open gaps.
    - Commit: `docs(specs): record verification for spec 010` / `Refs #10`
    - Push it **before** merging. `gh pr view --json title` shows the Conventional Commits title, `git status -sb` shows nothing ahead of origin, and the squash dialog keeps the PR title.
+
+10. **Close the gaps with the paid key** (AC4, AC7, AC9, AC10).
+    - After 8b, the developer creates `docs/010-ingest-full-run` from `develop`.
+    - `/verify-spec 10` records 8b's evidence and closes the gaps.
+    - Commit: `docs(specs): record full-run verification for spec 010` / `Refs #10`
+    - PR into `develop` with the body `Closes #10`.
 
 ## Decisions
 
@@ -356,6 +369,7 @@ The developer approved the spec on 2026-12-10 and took every proposal in the dra
 9. **The SQL is checked on staging, not in CI.** The testing rules keep the database out of tests, so the writes are unit-tested through a fake, and the staging evidence checks the SQL. A Postgres service container in CI would need its own ticket in "Later".
 10. **The five sample questions are approved** as listed under the acceptance criteria.
 11. **Ingest embeds with a paid Gemini key** (2026-12-10, after plan step 1). The free tier counts each text as a request, and allows 100 a minute and 1,000 a day for both `gemini-embedding-2` and `gemini-embedding-001`, so a full index would take about 16 days. Ingest's key comes from its own Google Cloud project, linked to billing with a prepaid balance and a budget alert. A full run costs at most about $0.65. Answers and question embeddings keep free keys, and the free embedding quota is left to questions. The reasons and other options are in ADR 0008, which also amends PRD §7's "free tiers only".
+12. **Staging evidence on the free key first** (2026-12-10). The paid key comes later, so plan step 8 is split. 8a runs on the free key and proves what one day's quota can: AC2, AC5, AC6, the failed paths of AC7 and AC8, and AC4 on the pages saved. PR 2 opens with `Refs #10`, and its verification lists the rest as gaps. 8b runs on the paid key: a full run that ends `succeeded` (AC4, AC7), the sample questions (AC9) and a second run (AC10). A docs-only PR then records it and closes #10. Until then, M2's "a search returns the right pages" stays open.
 
 ## Open questions
 
@@ -378,6 +392,6 @@ Not part of this ticket. Raise them when drafting these specs.
 ## Done when
 
 - [ ] PR 1: AC1 to AC3 have passing tests at the embedder level, lint passes, PR into `develop` with `Refs #10`
-- [ ] PR 2: AC4 to AC10 and the run-level half of AC1 to AC3 have passing tests or staging evidence, lint passes
-- [ ] `/verify-spec` shows no gaps
-- [ ] PR 2 into `develop` with `Closes #10`
+- [ ] PR 2: AC4 to AC10 and the run-level half of AC1 to AC3 have passing tests, 8a's evidence is recorded, lint passes, PR into `develop` with `Refs #10`
+- [ ] 8b's evidence (paid key) recorded, and `/verify-spec` shows no gaps
+- [ ] The docs PR into `develop` with `Closes #10`
