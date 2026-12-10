@@ -86,7 +86,6 @@ def page():
     return make
 
 
-@pytest.mark.xfail(strict=True, reason="AC4: not implemented")
 def test_page_is_saved_once_all_its_chunks_have_vectors(save, embed, page):
     # Batches of 100: A's 60 chunks and B's first 40, then B's last 20 and C's 10.
     chunked = [page("a", 60), page("b", 60), page("c", 10)]
@@ -117,7 +116,6 @@ def test_page_is_saved_once_all_its_chunks_have_vectors(save, embed, page):
     assert stats == save.SaveStats(pages=3, chunks=130, requests=3, retried=1)
 
 
-@pytest.mark.xfail(strict=True, reason="AC5: not implemented")
 def test_stop_keeps_pages_saved_before(save, embed, page):
     chunked = [page("a", 60), page("b", 60), page("c", 10)]
     events = []
@@ -137,7 +135,6 @@ def test_stop_keeps_pages_saved_before(save, embed, page):
     assert list(fake_save.saved) == [f"{BASE}/a"]
 
 
-@pytest.mark.xfail(strict=True, reason="AC5: not implemented")
 def test_pages_not_saved_are_left_as_stored(save, page):
     chunked = [page("a", 60), page("b", 60), page("c", 10)]
     events = []
@@ -153,7 +150,6 @@ def test_pages_not_saved_are_left_as_stored(save, page):
     assert list(fake_save.saved) == [f"{BASE}/a"]  # C is never written
 
 
-@pytest.mark.xfail(strict=True, reason="AC3: not implemented")
 def test_embedding_error_saves_no_page_of_that_batch(save, embed, page):
     # B's first 40 vectors arrive with batch 1, but batch 2 comes back short.
     chunked = [page("a", 60), page("b", 60), page("c", 10)]
@@ -172,7 +168,6 @@ def test_embedding_error_saves_no_page_of_that_batch(save, embed, page):
     assert list(fake_save.saved) == [f"{BASE}/a"]
 
 
-@pytest.mark.xfail(strict=True, reason="AC8: not implemented")
 def test_too_many_failed_pages_fail_the_run(save):
     assert save.run_status(listed=11, failed=2) == (
         "failed",
@@ -180,7 +175,6 @@ def test_too_many_failed_pages_fail_the_run(save):
     )
 
 
-@pytest.mark.xfail(strict=True, reason="AC8: not implemented")
 def test_failures_at_the_threshold_still_succeed(save):
     assert save.run_status(listed=10, failed=1) == ("succeeded", None)
     assert save.run_status(listed=10, failed=0) == ("succeeded", None)

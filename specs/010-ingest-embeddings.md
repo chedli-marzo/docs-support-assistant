@@ -1,6 +1,6 @@
 # Spec 010: `Python ingest: create embeddings and save chunks`
 
-**Issue:** #10 · **Milestone:** M2 · **Status:** Tests approved (PR 1, 2026-12-10)
+**Issue:** #10 · **Milestone:** M2 · **Status:** Tests approved (PR 1 2026-12-10, PR 2 2026-12-10)
 
 ## Goal
 
@@ -278,6 +278,7 @@ ingest/tests/test_save.py, additions to ingest/tests/test_run.py                
      - AC7: `test_run_row_is_opened_before_the_sitemap_and_closed_with_counts`.
      - AC8: `test_sitemap_error_fails_the_run`, `test_database_write_error_fails_the_run`, `test_unset_gemini_key_stops_before_writing`, `test_errors_never_show_secrets` (a fake key and the fake DB URL, with a store error whose message quotes both), `test_interrupt_closes_the_run_as_failed`.
    - Run: the 17 new tests xfail, the 42 existing ones pass, and lint is clean.
+   - Added while writing the tests: `test_embedding_error_fails_the_run` (AC8, through `main`), because nothing else checked that an embedding stop marks the run `failed` (AC2, AC3). So 18 tests xfailed, and the 49 existing ones (step 3 added one) passed.
    - The spec's Status becomes `Tests approved (PR 1 <date>, PR 2 <date>)` in this commit.
    - Commit: `test(ingest): add failing tests for saving chunks and recording runs` / `Refs #10`
 
@@ -291,6 +292,7 @@ ingest/tests/test_save.py, additions to ingest/tests/test_run.py                
    - `run_status(listed, failed) -> tuple[str, str | None]` applies the 10% rule.
    - `run.py`: `run` records `datetime.now(UTC)` when each page is fetched, in a new `RunResult.fetched_at: dict[str, datetime]` field. It has a default, so #9's tests are unchanged.
    - Remove the markers in `test_save.py`.
+   - Also in this step: a page with no chunk is saved without waiting for a vector, so it can't block the pages after it. PR 2's `Tests approved` Status line was missed in step 5's commit and lands in this one.
    - Commit: `feat(ingest): save each page once its chunks are embedded` / `Refs #10`
 
 7. **Write to Supabase and record the run** (AC1 run-level, AC4, AC5, AC6, AC7, AC8).

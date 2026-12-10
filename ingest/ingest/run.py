@@ -3,7 +3,8 @@ database, HTTP and output. `run` gets its I/O passed in."""
 
 import sys
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from xml.etree import ElementTree
 
 import httpx
@@ -41,6 +42,7 @@ class RunResult:
     unchanged: int
     chunked: list[tuple[Page, list[Chunk]]]
     failed: list[tuple[str, str]]  # (url, reason)
+    fetched_at: dict[str, datetime] = field(default_factory=dict)  # processed pages
 
     @property
     def processed(self) -> int:
@@ -64,17 +66,19 @@ def run(
     unchanged = 0
     chunked: list[tuple[Page, list[Chunk]]] = []
     failed: list[tuple[str, str]] = []
+    fetched_at: dict[str, datetime] = {}
     for url in urls:
         try:
             page = extract_page(url, fetch(url))
         except (FetchError, ValueError) as error:  # ValueError: "no main text"
             failed.append((url, str(error)))
             continue
+        fetched_at[url] = datetime.now(UTC)
         if is_unchanged(page, known_hashes):
             unchanged += 1
         else:
             chunked.append((page, split_page(page, count_tokens)))
-    return RunResult(sitemap_url, urls, unchanged, chunked, failed)
+    return RunResult(sitemap_url, urls, unchanged, chunked, failed, fetched_at)
 
 
 def summary(result: RunResult) -> str:
