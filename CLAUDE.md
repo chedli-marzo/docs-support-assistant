@@ -30,6 +30,7 @@ The developer reviews and owns the code. Explain your reasoning, keep changes to
 - Releases are PRs from `develop` to `main`, opened only at the end of a milestone, merged with a merge commit and tagged `vX.Y.Z`. The merge commit keeps the tip of `develop` as an ancestor of `main`, so the next release PR shows only new changes.
 - Hotfixes branch from `main`, merge into `main` with a merge commit and back into `develop` with a squash merge.
 - The rulesets enforce these merge methods ("protect develop": squash only; "protect main": merge commit only). PR titles follow Conventional Commits, because they become the squash or merge commit message.
+- The required check `pr-title` fails a PR into `develop` or `main` whose title isn't `type(scope): subject` or `type: subject`, and a PR into `develop` whose description has no `Closes #N`, `Fixes #N` or `Refs #N`. Types: feat, fix, chore, spike, docs, test, refactor, hotfix, ci.
 - Commit messages: Conventional Commits, for example `feat(api): add /v1/ask endpoint`, ending with `Refs #N`.
 - Never commit `.env` files or secrets. Each app (`api/`, `ingest/`, `web/`) has its own `.env.example`; update it when adding a variable. Never print secret values.
 
