@@ -1,6 +1,6 @@
 # Spec 035: `Check pull request titles and descriptions in CI`
 
-**Issue:** #35 · **Milestone:** M2 · **Status:** Plan approved (2026-12-10)
+**Issue:** #35 · **Milestone:** M2 · **Status:** Tests approved (2026-12-10)
 
 ## Goal
 

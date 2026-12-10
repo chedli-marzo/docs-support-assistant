@@ -177,7 +177,7 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
   <header class="spec-header">
     <div class="spec-eyebrow">
       <span class="spec-id">Spec 035</span>
-      <span class="status-pill status-draft">Plan approved · 2026-12-10</span>
+      <span class="status-pill status-draft">Tests approved · 2026-12-10</span>
     </div>
     <h1 class="spec-title">Check every pull request's title and description before it can merge</h1>
     <p class="lead">When a pull request is squash-merged, GitHub copies its title and description into the commit on <code>develop</code>. But GitHub fills a new pull request's title from the branch name and leaves the description empty: 7 commits on <code>develop</code> already carry titles like "Feat/009 ingest sitemap chunks", and #33's commit never mentions its issue. This ticket adds a required check, <code>pr-title</code>, that keeps a pull request red until its title reads <code>type(scope): subject</code> and, for <code>develop</code>, its description names its issue. Every commit on <code>develop</code> and <code>main</code> then reads well and links back to its ticket.</p>
