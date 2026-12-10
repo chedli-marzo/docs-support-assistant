@@ -17,7 +17,7 @@ Finish the ingest job. It embeds the chunks of new and changed pages with `gemin
   - #4 (merged): `GEMINI_API_KEY` is in `ingest/.env.example` and in both GitHub Environments. The staging and production keys share one free quota.
   - Spec 007: `documents.fetched_at` is "last time ingest read the page"; `updated_at` is set by the writer; `index_runs.error` is set when `status = 'failed'`.
 - **Used by:** #11 (runs this job in an Action), #12 (embeds questions the same way and searches `embedding_v1`), #13 (sets `threshold_v1`), #15 (shows the latest `index_runs` row).
-- **Size today:** the #9 real run (2026-12-09) gave 1,443 pages and 15,663 chunks of at most 200 MiniLM tokens; the sitemap lists 1,445 pages on 2026-12-10. A first full run embeds every chunk: at most about 3.1 M tokens, so at least about 1¾ hours at 30,000 tokens a minute. Later runs embed only changed pages.
+- **Size today:** the #9 real run (2026-12-09) gave 1,443 pages and 15,663 chunks of at most 200 MiniLM tokens; the sitemap lists 1,445 pages on 2026-12-10. A first full run embeds every chunk: at most about 3.1 M tokens. The free tier allows only 1,000 texts a day, so ingest uses a paid key (decision 11). Later runs embed only changed pages.
 
 ## Scope
 
@@ -29,6 +29,7 @@ Finish the ingest job. It embeds the chunks of new and changed pages with `gemin
 - The summary gains the lines in Interface, and the exit code follows the run's status.
 - New dependency `google-genai`, at the version `api/` pins.
 - Evidence on staging: a full run, a second run with no change, and the 5 sample questions.
+- The paid ingest key (decision 11): ADR 0008, and one line each in PRD §7, architecture §3, §10 and the spike results, `CLAUDE.md` → Constraints, and the `ingest/.env.example` comment.
 
 **Out:**
 
@@ -113,12 +114,12 @@ Names, modules and the database edge's shape are set in the plan.
 ## Data changes
 
 - Schema: none. The job now writes `documents`, `chunks` (`embedding_v1` only) and `index_runs`.
-- Env variables: none new. `GEMINI_API_KEY` is already in `ingest/.env.example`, and the ingest `Settings` now reads it.
+- Env variables: none new. `GEMINI_API_KEY` is already in `ingest/.env.example`, and the ingest `Settings` now reads it. Its value now comes from the billed ingest project (decision 11), locally and in both GitHub Environments; `.env.example` gets a comment saying so.
 - New dependency in `ingest/requirements.txt`: `google-genai==3.7.0`, as in `api/`.
 
 ## Runbook
 
-- **A run failed on Gemini's daily limit** (`embedding: HTTP 429 …`): run it again after the daily reset. Pages saved before the stop are skipped as unchanged, so the run continues where it stopped.
+- **A run failed on Gemini** (`embedding: HTTP 429 …` or another refusal): check the ingest project's prepaid balance and limits in AI Studio, then run it again. Pages saved before the stop are skipped as unchanged, so the run continues where it stopped.
 - **Force a full rebuild:** spec 009's Runbook, unchanged.
 
 ## Acceptance criteria
@@ -163,16 +164,21 @@ Unit tests replace Gemini with a fake embedder that returns made-up vectors or r
 
 ## Plan
 
-About 1.5 days: PR 1 about half a day (steps 0 to 4), PR 2 about a day, of which about 3 hours are real runs on staging (steps 5 to 9). The spec already splits the ticket, so no further split is needed.
+About 1.5 days: PR 1 about half a day (steps 0 to 4), PR 2 about a day, of which about 1.5 hours are real runs on staging (steps 5 to 9). The spec already splits the ticket, so no further split is needed.
 
 **Checked on 2026-12-10**, with `google-genai==3.7.0` in a throwaway venv in the scratchpad, an `httpx.MockTransport` instead of the network, and Google's embeddings and rate-limits docs (now at `aistudio.google.com/docs/embeddings` and `/docs/rate-limits`). Nothing from it is committed.
 
 - **Batching trap.** `embed_content(contents=["a", "b"])` sends one request whose single `Content` holds both texts as parts, and gets back **one** aggregated embedding. The docs confirm it: "Gemini Embedding 2 produces a single aggregated embedding for multiple inputs." Wrapping each text in its own `types.Content(parts=[types.Part(text=t)])` sends one `batchEmbedContents` call with one request per text, and gets one embedding per text. A test pins this (AC1). AC3's count check would also catch it.
 - **No task type.** The docs say: "You cannot use the `task_type` field for the `gemini-embedding-2` model." Instead they ask for text prefixes: `title: {title} | text: {content}` for documents (`title: none` when there is none), and `task: search result | query: {content}` for queries. Decision 4 was rewritten with this plan (step 0).
-- **Other limits.** The docs recommend 768 dimensions and say the model renormalizes non-default sizes, so no normalization is needed. A text may be up to 8,192 tokens; chunks are about 200. The docs state neither the most texts per call nor whether a batch counts as one request: step 1 checks both.
+- **Other limits.** The docs recommend 768 dimensions and say the model renormalizes non-default sizes, so no normalization is needed. A text may be up to 8,192 tokens; chunks are about 200. The docs state neither the most texts per call nor whether a batch counts as one request: step 1 checked both (below).
 - **Retries.** With no `retry_options`, the SDK makes one attempt (`tenacity.stop_after_attempt(1)`), so the job's own retry loop is the only one, and its waits and its count of retried requests are under test.
 - **Errors.** A 429 raises `google.genai.errors.ClientError` and a 5xx raises `ServerError`, both with `.code`. Neither message contains the API key (checked with a fake key).
 - **HTTP backend.** `google-genai` 3.7.0 brings `httpx2` and uses it by default. Passing `HttpOptions(httpx_client=httpx.Client(timeout=60))` makes it use `httpx`, already an ingest dependency. Timeouts are then `httpx.TimeoutException`, and the edge's tests can run the real SDK against an `httpx.MockTransport` without touching the network.
+- **Step 1 result** (real calls with the free key, 2026-12-10):
+  - A call with 100 texts, one `Content` each, gave 100 different 768-value vectors, every norm 1.0000, in 2.1 s. So `BATCH_SIZE = 100` is accepted.
+  - It counted as **100 requests**. After 2 calls, AI Studio showed 200 of 1,000 for the day. After 10 calls, the next was refused: `embed_content_free_tier_requests, limit: 1000, model: gemini-embedding-2`.
+  - `gemini-embedding-001` has the same free limits (100 a minute, 30K tokens a minute, 1,000 a day).
+  - So a free-tier full index would take about 16 days, and ingest moved to a paid key (decision 11). The code doesn't change.
 
 **Layout.** New modules follow the pipeline in `CLAUDE.md` (embeddings → upsert):
 
@@ -200,10 +206,13 @@ ingest/tests/test_save.py, additions to ingest/tests/test_run.py                
      - Notes → #12: the query format.
    - Commit: `docs(specs): add plan for ingest embeddings` / `Refs #10`
 
-1. **Check the request count and the batch size** (decision 2). No commit: the result goes into step 2's commit, under "Checked".
+1. **Check the request count and the batch size** (decision 2). Done on 2026-12-10: each text counts as a request ("Checked"), so this step ends with the paid-key decision (decision 11) and a docs commit.
    - Claude writes a scratchpad script that sends one `batchEmbedContents` call with 100 short texts, one `Content` each, and prints the number of vectors and their length, never the key.
    - The developer notes the `gemini-embedding-2` requests-per-day count on AI Studio's rate-limit page, runs the script with `GEMINI_API_KEY` from `ingest/.env`, and reads the count again.
    - A rise of 1: a batch is one request, and `BATCH_SIZE = 100` stays. A rise of 100: stop here. A first full run would then need about 16 days of quota, and the approach needs another look before the tests. A refused call (too many texts): lower `BATCH_SIZE` to what the error names, and run again.
+   - Result: a rise of 100. The developer chose a paid key for ingest. Files: `docs/adr/0008-paid-gemini-key-for-ingest.md` (new), `docs/prd.md` §7, `docs/architecture.md` (§3, the spike results, §10, revision history), `CLAUDE.md` → Constraints, `ingest/.env.example` (comment), and this spec ("Checked", decision 11, Context, Scope, Data changes, Runbook, step 8, Notes).
+   - The developer, outside the repo: creates a Google Cloud project for ingest, links it to a billing account, prepays at least $5, adds a budget alert, and creates two API keys (staging and production). They go in the `GEMINI_API_KEY` secret of both GitHub Environments and in `ingest/.env`. This is needed before step 8, not before the tests.
+   - Commit: `docs(adr): use a paid Gemini key for ingest embeddings` / `Refs #10`
 
 2. **Failing tests for PR 1** (AC1 to AC3 at the embedder level). Stop for approval.
    - File: `ingest/tests/test_embed.py`. Every test is marked `@pytest.mark.xfail(strict=True, reason="ACn: not implemented")` and imports app code (and `google.genai`, not installed until step 3) inside fixtures.
@@ -223,7 +232,7 @@ ingest/tests/test_save.py, additions to ingest/tests/test_run.py                
        - `test_gemini_errors_are_sorted_into_retried_or_not` (added): through the SDK, 429, 503 and a timeout become retried `EmbedCallError`s; 400, 401 and 403 don't; no message holds the fake key.
      - AC3: `test_wrong_vector_count_stops_the_run`, `test_wrong_vector_size_stops_the_run`. `embed_batches` raises `EmbeddingError` and yields nothing for that batch.
    - Run from `ingest/`: `pytest && ruff check . && ruff format --check .`. The 9 new tests show as xfailed, the 33 from #9 pass, and lint is clean.
-   - The spec's Status becomes `Tests approved (PR 1, <date>)` in this commit, with step 1's result under "Checked".
+   - The spec's Status becomes `Tests approved (PR 1, <date>)` in this commit.
    - Commit: `test(ingest): add failing tests for embedding in batches` / `Refs #10`
 
 3. **Embed in batches with retries** (AC1, AC2, AC3).
@@ -306,9 +315,9 @@ ingest/tests/test_save.py, additions to ingest/tests/test_run.py                
    - Remove the last markers. `grep -rn xfail ingest/tests` prints nothing.
    - Commit: `feat(ingest): save chunks to Supabase and record each run` / `Refs #10`
 
-8. **Runs on staging** (evidence for AC2, AC4 to AC10). No commit: results go into the Verification section in step 9. The developer runs each command from `ingest/` with the staging values in `ingest/.env`, and pastes the output. Claude writes the SQL and the scratchpad script, and reads the results.
-   1. **Interrupted first run** (AC8 interrupt, AC5): `python -m ingest`, then Ctrl+C after about 5 minutes of embedding (after the fetch phase ends). Expected: exit `1`, and `select status, error, finished_at from index_runs order by id desc limit 1` shows `failed`, `interrupted`, a time.
-   2. **Full run** (AC2, AC4, AC5, AC7): `time python -m ingest`. Its summary shows `unchanged` equal to the pages run 1 saved. The `(N retried)` count shows the backoff at work. Then the SQL checks:
+8. **Runs on staging** (evidence for AC2, AC4 to AC10). No commit: results go into the Verification section in step 9. The developer runs each command from `ingest/` with the staging values and the paid key (decision 11) in `ingest/.env`, and pastes the output. Claude writes the SQL and the scratchpad script, and reads the results.
+   1. **Interrupted first run** (AC8 interrupt, AC5): `python -m ingest`, then Ctrl+C once embedding has started: after the fetch phase (about 12 minutes), when `select count(*) from documents` in another terminal shows a rising count. Expected: exit `1`, and `select status, error, finished_at from index_runs order by id desc limit 1` shows `failed`, `interrupted`, a time.
+   2. **Full run** (AC2, AC4, AC5, AC7): `time python -m ingest`. Its summary shows `unchanged` equal to the pages run 1 saved. The `(N retried)` count is recorded; on the paid tier it may be 0, and AC2 then rests on its tests. Then the SQL checks:
       - `count(*)` of `documents` and `chunks` against the summary.
       - `count(*) where embedding_v1 is null` is 0.
       - `min/max(vector_dims(embedding_v1))` is 768.
@@ -337,6 +346,7 @@ The developer approved the spec on 2026-12-10 and took every proposal in the dra
 8. **An interrupted run closes its own row; #11 handles rows left by a hard kill.** Changed after review on 2026-12-10. On SIGINT, which GitHub sends first when it cancels a job or the job times out, the job rolls back the page it is writing, closes its row as `failed` with `error = 'interrupted'`, and exits `1` (AC8). Only a SIGKILL or a lost runner can still leave a row `running`. That row is no longer shown once the next run starts, because the admin page shows the latest row, but it stays `running` in the table. Marking such rows `failed` at the start of a run is left to #11, because only #11's `concurrency` group guarantees that no other run is going (Notes for other tickets).
 9. **The SQL is checked on staging, not in CI.** The testing rules keep the database out of tests, so the writes are unit-tested through a fake, and the staging evidence checks the SQL. A Postgres service container in CI would need its own ticket in "Later".
 10. **The five sample questions are approved** as listed under the acceptance criteria.
+11. **Ingest embeds with a paid Gemini key** (2026-12-10, after plan step 1). The free tier counts each text as a request, and allows 100 a minute and 1,000 a day for both `gemini-embedding-2` and `gemini-embedding-001`, so a full index would take about 16 days. Ingest's key comes from its own Google Cloud project, linked to billing with a prepaid balance and a budget alert. A full run costs at most about $0.65. Answers and question embeddings keep free keys, and the free embedding quota is left to questions. The reasons and other options are in ADR 0008, which also amends PRD §7's "free tiers only".
 
 ## Open questions
 
@@ -347,12 +357,14 @@ The developer approved the spec on 2026-12-10 and took every proposal in the dra
 Not part of this ticket. Raise them when drafting these specs.
 
 - **#11:**
-  - A first full run fetches for about 12 minutes and embeds for at least about 1¾ hours, so the job's timeout must allow for it. GitHub's default of 6 hours does.
+  - A first full run fetches for about 12 minutes, then embeds at the paid tier's limits. Step 8 measures the total, which the job's timeout must allow for. GitHub's default of 6 hours leaves plenty of room.
+  - The Action reads the `GEMINI_API_KEY` secret, which now holds the paid ingest key (decision 11).
   - The job exits `1` when the run is `failed`, so the Action shows red.
   - A cancel or a timeout closes the run's row through SIGINT (decision 8). A SIGKILL or a lost runner leaves the row `running`. The admin page shows it as running until the next run starts, and the table keeps it as `running` for good. With the `concurrency` group, any `running` row at the start of an Action run is from a dead run, so the job could mark such rows `failed` with `error = 'did not finish'` when it starts. A local `python -m ingest` is outside that group, so the cleanup must not run there, or it could mark a live Action run as failed.
 - **#12:** embed the question as `task: search result | query: <question>` with `gemini-embedding-2` and `output_dimensionality=768`, and no task type (decision 4). Any other format gives vectors that don't match the stored chunks as well.
 - **#13:** AC9's best similarities are a first data point for `threshold_v1`.
 - **#15:** the latest `index_runs` row has a null `finished_at` while the run is going.
+- **#19:** the GitHub Environments' `GEMINI_API_KEY` is the paid ingest key (ADR 0008). The API deploy must give answers a free key from a secret of its own.
 
 ## Done when
 
