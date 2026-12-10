@@ -43,9 +43,11 @@ class FakeGemini:
         self.answers = list(answers)
         self.paths = []
         self.bodies = []
+        self.timeouts = []
 
     def __call__(self, request):
         self.paths.append(request.url.path)
+        self.timeouts.append(request.extensions["timeout"])
         body = json.loads(request.content)
         self.bodies.append(body)
         answer = self.answers.pop(0) if self.answers else 200
@@ -68,20 +70,16 @@ def embed():
 
 @pytest.fixture
 def embedder():
-    """gemini_embedder on a real SDK client whose HTTP goes to a FakeGemini."""
-    from google import genai
-    from google.genai import types
-    from ingest.gemini import gemini_embedder
+    """gemini_embedder on the job's SDK client, with its HTTP going to a FakeGemini."""
+    from ingest.gemini import gemini_client, gemini_embedder
 
     def make(fake):
-        http = httpx.Client(transport=httpx.MockTransport(fake))
-        options = types.HttpOptions(httpx_client=http)
-        return gemini_embedder(genai.Client(api_key=FAKE_KEY, http_options=options))
+        transport = httpx.MockTransport(fake)
+        return gemini_embedder(gemini_client(FAKE_KEY, transport=transport))
 
     return make
 
 
-@pytest.mark.xfail(strict=True, reason="AC1: not implemented")
 def test_chunks_are_embedded_in_batches_at_768_dimensions(embed, embedder):
     fake = FakeGemini()
     texts = [f"text {i}" for i in range(250)]
@@ -99,7 +97,6 @@ def test_chunks_are_embedded_in_batches_at_768_dimensions(embed, embedder):
             assert "taskType" not in request  # gemini-embedding-2 refuses it
 
 
-@pytest.mark.xfail(strict=True, reason="AC1: not implemented")
 def test_each_chunk_gets_its_own_vector(embed, embedder):
     fake = FakeGemini()
     texts = [f"text {i}" for i in range(5)]
@@ -113,7 +110,6 @@ def test_each_chunk_gets_its_own_vector(embed, embedder):
     assert [vector[0] for vector in vectors] == [0.0, 1.0, 2.0, 3.0, 4.0]
 
 
-@pytest.mark.xfail(strict=True, reason="AC1: not implemented")
 def test_document_text_has_the_documented_format(embed):
     content = "Google Sheets > Operations\nAppend a row to a sheet."
 
@@ -123,7 +119,6 @@ def test_document_text_has_the_documented_format(embed):
     )
 
 
-@pytest.mark.xfail(strict=True, reason="AC2: not implemented")
 def test_rate_limited_batch_is_retried_with_growing_waits(embed):
     busy = embed.EmbedCallError("HTTP 429", retry=True)
     embed_batch = scripted(busy, busy)
@@ -136,7 +131,6 @@ def test_rate_limited_batch_is_retried_with_growing_waits(embed):
     assert waits == [2, 4]
 
 
-@pytest.mark.xfail(strict=True, reason="AC2: not implemented")
 def test_run_fails_after_the_last_attempt(embed):
     busy = embed.EmbedCallError("HTTP 429", retry=True)
     embed_batch = scripted(*[busy] * 10)
@@ -151,7 +145,6 @@ def test_run_fails_after_the_last_attempt(embed):
     assert sum(waits) > 60  # outlasts one per-minute window
 
 
-@pytest.mark.xfail(strict=True, reason="AC2: not implemented")
 def test_bad_request_is_not_retried(embed):
     refused = embed.EmbedCallError("HTTP 400", retry=False)
     embed_batch = scripted(refused)
@@ -162,7 +155,6 @@ def test_bad_request_is_not_retried(embed):
     assert len(embed_batch.calls) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="AC2: not implemented")
 @pytest.mark.parametrize(
     ("answer", "message", "retry"),
     [
@@ -189,7 +181,16 @@ def test_gemini_errors_are_sorted_into_retried_or_not(
     assert FAKE_KEY not in str(caught.value)
 
 
-@pytest.mark.xfail(strict=True, reason="AC3: not implemented")
+def test_calls_time_out_after_60_seconds(embedder):
+    # Added in step 3. Without HttpOptions.timeout, the SDK sends timeout=None
+    # on every request, which turns off the httpx client's own timeout.
+    fake = FakeGemini()
+
+    embedder(fake)(["text 0"])
+
+    assert fake.timeouts == [{"connect": 60, "read": 60, "write": 60, "pool": 60}]
+
+
 def test_wrong_vector_count_stops_the_run(embed):
     def embed_batch(texts):  # the second batch, of 50, gets 1 vector back
         return [VECTOR] * (len(texts) if len(texts) == 100 else 1)
@@ -202,7 +203,6 @@ def test_wrong_vector_count_stops_the_run(embed):
         next(batches)  # nothing is yielded for the bad batch
 
 
-@pytest.mark.xfail(strict=True, reason="AC3: not implemented")
 def test_wrong_vector_size_stops_the_run(embed):
     def embed_batch(texts):
         return [[0.0] * 3072 for _ in texts]

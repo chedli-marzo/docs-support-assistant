@@ -1,6 +1,6 @@
 # Spec 010: `Python ingest: create embeddings and save chunks`
 
-**Issue:** #10 · **Milestone:** M2 · **Status:** Plan approved (2026-12-10)
+**Issue:** #10 · **Milestone:** M2 · **Status:** Tests approved (PR 1, 2026-12-10)
 
 ## Goal
 
@@ -248,6 +248,8 @@ ingest/tests/test_save.py, additions to ingest/tests/test_run.py                
      - It turns `errors.APIError` into `EmbedCallError(f"HTTP {code}", retry=code in (429, 500, 502, 503, 504))`, and `httpx.TimeoutException` into `EmbedCallError("timed out", retry=True)`. Neither message uses the error's own text.
    - Nothing calls these from `main` yet.
    - Remove the markers in `test_embed.py`. `grep -rn xfail ingest/tests` prints nothing.
+   - Added in this step: the SDK sends `timeout=None` on every request unless `HttpOptions.timeout` is set, which turns off the httpx client's own timeout, so a stuck call would wait forever. `gemini_client` sets `timeout=60_000` (60 s), and the new test `test_calls_time_out_after_60_seconds` (AC2) pins it. To make that testable, `gemini_client` takes an optional `transport`, and the `embedder` fixture now builds its client with `gemini_client`, so every SDK test runs on the job's own client settings. It failed before the code existed, as the marked tests did.
+   - The `Tests approved (PR 1, …)` Status line was missed in step 2's commit and lands in this one.
    - Commit: `feat(ingest): embed texts with Gemini in batches with retries` / `Refs #10`
 
 4. **Open PR 1** (AC1 to AC3, embedder level). No commit: GitHub only.
