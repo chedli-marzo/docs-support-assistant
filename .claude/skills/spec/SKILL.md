@@ -31,10 +31,33 @@ Ticket: $ARGUMENTS
 - Do not invent scope. Anything not in the issue, the PRD or the architecture goes under "Open questions".
 - Fill the test plan: one test name per criterion, named after the behaviour.
 
-## 4. Size check
+## 4. Draft the page
+
+Copy `docs/spec-pages/_template.html` to `docs/spec-pages/NNN-slug.html` (same NNN-slug as the spec). If the file already exists, show what you would change and ask before overwriting. The page explains the spec to a reader who doesn't know the codebase. The spec stays the source of truth: the page adds no fact the spec doesn't hold.
+
+- **Header:** `status-draft` pill reading `Draft · <date>`. The title says what the ticket does, verb first. The lead (3 or 4 sentences): what exists today, naming the file or ticket, what this ticket adds, and what it lets the app do. Pull request: "not opened yet".
+- **Section 1, the big picture:**
+  - Explain the goal with an everyday analogy, drawn as 2 to 4 stations: simple inline SVG shapes, `lock` for checks and limits, `data` for data and results.
+  - Add a table of the tables, files, endpoints or env variables the ticket touches.
+  - "Why it matters" names the tickets this one unblocks.
+  - The scope boxes come from Scope In and Out.
+- **Section 2, words to know:** 4 to 6 terms. Each names the real file, column or command, then gives a "Like …" comparison.
+- **Section 3, what we did:** one step card saying the plan comes with `/plan-from-spec`, and that `/spec-page` fills this section once the work is done.
+- **Section 4, how we checked:**
+  - The tally reads `0 of N`, with the bar at `0%`.
+  - One row per criterion: the criterion in plain words, and "Planned: " plus its test or evidence from the test plan, with `<span class="res todo">Not checked yet</span>`.
+- **Section 5:** delete the surprise callout. The card is titled "Open questions" and lists them, or says "None".
+- **Section 6:** "For later tickets" comes from "Notes for other tickets", if any. The other card says what happens after this ticket, such as its PR or the next milestone.
+
+Rules:
+- Fill every `{{…}}` slot, repeat the blocks marked "repeat", and delete every template comment. `grep -nE '\{\{|<!--' docs/spec-pages/NNN-slug.html` prints nothing.
+- Don't change the design tokens, the CSS or the script. The page stays one self-contained file, with no external fonts, scripts or images.
+- No secret, key or real connection string, even in an example.
+
+## 5. Size check
 
 If the spec has more than about 8 criteria, or looks like more than 1 to 2 days of work, propose how to split it into smaller tickets.
 
-## 5. Stop
+## 6. Stop
 
-Show a short summary: the file path, the criteria count, what you added, and the open questions. Ask the developer to approve or change the spec. Do not write code. Do not run any git command that changes the repo; the developer does all git work.
+Show a short summary: both file paths, the criteria count, what you added, and the open questions. Ask the developer to approve or change the spec and the page. Do not write code. Do not run any git command that changes the repo; the developer does all git work.
