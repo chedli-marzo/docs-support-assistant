@@ -64,9 +64,17 @@ def main(job, monkeypatch, tmp_path):
     """Runs the command with fakes, away from any real ingest/.env."""
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("SUPABASE_DB_URL", DB_URL)
+    monkeypatch.setenv("GEMINI_API_KEY", FAKE_KEY)
 
     def call(fetch, read_db=lambda db_url: (BASE, {})):
-        return job.main(read_db=read_db, fetch=fetch, count_tokens=words)
+        return job.main(
+            read_db=read_db,
+            fetch=fetch,
+            count_tokens=words,
+            embed_batch=FakeEmbed(),
+            store=FakeStore(),
+            sleep=no_sleep,
+        )
 
     return call
 
@@ -270,21 +278,21 @@ def test_database_error_hides_the_url(main, web, capsys):
 
 
 def test_failed_page_is_reported_and_run_continues(job, main, web, capsys):
+    # 1 of 10 pages fails: at #10's 10% threshold, so the run still succeeds.
+    urls = [f"{BASE}/p{i}" for i in range(10)]
+    failing = urls[1]
     fetch = web(
-        {
-            SITEMAP: urlset(f"{BASE}/a", f"{BASE}/b", f"{BASE}/c"),
-            f"{BASE}/a": HTML,
-            f"{BASE}/b": job.FetchError("HTTP 503"),
-            f"{BASE}/c": HTML,
-        }
+        {SITEMAP: urlset(*urls)}
+        | {url: HTML for url in urls}
+        | {failing: job.FetchError("HTTP 503")}
     )
     result = job.run(BASE, {}, fetch, words)
-    assert result.failed == [(f"{BASE}/b", "HTTP 503")]
-    assert [page.url for page, _ in result.chunked] == [f"{BASE}/a", f"{BASE}/c"]
+    assert result.failed == [(failing, "HTTP 503")]
+    assert [page.url for page, _ in result.chunked] == urls[:1] + urls[2:]
 
     fetch.calls.clear()
     assert main(fetch) == 0
-    assert f"failed {BASE}/b: HTTP 503" in capsys.readouterr().out.splitlines()
+    assert f"failed {failing}: HTTP 503" in capsys.readouterr().out.splitlines()
 
 
 def test_page_without_main_text_is_reported(job, web):
@@ -327,7 +335,6 @@ def test_processed_and_failed_add_up_to_pages_listed(job, web, stored_hash):
     ]
 
 
-@pytest.mark.xfail(strict=True, reason="AC1: not implemented")
 def test_unchanged_pages_are_not_embedded(ingest_main, web, stored_hash):
     from ingest.chunks import split_page
     from ingest.pages import extract_page
@@ -342,7 +349,6 @@ def test_unchanged_pages_are_not_embedded(ingest_main, web, stored_hash):
     assert len(embed_batch.texts) == len(chunks_of_b)
 
 
-@pytest.mark.xfail(strict=True, reason="AC5: not implemented")
 def test_failed_page_keeps_its_rows(job, ingest_main, web):
     urls = [f"{BASE}/p{i}" for i in range(10)]
     failing = urls[3]
@@ -360,7 +366,6 @@ def test_failed_page_keeps_its_rows(job, ingest_main, web):
     assert store.deleted == []
 
 
-@pytest.mark.xfail(strict=True, reason="AC5: not implemented")
 def test_unchanged_page_only_gets_fetched_at(ingest_main, web, stored_hash):
     a, b = f"{BASE}/a", f"{BASE}/b"
     fetch = web({SITEMAP: urlset(a, b), a: HTML, b: HTML})
@@ -374,7 +379,6 @@ def test_unchanged_page_only_gets_fetched_at(ingest_main, web, stored_hash):
     ]
 
 
-@pytest.mark.xfail(strict=True, reason="AC6: not implemented")
 def test_pages_that_left_the_sitemap_are_deleted(ingest_main, web, capsys):
     a, old = f"{BASE}/a", f"{BASE}/old"
     fetch = web({SITEMAP: urlset(a), a: HTML})
@@ -389,7 +393,6 @@ def test_pages_that_left_the_sitemap_are_deleted(ingest_main, web, capsys):
     assert any(line.startswith("deleted 1 pages, ") for line in out)
 
 
-@pytest.mark.xfail(strict=True, reason="AC6: not implemented")
 def test_sitemap_error_deletes_nothing(job, ingest_main, web):
     fetch = web({SITEMAP: job.FetchError("HTTP 503")})
     store = FakeStore(stored=[f"{BASE}/a"])
@@ -399,7 +402,6 @@ def test_sitemap_error_deletes_nothing(job, ingest_main, web):
     assert "delete_missing" not in names(store)
 
 
-@pytest.mark.xfail(strict=True, reason="AC7: not implemented")
 def test_run_row_is_opened_before_the_sitemap_and_closed_with_counts(
     ingest_main, web, capsys
 ):
@@ -415,7 +417,6 @@ def test_run_row_is_opened_before_the_sitemap_and_closed_with_counts(
     assert "index run 7: succeeded, 5 pages, 40 chunks" in out
 
 
-@pytest.mark.xfail(strict=True, reason="AC8: not implemented")
 def test_sitemap_error_fails_the_run(job, ingest_main, web, capsys):
     fetch = web({SITEMAP: job.FetchError("HTTP 503")})
     store = FakeStore()
@@ -428,7 +429,6 @@ def test_sitemap_error_fails_the_run(job, ingest_main, web, capsys):
     assert err.strip().splitlines() == [error]
 
 
-@pytest.mark.xfail(strict=True, reason="AC8: not implemented")
 def test_embedding_error_fails_the_run(ingest_main, web):
     from ingest.embed import EmbedCallError
 
@@ -443,7 +443,6 @@ def test_embedding_error_fails_the_run(ingest_main, web):
     assert store.events[-2:] == [failed, ("close",)]
 
 
-@pytest.mark.xfail(strict=True, reason="AC8: not implemented")
 def test_database_write_error_fails_the_run(ingest_main, web):
     import psycopg
 
@@ -457,7 +456,6 @@ def test_database_write_error_fails_the_run(ingest_main, web):
     assert store.events[-2:] == [failed, ("close",)]
 
 
-@pytest.mark.xfail(strict=True, reason="AC8: not implemented")
 def test_unset_gemini_key_stops_before_writing(ingest_main, web, capsys, monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY")
     fetch = web({SITEMAP: urlset(f"{BASE}/a"), f"{BASE}/a": HTML})
@@ -469,7 +467,6 @@ def test_unset_gemini_key_stops_before_writing(ingest_main, web, capsys, monkeyp
     assert store.events == []
 
 
-@pytest.mark.xfail(strict=True, reason="AC8: not implemented")
 def test_errors_never_show_secrets(ingest_main, web, capsys):
     import psycopg
 
@@ -487,7 +484,6 @@ def test_errors_never_show_secrets(ingest_main, web, capsys):
         assert secret not in close_run[3]
 
 
-@pytest.mark.xfail(strict=True, reason="AC8: not implemented")
 def test_interrupt_closes_the_run_as_failed(ingest_main, web):
     fetch = web({SITEMAP: urlset(f"{BASE}/a"), f"{BASE}/a": HTML})
     # What SIGINT raises; GitHub sends it first when it cancels a job.

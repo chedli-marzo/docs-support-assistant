@@ -317,6 +317,11 @@ ingest/tests/test_save.py, additions to ingest/tests/test_run.py                
      - `test_failed_page_is_reported_and_run_continues` lists 10 pages with 1 failed. Its 1 of 3 is now over the 10% threshold (decision 7).
    - `CLAUDE.md` → Commands → `ingest/` Run: "reads `SUPABASE_DB_URL` and `GEMINI_API_KEY` from `ingest/.env`; embeds new and changed pages and writes `documents`, `chunks` and `index_runs`".
    - Remove the last markers. `grep -rn xfail ingest/tests` prints nothing.
+   - As done:
+     - `test_database_url_is_read_from_dotenv` is unchanged. The `main` fixture sets `GEMINI_API_KEY` in the environment, which takes priority over the empty line in the test's `.env`, so the test still checks what it was written for.
+     - `main` maps an error while opening or closing the run's row to `database: <class name>` and exits `1`. An error while opening it leaves no row. The other stops are mapped in `_index`, between the two.
+     - `Settings` defaults both variables to an empty `SecretStr`, so a missing one is reported by name, and `ValidationError` is no longer caught.
+     - Before the staging runs, Claude ran `Store` against a throwaway `pgvector/pgvector:0.8.2-pg17` container with `db/migrations/0001_init.sql` applied. Every method behaved as specified, including a save with a bad vector being refused and rolled back, and step 8's top-5 query ran. On Supabase, `extensions` is on the default search path, so `vector_dims` and `<=>` work unqualified; `Store` casts to `extensions.vector` explicitly and doesn't depend on it.
    - Commit: `feat(ingest): save chunks to Supabase and record each run` / `Refs #10`
 
 8. **Runs on staging** (evidence for AC2, AC4 to AC10). No commit: results go into the Verification section in step 9. The developer runs each command from `ingest/` with the staging values and the paid key (decision 11) in `ingest/.env`, and pastes the output. Claude writes the SQL and the scratchpad script, and reads the results.

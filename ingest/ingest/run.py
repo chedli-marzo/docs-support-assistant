@@ -1,7 +1,8 @@
-"""One ingest run: sitemap → pages → chunks. `main` is the shell: settings,
-database, HTTP and output. `run` gets its I/O passed in."""
+"""One ingest run: sitemap → pages → chunks → embeddings → upsert. `main` is the
+shell: settings, database, HTTP, Gemini and output. `run` gets its I/O passed in."""
 
 import sys
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -9,22 +10,28 @@ from xml.etree import ElementTree
 
 import httpx
 import psycopg
-from pydantic import SecretStr, ValidationError
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from ingest.chunks import Chunk, load_token_counter, split_page
+from ingest.embed import EmbeddingError, Vector
+from ingest.gemini import gemini_client, gemini_embedder
 from ingest.pages import Page, extract_page, is_unchanged
+from ingest.save import run_status, save_pages
 from ingest.sitemap import parse_sitemap
+from ingest.store import Store
 
 
 class Settings(BaseSettings):
-    # hide_input_in_errors: an error must never print the database URL.
-    # extra="ignore": ingest/.env also holds GEMINI_API_KEY, which #10 reads.
+    # hide_input_in_errors: an error must never print the database URL or key.
+    # extra="ignore": other lines in ingest/.env don't stop the run.
     model_config = SettingsConfigDict(
         env_file=".env", hide_input_in_errors=True, extra="ignore"
     )
 
-    supabase_db_url: SecretStr
+    # Empty when unset; main reports which one is missing.
+    supabase_db_url: SecretStr = SecretStr("")
+    gemini_api_key: SecretStr = SecretStr("")
 
 
 class FetchError(Exception):
@@ -125,14 +132,21 @@ def main(
     read_db: Callable[[str], tuple[str | None, dict[str, str]]] = read_database,
     fetch: Callable[[str], str] | None = None,
     count_tokens: Callable[[str], int] | None = None,
+    embed_batch: Callable[[list[str]], list[Vector]] | None = None,
+    store: Store | None = None,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> int:
-    """Runs the job and prints its summary. Returns the exit code."""
-    try:
-        db_url = Settings().supabase_db_url.get_secret_value()
-    except ValidationError:
-        db_url = ""
+    """Runs the job, records it in index_runs and prints its summary.
+
+    Returns the exit code: 0 when the run succeeded, 1 otherwise.
+    """
+    settings = Settings()
+    db_url = settings.supabase_db_url.get_secret_value()
+    api_key = settings.gemini_api_key.get_secret_value()
     if not db_url:
         return _fail("SUPABASE_DB_URL is not set")
+    if not api_key:
+        return _fail("GEMINI_API_KEY is not set")
     try:
         base_url, known_hashes = read_db(db_url)
     # Any error: its message may hold the host, the user or more of the URL,
@@ -142,18 +156,71 @@ def main(
     if base_url is None:
         return _fail("settings has no row")
 
-    with httpx.Client(timeout=30, follow_redirects=True) as client:
-        try:
+    store = store or Store(db_url)
+    embed_batch = embed_batch or gemini_embedder(gemini_client(api_key))
+    try:
+        run_id = store.open_run(base_url)
+        status, error, lines = _index(
+            base_url, known_hashes, fetch, count_tokens, embed_batch, store, sleep
+        )
+        pages, chunks = store.close_run(run_id, status, error)
+    except psycopg.Error as db_error:  # opening or closing the run's row
+        return _fail(f"database: {type(db_error).__name__}")
+    finally:
+        store.close()
+    print(
+        *lines,
+        f"index run {run_id}: {status}, {pages} pages, {chunks} chunks",
+        sep="\n",
+    )
+    return _fail(error) if error else 0
+
+
+def _index(
+    base_url: str,
+    known_hashes: dict[str, str],
+    fetch: Callable[[str], str] | None,
+    count_tokens: Callable[[str], int] | None,
+    embed_batch: Callable[[list[str]], list[Vector]],
+    store: Store,
+    sleep: Callable[[float], None],
+) -> tuple[str, str | None, list[str]]:
+    """The run between opening and closing its row: (status, error, summary lines).
+
+    Each stop becomes a one-line error that holds no secret.
+    """
+    lines: list[str] = []
+    try:
+        with httpx.Client(timeout=30, follow_redirects=True) as client:
             result = run(
                 base_url,
                 known_hashes,
                 fetch or http_fetcher(client),
                 count_tokens or load_token_counter(),
             )
-        except SitemapError as error:
-            return _fail(str(error))
-    print(summary(result))
-    return 0
+        lines.append(summary(result))
+        deleted = store.delete_missing(result.urls)
+        chunked = {page.url for page, _ in result.chunked}
+        unchanged = {u: t for u, t in result.fetched_at.items() if u not in chunked}
+        if unchanged:
+            store.touch(unchanged)
+        stats = save_pages(
+            result.chunked, result.fetched_at, embed_batch, store.save_page, sleep
+        )
+        lines.append(
+            f"deleted {deleted} pages, saved {stats.pages} pages, "
+            f"embedded {stats.chunks} chunks in {stats.requests} requests "
+            f"({stats.retried} retried)"
+        )
+        return (*run_status(len(result.urls), len(result.failed)), lines)
+    except SitemapError as error:
+        return "failed", f"sitemap: {error}", lines
+    except EmbeddingError as error:
+        return "failed", f"embedding: {error}", lines
+    except psycopg.Error as error:  # its message may quote the URL: class only
+        return "failed", f"database: {type(error).__name__}", lines
+    except KeyboardInterrupt:  # SIGINT: GitHub sends it first to cancel a job
+        return "failed", "interrupted", lines
 
 
 def _fail(message: str) -> int:
