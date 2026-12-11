@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Spec 010 explained</title>
+<style>
+/* Design tokens: shared by every spec page. Do not change per spec. */
+:root{
+  --bg-canvas:#f8fafc;--bg-surface:#ffffff;--bg-subtle:#f1f5f9;--bg-code:#0f172a;
+  --text-primary:#0f172a;--text-secondary:#334155;--text-muted:#64748b;--text-inverse:#f8fafc;
+  --border-light:#e2e8f0;--border-strong:#cbd5e1;
+  --shadow-sm:0 1px 2px rgba(15,23,42,.05);
+  --sec-overview:#2563eb;--sec-overview-bg:#eff6ff;
+  --sec-data:#7c3aed;--sec-data-bg:#f5f3ff;
+  --sec-plan:#d97706;--sec-plan-bg:#fffbeb;
+  --sec-criteria:#059669;--sec-criteria-bg:#ecfdf5;
+  --sec-decisions:#0891b2;--sec-decisions-bg:#ecfeff;
+  --sec-next:#db2777;--sec-next-bg:#fdf2f8;
+  --lock:#dc2626;--lock-bg:#fef2f2;
+  --status-approved-bg:#dcfce7;--status-approved-fg:#166534;
+  --status-draft-bg:#fef3c7;--status-draft-fg:#92400e;
+  --status-blocked-bg:#fee2e2;--status-blocked-fg:#991b1b;
+  --radius-sm:6px;--radius-md:10px;--radius-lg:14px;--radius-pill:9999px;
+  --font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --font-mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono",monospace;
+}
+*,*::before,*::after{box-sizing:border-box;min-width:0}
+body{margin:0;font-family:var(--font-sans);font-size:16px;line-height:1.65;color:var(--text-primary);background:var(--bg-canvas);-webkit-font-smoothing:antialiased;overflow-x:clip}
+.app-shell{display:grid;grid-template-columns:270px minmax(0,1fr);min-height:100vh;max-width:1360px;margin:0 auto}
+/* Sidebar */
+.sidebar{background:var(--bg-surface);border-right:1px solid var(--border-light);padding:1.75rem 1.25rem;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;justify-content:space-between;overflow-y:auto}
+.brand-tag{font-size:.8rem;font-weight:600;color:var(--text-muted);margin-bottom:.35rem}
+.sidebar-title{font-size:1.05rem;font-weight:700;margin:0 0 1.5rem;line-height:1.35}
+.nav-list{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:.4rem}
+.nav-item-btn{width:100%;min-height:44px;appearance:none;background:transparent;border:1px solid transparent;border-radius:var(--radius-md);padding:.65rem .85rem;text-align:left;cursor:pointer;display:flex;align-items:center;gap:.7rem;font:600 .92rem var(--font-sans);color:var(--text-secondary);transition:background .15s ease}
+.nav-item-btn:hover{background:var(--bg-subtle);color:var(--text-primary)}
+.nav-item-btn:focus-visible,.btn-nav:focus-visible{outline:2px solid var(--sec-overview);outline-offset:2px}
+.nav-item-btn.active{background:var(--bg-subtle);color:var(--text-primary);border-color:var(--border-strong);box-shadow:var(--shadow-sm)}
+.nav-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.sidebar-footer{padding-top:1.25rem;border-top:1px solid var(--border-light);font-size:.82rem;color:var(--text-muted)}
+.kbd{display:inline-block;padding:.1rem .4rem;font:.72rem var(--font-mono);background:var(--bg-subtle);border:1px solid var(--border-strong);border-radius:4px;color:var(--text-primary)}
+/* Main and header */
+.main-area{padding:2rem 2.75rem 4rem;max-width:960px;width:100%}
+.spec-header{background:var(--bg-surface);border:1px solid var(--border-light);border-radius:var(--radius-lg);padding:1.5rem 1.75rem;margin-bottom:1.75rem;box-shadow:var(--shadow-sm)}
+.spec-eyebrow{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem;margin-bottom:.6rem}
+.spec-id{font:700 .82rem var(--font-mono);color:var(--sec-overview);background:var(--sec-overview-bg);padding:.2rem .6rem;border-radius:var(--radius-sm)}
+.status-pill{display:inline-flex;align-items:center;gap:.4rem;font-size:.82rem;font-weight:700;padding:.22rem .75rem;border-radius:var(--radius-pill);white-space:nowrap}
+.status-approved{background:var(--status-approved-bg);color:var(--status-approved-fg)}
+.status-draft{background:var(--status-draft-bg);color:var(--status-draft-fg)}
+.status-blocked{background:var(--status-blocked-bg);color:var(--status-blocked-fg)}
+.spec-title{font-size:clamp(1.5rem,3vw,1.9rem);font-weight:800;margin:0 0 .6rem;letter-spacing:-.015em;line-height:1.2;text-wrap:balance}
+.lead{font-size:1.05rem;color:var(--text-secondary);margin:0 0 .9rem}
+.meta-strip{display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;font-size:.88rem;color:var(--text-muted);padding-top:.85rem;border-top:1px solid var(--border-light)}
+.meta-strip strong{color:var(--text-primary)}
+/* Pages */
+.spec-page{display:none;animation:pageEnter .2s ease-out}
+.spec-page.active{display:block}
+@keyframes pageEnter{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.spec-page{animation:none}}
+.section-banner{display:flex;align-items:center;flex-wrap:wrap;gap:.75rem;padding:.85rem 1.15rem;border-radius:var(--radius-md);margin-bottom:1.5rem;border-left:5px solid currentColor}
+.section-banner h2{margin:0;font-size:1.25rem;font-weight:700;color:var(--text-primary)}
+.section-banner .sec-tag{font:700 .78rem var(--font-mono);padding:.15rem .55rem;border-radius:var(--radius-sm);background:rgba(255,255,255,.85)}
+.theme-overview{color:var(--sec-overview);background:var(--sec-overview-bg)}
+.theme-data{color:var(--sec-data);background:var(--sec-data-bg)}
+.theme-plan{color:var(--sec-plan);background:var(--sec-plan-bg)}
+.theme-criteria{color:var(--sec-criteria);background:var(--sec-criteria-bg)}
+.theme-decisions{color:var(--sec-decisions);background:var(--sec-decisions-bg)}
+.theme-next{color:var(--sec-next);background:var(--sec-next-bg)}
+/* Components */
+.card{background:var(--bg-surface);border:1px solid var(--border-light);border-radius:var(--radius-md);padding:1.35rem 1.5rem;margin-bottom:1.25rem;box-shadow:var(--shadow-sm)}
+.card-title{font-size:1.08rem;font-weight:700;margin:0 0 .75rem}
+.grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.25rem;margin-bottom:1.25rem}
+.grid-2>.card{margin-bottom:0}
+.scope-card-in{border-top:3px solid var(--sec-criteria)}
+.scope-card-out{border-top:3px solid var(--text-muted);background:#fcfcfd}
+.callout{padding:1rem 1.2rem;border-radius:var(--radius-md);border-left:4px solid var(--sec-overview);background:var(--sec-overview-bg);margin:1rem 0;font-size:.95rem}
+.callout-warn{border-left-color:var(--lock);background:var(--lock-bg)}
+.callout-title{font-weight:700;display:block;margin-bottom:.25rem}
+/* The picture: an everyday analogy as 2 to 4 stations */
+.stations{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;position:relative}
+.stations::before{content:"";position:absolute;left:12%;right:12%;top:70px;height:6px;border-radius:3px;background:var(--border-strong)}
+.station{position:relative;background:var(--bg-surface);border:1px solid var(--border-light);border-radius:var(--radius-md);padding:1rem;text-align:center}
+.station svg{width:120px;height:140px;display:block;margin:0 auto .5rem}
+.station .tag{display:inline-block;font-size:.8rem;font-weight:700;border-radius:var(--radius-sm);padding:.1rem .55rem;margin-bottom:.35rem}
+.station.lock .tag{background:var(--lock-bg);color:var(--lock)}
+.station.data .tag{background:var(--sec-overview-bg);color:var(--sec-overview)}
+.station h3{font-size:1rem;margin:0 0 .3rem}
+.station p{font-size:.92rem;margin:0;color:var(--text-secondary)}
+.staff{margin:1rem 0 0;border:1px dashed var(--border-strong);border-radius:var(--radius-md);padding:.75rem 1rem;font-size:.95rem;text-align:center;background:var(--bg-surface)}
+/* Words to know */
+.terms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+.term{background:var(--bg-surface);border:1px solid var(--border-light);border-left:4px solid var(--sec-data);border-radius:var(--radius-md);padding:1rem 1.2rem}
+.term b{display:block;font-size:1.02rem;margin-bottom:.25rem}
+.term p{margin:0;font-size:.95rem}
+.term .like{display:block;margin-top:.4rem;color:var(--sec-data);font-size:.92rem}
+/* Steps */
+.step-list{list-style:none;padding:0;margin:0;position:relative}
+.step-list::before{content:"";position:absolute;left:15px;top:8px;bottom:8px;width:2px;background:var(--border-strong)}
+.step-card{position:relative;padding-left:2.75rem;margin-bottom:1rem}
+.step-card .card{margin-bottom:0}
+.step-marker{position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--bg-surface);border:2px solid var(--sec-plan);color:var(--sec-plan);font:700 .8rem var(--font-mono);display:flex;align-items:center;justify-content:center;z-index:1}
+.who{display:inline-block;font-size:.8rem;font-weight:600;color:var(--text-muted);background:var(--bg-subtle);padding:.05rem .5rem;border-radius:var(--radius-pill);margin-left:.25rem;white-space:nowrap}
+/* Checks */
+.tally{display:flex;align-items:baseline;gap:.6rem;margin-bottom:1rem}
+.tally b{font-size:2.4rem;line-height:1;color:var(--sec-criteria)}
+.bar{height:10px;border-radius:5px;background:var(--bg-subtle);overflow:hidden;margin-bottom:1.25rem}
+.bar i{display:block;height:100%;background:var(--sec-criteria)}
+.table-wrap{overflow-x:auto;border:1px solid var(--border-light);border-radius:var(--radius-md);background:var(--bg-surface);margin:1rem 0 1.25rem}
+table{width:100%;border-collapse:collapse;font-size:.93rem;text-align:left}
+th,td{padding:.75rem 1rem;border-bottom:1px solid var(--border-light);vertical-align:top}
+th{background:var(--bg-subtle);font-weight:700;white-space:nowrap}
+tr:last-child td{border-bottom:none}
+.res{white-space:nowrap;font-weight:700;font-size:.82rem;padding:.15rem .6rem;border-radius:var(--radius-pill)}
+.res.pass{background:var(--status-approved-bg);color:var(--status-approved-fg)}
+.res.fail{background:var(--status-blocked-bg);color:var(--status-blocked-fg)}
+.res.todo{background:var(--status-draft-bg);color:var(--status-draft-fg)}
+.ac{font:700 .78rem var(--font-mono);color:var(--sec-criteria)}
+p{margin:0 0 .85rem}p:last-child{margin-bottom:0}
+ul,ol{margin:0 0 .85rem;padding-left:1.35rem}li{margin-bottom:.45rem}
+code{font-family:var(--font-mono);font-size:.85em;background:var(--bg-subtle);color:#be185d;padding:.12rem .38rem;border-radius:4px;border:1px solid var(--border-light);overflow-wrap:anywhere}
+/* Pager */
+.page-nav-bar{display:flex;justify-content:space-between;align-items:center;gap:.75rem;margin-top:2.5rem;padding-top:1.25rem;border-top:1px solid var(--border-strong)}
+.btn-nav{appearance:none;min-height:44px;background:var(--bg-surface);border:1px solid var(--border-strong);color:var(--text-primary);padding:.6rem 1.1rem;border-radius:var(--radius-md);font:600 .9rem var(--font-sans);cursor:pointer;box-shadow:var(--shadow-sm)}
+.btn-nav:hover:not(:disabled){border-color:var(--sec-overview);color:var(--sec-overview)}
+.btn-nav:disabled{opacity:.4;cursor:not-allowed}
+#page-status{font-size:.85rem;color:var(--text-muted);font-weight:600;white-space:nowrap}
+footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
+@media (max-width:860px){
+  .app-shell{grid-template-columns:minmax(0,1fr)}
+  .sidebar{position:static;height:auto;border-right:none;border-bottom:1px solid var(--border-light);padding:1.25rem 1rem}
+  .sidebar-footer{display:none}
+  .nav-list{flex-direction:row;flex-wrap:wrap}
+  .nav-item-btn{width:auto}
+  .grid-2,.terms{grid-template-columns:minmax(0,1fr)}
+  .main-area{padding:1.5rem 1rem 3rem}
+}
+@media (max-width:640px){
+  .stations{grid-template-columns:minmax(0,1fr)}
+  .stations::before{left:50%;right:auto;width:6px;height:auto;top:0;bottom:0;margin-left:-3px}
+  .stack thead{display:none}
+  .stack tr{display:grid;padding:.6rem .8rem;border-bottom:1px solid var(--border-light)}
+  .stack td{border:0;padding:.2rem 0}
+  .stack td::before{content:attr(data-l);display:block;font-size:.78rem;font-weight:600;color:var(--text-muted)}
+  .btn-nav{padding:.6rem .8rem}
+  .btn-nav span{display:none}
+}
+@media print{
+  .sidebar,.page-nav-bar{display:none!important}
+  .app-shell{display:block}
+  .spec-page{display:block!important;page-break-after:always}
+}
+</style>
+</head>
+<body>
+<div class="app-shell">
+
+<aside class="sidebar">
+  <div>
+    <div class="brand-tag">Project 1 · Docs support assistant</div>
+    <h2 class="sidebar-title">Spec 010: Embed the n8n docs with Gemini and save them to Supabase</h2>
+    <nav aria-label="Sections">
+      <ul class="nav-list">
+        <li><button class="nav-item-btn active" data-target="0" id="nav-0"><span class="nav-dot" style="background:var(--sec-overview)"></span>The big picture</button></li>
+        <li><button class="nav-item-btn" data-target="1" id="nav-1"><span class="nav-dot" style="background:var(--sec-data)"></span>Words to know</button></li>
+        <li><button class="nav-item-btn" data-target="2" id="nav-2"><span class="nav-dot" style="background:var(--sec-plan)"></span>What we did</button></li>
+        <li><button class="nav-item-btn" data-target="3" id="nav-3"><span class="nav-dot" style="background:var(--sec-criteria)"></span>How we checked</button></li>
+        <li><button class="nav-item-btn" data-target="4" id="nav-4"><span class="nav-dot" style="background:var(--sec-decisions)"></span>Surprises and decisions</button></li>
+        <li><button class="nav-item-btn" data-target="5" id="nav-5"><span class="nav-dot" style="background:var(--sec-next)"></span>What comes next</button></li>
+      </ul>
+    </nav>
+  </div>
+  <div class="sidebar-footer">Move between sections with <span class="kbd">&larr;</span> <span class="kbd">&rarr;</span> or click one. Printing shows every section.</div>
+</aside>
+
+<div class="main-area">
+  <header class="spec-header">
+    <div class="spec-eyebrow">
+      <span class="spec-id">Spec 010</span>
+      <span class="status-pill status-draft">Verified, full run still open · 2026-12-11</span>
+    </div>
+    <h1 class="spec-title">Embed the n8n docs with Gemini and save them to Supabase</h1>
+    <p class="lead">Before this ticket, <code>python -m ingest</code> (#9) read the n8n sitemap, split about 1,440 pages into chunks and wrote nothing. Now it turns each chunk of a new or changed page into 768 numbers with Gemini, in batches of 100 that wait and retry when Gemini says "too many", and saves each page with its chunks in one go. Every run is logged in <code>index_runs</code>. Two runs on staging saved 76 pages, stopped cleanly and picked up where they left off. The full index, and the check that a search finds the right pages, wait for the paid Gemini key.</p>
+    <div class="meta-strip">
+      <span><strong>Ticket:</strong> #10</span>
+      <span><strong>Milestone:</strong> M2</span>
+      <span><strong>Code:</strong> <code>ingest/</code> folder, writing to the staging Supabase project</span>
+      <span><strong>Pull requests:</strong> #36 (merged) and #38</span>
+    </div>
+  </header>
+
+  <section class="spec-page active" data-page="0" id="sec-0">
+    <div class="section-banner theme-overview"><span class="sec-tag">Section 1</span><h2>The big picture: filling a library's card catalogue</h2></div>
+    <div class="card">
+      <p>The assistant can only answer from docs it can search, and searching by meaning needs every chunk of every page turned into numbers first. This ticket is the library clerk who writes a catalogue card for each chunk and files it, working at the pace the card printer allows.</p>
+      <div class="stations">
+        <div class="station data">
+          <svg viewBox="0 0 120 140" aria-hidden="true"><rect x="38" y="22" width="56" height="74" rx="5" fill="var(--sec-overview-bg)" stroke="var(--sec-overview)" stroke-width="4"/><rect x="30" y="34" width="56" height="74" rx="5" fill="var(--sec-overview-bg)" stroke="var(--sec-overview)" stroke-width="4"/><rect x="22" y="46" width="56" height="74" rx="5" fill="var(--bg-surface)" stroke="var(--sec-overview)" stroke-width="4"/><rect x="32" y="62" width="36" height="5" rx="2.5" fill="var(--sec-overview)"/><rect x="32" y="76" width="28" height="5" rx="2.5" fill="var(--sec-overview)"/><rect x="32" y="90" width="32" height="5" rx="2.5" fill="var(--sec-overview)"/><rect x="14" y="130" width="92" height="5" rx="2.5" fill="var(--border-strong)"/></svg>
+          <span class="tag">The book cart</span>
+          <h3>Chunks from #9</h3>
+          <p>Each docs page split into pieces of about 200 tokens. Like the books waiting to be catalogued.</p>
+        </div>
+        <div class="station lock">
+          <svg viewBox="0 0 120 140" aria-hidden="true"><rect x="34" y="20" width="52" height="8" rx="4" fill="var(--lock)"/><rect x="34" y="112" width="52" height="8" rx="4" fill="var(--lock)"/><path d="M40 28 H80 L62 70 L80 112 H40 L58 70 Z" fill="var(--lock-bg)" stroke="var(--lock)" stroke-width="4" stroke-linejoin="round"/><path d="M50 104 H70 L60 86 Z" fill="var(--lock)"/><rect x="14" y="130" width="92" height="5" rx="2.5" fill="var(--border-strong)"/></svg>
+          <span class="tag">The card printer, with a limit</span>
+          <h3>Gemini, <code>gemini-embedding-2</code></h3>
+          <p>Turns 100 chunks at a time into 768 numbers each, and says "too many" (HTTP 429) past its limits. Like a printer that takes 100 cards a minute: when it's busy, the clerk waits a little longer each time and tries again.</p>
+        </div>
+        <div class="station data">
+          <svg viewBox="0 0 120 140" aria-hidden="true"><ellipse cx="60" cy="32" rx="34" ry="11" fill="var(--sec-overview-bg)" stroke="var(--sec-overview)" stroke-width="4"/><path d="M26 32 V104 a34 11 0 0 0 68 0 V32" fill="var(--sec-overview-bg)" stroke="var(--sec-overview)" stroke-width="4"/><path d="M26 56 a34 11 0 0 0 68 0" fill="none" stroke="var(--sec-overview)" stroke-width="4"/><path d="M26 80 a34 11 0 0 0 68 0" fill="none" stroke="var(--sec-overview)" stroke-width="4"/><rect x="14" y="130" width="92" height="5" rx="2.5" fill="var(--border-strong)"/></svg>
+          <span class="tag">The catalogue drawer and the logbook</span>
+          <h3><code>documents</code>, <code>chunks</code>, <code>index_runs</code></h3>
+          <p>Each page and its chunks, with their numbers, are filed together, and every run gets a line in the log. Like a drawer of cards plus the clerk's daily log.</p>
+        </div>
+      </div>
+      <p class="staff">Pages that haven't changed since the last run skip the printer: only their <code>fetched_at</code> date is updated. Pages that left the sitemap are taken out of the drawer.</p>
+    </div>
+    <div class="card">
+      <h3 class="card-title">What the ticket touched</h3>
+      <div class="table-wrap" style="margin:0">
+        <table class="stack">
+          <thead><tr><th>Name</th><th>What it is</th></tr></thead>
+          <tbody>
+            <tr><td data-l="Name"><code>ingest/ingest/embed.py</code></td><td data-l="What it is">New (PR 1): cuts the texts into batches of 100, waits 2, 4, 8, 16 and 32 seconds between tries, and checks that each text got exactly one vector of 768 numbers</td></tr>
+            <tr><td data-l="Name"><code>ingest/ingest/gemini.py</code></td><td data-l="What it is">New (PR 1): the only file that talks to Gemini. It sets a 60-second timeout and sorts Gemini's errors into "try again" and "stop"</td></tr>
+            <tr><td data-l="Name"><code>ingest/ingest/save.py</code></td><td data-l="What it is">New (PR 2): saves each page once all its chunks have vectors, and fails a run when more than 10% of the pages failed</td></tr>
+            <tr><td data-l="Name"><code>ingest/ingest/store.py</code></td><td data-l="What it is">New (PR 2): the only file that writes to Supabase. One transaction per page, the delete of pages that left the sitemap, and the run's row</td></tr>
+            <tr><td data-l="Name"><code>ingest/ingest/run.py</code></td><td data-l="What it is">Changed (PR 2): <code>python -m ingest</code> now reads <code>GEMINI_API_KEY</code>, opens and closes the run's row, prints two more summary lines and exits <code>1</code> on failure</td></tr>
+            <tr><td data-l="Name"><code>documents</code>, <code>chunks</code>, <code>index_runs</code></td><td data-l="What it is">The tables the job now writes. <code>chunks.embedding_v1</code> gets the vectors; <code>embedding_v2</code> stays empty until v2</td></tr>
+            <tr><td data-l="Name"><code>docs/adr/0008-paid-gemini-key-for-ingest.md</code></td><td data-l="What it is">New: why ingest uses a paid Gemini key, with one line each in the PRD, the architecture and <code>CLAUDE.md</code></td></tr>
+            <tr><td data-l="Name"><code>ingest/requirements.txt</code></td><td data-l="What it is">Gained <code>google-genai==3.7.0</code>, the same version <code>api/</code> uses</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card">
+      <h3 class="card-title">Why it matters</h3>
+      <p>Every answer starts by finding the 5 chunks closest in meaning to the question. Those chunks, and their numbers, come from this job.</p>
+      <ul>
+        <li><strong>#11, the Re-index Action:</strong> runs this job on GitHub. A failed run exits <code>1</code>, so the Action shows red.</li>
+        <li><strong>#12, the ask route:</strong> turns the question into numbers the same way, and searches <code>embedding_v1</code>.</li>
+        <li><strong>#13, the "I don't know" threshold:</strong> starts from the similarities the 5 sample questions give.</li>
+        <li><strong>#15, the admin page:</strong> shows the latest <code>index_runs</code> row: when, how many pages, and whether it worked.</li>
+      </ul>
+    </div>
+    <div class="grid-2">
+      <div class="card scope-card-in">
+        <h3 class="card-title">Done in this ticket</h3>
+        <ul>
+          <li>Added the Gemini edge, <code>gemini.py</code>, and batching with retries and a response check, <code>embed.py</code></li>
+          <li>Saved each new or changed page with its chunks in one transaction, so a page is never half saved</li>
+          <li>Deleted pages that left the sitemap, with their chunks</li>
+          <li>Logged every run in <code>index_runs</code>, including one stopped with Ctrl+C, which closes as <code>interrupted</code></li>
+          <li>Moved ingest to a paid Gemini key from its own billed project (ADR 0008)</li>
+          <li>Ran the job twice on staging with the free key; the full run on the paid key is still to come</li>
+        </ul>
+      </div>
+      <div class="card scope-card-out">
+        <h3 class="card-title">Left out on purpose</h3>
+        <ul>
+          <li>The second embedding model, MiniLM, and <code>embedding_v2</code>: v2 tickets</li>
+          <li>The GitHub Action, its timeout and its one-run-at-a-time rule: #11</li>
+          <li>Embedding questions and tuning <code>threshold_v1</code>: #12 and #13</li>
+          <li>The 40-question test set: M4</li>
+          <li>Waiting ahead of time to stay under Gemini's per-minute limit: retrying is enough</li>
+          <li>A Postgres database in CI: the SQL is checked on staging instead</li>
+          <li>Closing rows left <code>running</code> by a hard kill: #11, which can tell no other run is going</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="spec-page" data-page="1" id="sec-1">
+    <div class="section-banner theme-data"><span class="sec-tag">Section 2</span><h2>Words to know</h2></div>
+    <div class="terms">
+      <div class="term"><b>Embedding (vector)</b><p>768 numbers that stand for a chunk's meaning, made by <code>gemini-embedding-2</code> and stored in <code>chunks.embedding_v1</code>. Chunks about the same thing get numbers close together.</p><span class="like">Like map coordinates for meaning: nearby points talk about similar things.</span></div>
+      <div class="term"><b>Batch</b><p>Up to 100 texts sent to Gemini in one call (<code>BATCH_SIZE = 100</code>). Each text still counts as one request against Gemini's limits.</p><span class="like">Like handing the clerk a stack of 100 cards instead of one at a time.</span></div>
+      <div class="term"><b>429 and backoff</b><p>HTTP 429 is Gemini's "too many requests". The job waits 2, 4, 8, 16 and then 32 seconds between tries (<code>WAITS</code>), and stops after 6 tries with <code>embedding: HTTP 429 after 6 attempts</code>.</p><span class="like">Like redialing a busy line, waiting a bit longer each time before giving up.</span></div>
+      <div class="term"><b>Transaction</b><p>A page's <code>documents</code> row, the delete of its old chunks and the insert of its new ones succeed or fail together (<code>conn.transaction()</code> in <code>store.py</code>).</p><span class="like">Like a bank transfer: the money leaves one account and arrives in the other, or neither happens.</span></div>
+      <div class="term"><b>Index run</b><p>One row in <code>index_runs</code> per run: when it started and finished, how many pages and chunks are stored, <code>succeeded</code> or <code>failed</code>, and a one-line error.</p><span class="like">Like an entry in a ship's logbook, written when it leaves port and closed when it docks.</span></div>
+      <div class="term"><b>Paid ingest key</b><p>Gemini's free tier allows 1,000 texts a day, so a first full index would take about 16 days. Ingest now uses a key from its own billed Google Cloud project (ADR 0008); a full run costs at most about $0.65.</p><span class="like">Like renting a van for moving day while the daily errands stay on foot.</span></div>
+    </div>
+  </section>
+
+  <section class="spec-page" data-page="2" id="sec-2">
+    <div class="section-banner theme-plan"><span class="sec-tag">Section 3</span><h2>What we did, step by step</h2></div>
+    <ol class="step-list">
+      <li class="step-card"><span class="step-marker">0</span><div class="card"><h3 class="card-title">Spec and plan committed</h3><p>While planning, Google's docs showed that <code>gemini-embedding-2</code> takes no "task type", so chunks are sent as <code>title: … | text: …</code> instead. Decision 4 was rewritten before anything was built. <span class="who">Claude, then developer</span></p></div></li>
+      <li class="step-card"><span class="step-marker">1</span><div class="card"><h3 class="card-title">One real call to Gemini, before any test</h3><p>A throwaway script sent 100 texts in one call: 100 vectors of 768 numbers came back, and AI Studio counted 100 requests, not 1. That led to the paid key and <code>docs/adr/0008-paid-gemini-key-for-ingest.md</code>. <span class="who">Claude wrote the script; developer ran it and chose the paid key</span></p></div></li>
+      <li class="step-card"><span class="step-marker">2</span><div class="card"><h3 class="card-title">Failing tests for the embedder</h3><p><code>ingest/tests/test_embed.py</code>, marked to fail until the code existed. They run the real Gemini library against a fake network, so no test reaches Gemini. <span class="who">Claude</span></p></div></li>
+      <li class="step-card"><span class="step-marker">3</span><div class="card"><h3 class="card-title">Embedding in batches, with retries</h3><p>Added <code>embed.py</code>, <code>gemini.py</code> and <code>google-genai==3.7.0</code>. On the way, we found the library switches off the network timeout by default, so a stuck call would wait forever; <code>gemini.py</code> now sets 60 seconds, and a test pins it. <span class="who">Claude</span></p></div></li>
+      <li class="step-card"><span class="step-marker">4</span><div class="card"><h3 class="card-title">First pull request merged</h3><p>#36, <code>feat(ingest): embed chunks with Gemini in batches</code>, with <code>Refs #10</code>, passed CI and was squash-merged. The embedder wasn't wired into the job yet. <span class="who">Developer</span></p></div></li>
+      <li class="step-card"><span class="step-marker">5</span><div class="card"><h3 class="card-title">Failing tests for saving and logging</h3><p><code>ingest/tests/test_save.py</code> and 12 new tests in <code>test_run.py</code>, 18 in all, using a fake database that records every write. <span class="who">Claude</span></p></div></li>
+      <li class="step-card"><span class="step-marker">6</span><div class="card"><h3 class="card-title">Each page saved once its vectors are in</h3><p><code>save.py</code>: a page is saved only when every one of its chunks has a vector, and <code>run_status</code> applies the 10% rule. <span class="who">Claude</span></p></div></li>
+      <li class="step-card"><span class="step-marker">7</span><div class="card"><h3 class="card-title">Writing to Supabase and logging the run</h3><p><code>store.py</code> and the new <code>main</code> in <code>run.py</code>. The SQL was first tried on a throwaway local Postgres with pgvector, not on staging. 67 tests pass. <span class="who">Claude</span></p></div></li>
+      <li class="step-card"><span class="step-marker">8</span><div class="card"><h3 class="card-title">Two runs on staging, on the free key</h3><p>The first run was stopped with Ctrl+C after 7 pages and closed its row as <code>interrupted</code>. One page was then marked as changed and a fake page was added. The second run skipped the 6 saved pages, redid the changed one, deleted the fake one, and stopped at the free daily limit with 76 pages and 995 chunks saved. <span class="who">Developer ran them; Claude wrote the SQL and read the results</span></p></div></li>
+      <li class="step-card"><span class="step-marker">9</span><div class="card"><h3 class="card-title">Second pull request and verification</h3><p>#38, <code>feat(ingest): save embedded chunks and record index runs</code>, with <code>Refs #10</code>; <code>ingest</code> and <code>pr-title</code> passed. <code>/verify-spec 10</code> found 8 of 10 criteria passed and the full run still to do. <span class="who">Developer opened it; Claude verified</span></p></div></li>
+    </ol>
+  </section>
+
+  <section class="spec-page" data-page="3" id="sec-3">
+    <div class="section-banner theme-criteria"><span class="sec-tag">Section 4</span><h2>How we checked it</h2></div>
+    <div class="card">
+      <div class="tally"><b>8 of 10</b><span>checks passed</span></div>
+      <div class="bar"><i style="width:80%"></i></div>
+      <p>67 <code>pytest</code> tests in <code>ingest/</code> cover the rules with a fake Gemini and a fake database, and the two staging runs check the real SQL. The full run, the 5 sample questions and a second run that embeds nothing need the paid key, so AC9 and AC10 are not checked yet, and AC4 and AC7 still wait for their check on a full run that succeeds.</p>
+    </div>
+    <div class="table-wrap">
+      <table class="stack">
+        <thead><tr><th>What we wanted</th><th>How we proved it</th><th>Result</th></tr></thead>
+        <tbody>
+          <tr><td data-l="What we wanted"><span class="ac">AC1</span> Chunks go to Gemini 100 at a time, at 768 numbers each, and each chunk gets its own vector. Unchanged pages are never sent.</td><td data-l="How we proved it">250 texts made 3 calls of 100, 100 and 50, each asking for 768 numbers, with vectors back in order. An unchanged page's chunks never reached the fake Gemini.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC2</span> "Too many requests" and server errors are retried with longer and longer waits; after the last try the run stops; a bad request isn't retried</td><td data-l="How we proved it">Tests: waits of 2 then 4 seconds, then success; 6 tries adding up to more than a minute; a 400 tried once. On staging, the second run stopped with <code>embedding: HTTP 429 after 6 attempts</code>.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC3</span> A wrong number of vectors, or a vector of the wrong size, stops the run, and no page of that batch is saved</td><td data-l="How we proved it">"50 texts gave 1 vectors" and "vector of 3072 values, not 768" both stop the run; a short second batch left only the first page saved.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC4</span> A saved page has one <code>documents</code> row and exactly its new chunks, each with 768 numbers, written in one transaction</td><td data-l="How we proved it">Tests check the order and contents of every write. On staging: the row counts matched the tables, no vector was missing, all had 768 numbers, and the changed page got new chunk ids. The check on a full index comes with the paid key.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC5</span> A run that stops keeps the pages it saved, leaves the others as they were, and the next run picks up only those</td><td data-l="How we proved it">Tests stop the run on a Gemini error and on a write error. On staging, the run after the interrupted one skipped its 6 unchanged pages, and the 76 pages saved before the daily limit stayed.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC6</span> Pages that left the sitemap are deleted with their chunks; a run that can't read the sitemap deletes nothing</td><td data-l="How we proved it">Tests for both cases. On staging, the fake <code>https://docs.n8n.io/not-a-page</code> row and its chunk were gone after the run.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC7</span> Each run opens a row before reading the sitemap and closes it with its finish time, counts and status</td><td data-l="How we proved it">A test checks the row opens first and closes <code>succeeded</code> with exit <code>0</code>. On staging, both rows opened at the job's start and closed with counts that match the tables, but as <code>failed</code>; a <code>succeeded</code> row comes with the paid key.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC8</span> Any failure, including Ctrl+C, closes the row as <code>failed</code> with a one-line error and exit <code>1</code>, and never shows the database URL or the key</td><td data-l="How we proved it">Tests for each failure: sitemap, too many failed pages, Gemini, database, missing key, Ctrl+C, and an error that quotes the secrets. On staging, both runs closed <code>failed</code> with exit <code>1</code> and no secret in the output.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC9</span> Each of 5 sample questions finds its expected n8n page among the 5 closest chunks</td><td data-l="How we proved it">Planned: a throwaway script embeds each question and runs the search on staging, after the full run on the paid key.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC10</span> A second run right after a full one finds nothing changed and calls Gemini 0 times</td><td data-l="How we proved it">Planned: <code>python -m ingest</code> again right after the full run, on the paid key.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="spec-page" data-page="4" id="sec-4">
+    <div class="section-banner theme-decisions"><span class="sec-tag">Section 5</span><h2>Surprises and decisions</h2></div>
+    <div class="callout callout-warn">
+      <span class="callout-title">The surprise: one call with 100 texts counted as 100 requests</span>
+      <p>The plan assumed a batch of 100 would count as one request against Gemini's free limit of 1,000 a day. A real call before any test showed it counts each text, so indexing the docs' 15,000-plus chunks would take about 16 days. The developer moved ingest to a paid key from its own billed project (ADR 0008), at most about $0.65 a full run, while answers keep free keys. Because the key wasn't ready yet, the staging checks were split: what one free day can prove now, and the full run later.</p>
+    </div>
+    <div class="card">
+      <h3 class="card-title">Decisions made on 2026-12-10</h3>
+      <ol>
+        <li><strong>Two pull requests for one ticket.</strong> Ten criteria are too many for one review.</li>
+        <li><strong>Check how Gemini counts a batch before writing tests.</strong> One real call settled it, and changed the plan (the surprise above).</li>
+        <li><strong>Retry on "too many", don't wait ahead of time.</strong> The waits of 2 to 32 seconds already outlast Gemini's one-minute window.</li>
+        <li><strong>Text prefixes, not a task type.</strong> <code>gemini-embedding-2</code> doesn't take one, so chunks go as <code>title: … | text: …</code> and #12's questions as <code>task: search result | query: …</code>.</li>
+        <li><strong>The embedding model's name is fixed in code.</strong> Ingest and the ask route must always use the same model, so it isn't a setting.</li>
+        <li><strong>A run's row stores the size of the whole index.</strong> That's what the admin page shows; the run's own counts are in its summary.</li>
+        <li><strong>A run fails when more than 10% of its pages failed.</strong> #9's real run had 1 failed page out of 1,443.</li>
+        <li><strong>Ctrl+C closes the run's row; #11 handles rows left by a hard kill.</strong> Only #11's one-run-at-a-time rule can tell a dead run from a live one.</li>
+        <li><strong>The SQL is checked on staging, not in CI.</strong> Tests never touch a real database; a Postgres in CI would be its own ticket.</li>
+        <li><strong>The 5 sample questions were approved.</strong> Where possible, each avoids its page's own heading words, so a match means more than a keyword hit.</li>
+        <li><strong>Ingest uses a paid Gemini key.</strong> The free tier would take about 16 days for one full index (ADR 0008).</li>
+        <li><strong>Staging checks on the free key first.</strong> They prove what one day's quota can; the full run, the sample questions and the second run follow on the paid key.</li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="spec-page" data-page="5" id="sec-5">
+    <div class="section-banner theme-next"><span class="sec-tag">Section 6</span><h2>What comes next</h2></div>
+    <div class="grid-2">
+      <div class="card"><h3 class="card-title">To finish this ticket</h3><p>The developer commits the spec's Verification section and this page, and pushes them before squash-merging #38. Once the paid key is in <code>ingest/.env</code>, the developer runs the full index, the 5 sample questions (Claude writes the script) and a second run, on a new branch, <code>docs/010-ingest-full-run</code>. <code>/verify-spec 10</code> then records them, and a docs-only pull request with <code>Closes #10</code> closes the ticket. Until then, M2's "a search returns the right pages" stays open.</p></div>
+      <div class="card"><h3 class="card-title">For later tickets</h3><ul>
+        <li><strong>#11, the Action:</strong> fetching took about 20 minutes on staging, not 12, and a run 33 minutes in all, so its timeout must allow for that. Its <code>GEMINI_API_KEY</code> secret holds the paid key. It may close rows left <code>running</code> by a dead run, but only inside the Action.</li>
+        <li><strong>#12, the ask route:</strong> send the question as <code>task: search result | query: …</code> to <code>gemini-embedding-2</code> at 768 numbers.</li>
+        <li><strong>#13, the threshold:</strong> AC9's best similarities are its first data point.</li>
+        <li><strong>#15, the admin page:</strong> the latest row has no finish time while a run is going.</li>
+        <li><strong>#19, the API deploy:</strong> answers need a free key of their own, not the paid ingest key.</li>
+        <li><strong>The developer's call:</strong> a run that stops doesn't print its "saved … embedded" line; printing it there too would be a small change outside this spec.</li>
+      </ul></div>
+    </div>
+    <footer>A plain-language summary of spec 010, not word for word. The full spec, with every command and result, is <code>specs/010-ingest-embeddings/spec.md</code> in the repo.</footer>
+  </section>
+
+  <nav class="page-nav-bar" aria-label="Pages">
+    <button class="btn-nav" id="btn-prev">&larr; <span>Previous</span></button>
+    <span id="page-status">Section 1 of 6</span>
+    <button class="btn-nav" id="btn-next"><span>Next</span> &rarr;</button>
+  </nav>
+</div>
+</div>
+
+<script>
+{
+  const navButtons = Array.from(document.querySelectorAll('.nav-item-btn'));
+  const pages = Array.from(document.querySelectorAll('.spec-page'));
+  const prevBtn = document.getElementById('btn-prev');
+  const nextBtn = document.getElementById('btn-next');
+  const statusEl = document.getElementById('page-status');
+  let active = 0;
+  const go = (i, scroll) => {
+    if (i < 0 || i >= pages.length) return;
+    active = i;
+    navButtons.forEach((b, n) => { b.classList.toggle('active', n === i); b.setAttribute('aria-current', n === i ? 'true' : 'false'); });
+    pages.forEach((p, n) => p.classList.toggle('active', n === i));
+    prevBtn.disabled = i === 0;
+    nextBtn.disabled = i === pages.length - 1;
+    statusEl.textContent = 'Section ' + (i + 1) + ' of ' + pages.length;
+    if (scroll) window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  navButtons.forEach(b => b.addEventListener('click', () => go(Number(b.dataset.target), true)));
+  prevBtn.addEventListener('click', () => go(active - 1, true));
+  nextBtn.addEventListener('click', () => go(active + 1, true));
+  document.addEventListener('keydown', e => {
+    const t = document.activeElement && document.activeElement.tagName;
+    if (t === 'INPUT' || t === 'TEXTAREA') return;
+    if (e.key === 'ArrowRight') go(active + 1, false);
+    if (e.key === 'ArrowLeft') go(active - 1, false);
+  });
+  go(0, false);
+}
+</script>
+</body>
+</html>
