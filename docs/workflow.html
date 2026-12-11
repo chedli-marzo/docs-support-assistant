@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spec-driven workflow</title>
+<meta name="claude:search" content="An interactive map of the spec-driven workflow every ticket follows in the docs support assistant project. A metro-style line runs from branch to release through spec, plan, failing tests, code, verification and the plain-language page, with red approval gates. Click a station to see who acts, the files it leaves and its rules, filter by Claude or developer, or play a walk-through.">
+<style>
+/* VOICE work: the team's process reference, exact and calm
+   IDEA a metro line map: each workflow step is a station, each approval a red barrier
+   PICTURE the vertical line with nine stations, five gates and the build loop; a ring rides to the chosen station
+   COLOUR the spec pages' tokens: slate, blue, amber, green, purple and pink stations, red for gates
+   TYPE system sans as in specs/_template/page.html, monospace for commands and paths
+   LAYOUT laptop: line map left, sticky station card right; phone: title, map, card */
+:root{color-scheme:light dark;--bg:light-dark(#f8fafc,#0b1120);--surface:light-dark(#ffffff,#111a2e);--subtle:light-dark(#f1f5f9,#18233a);--ink:light-dark(#0f172a,#e2e8f0);--ink2:light-dark(#334155,#cbd5e1);--muted:light-dark(#64748b,#94a3b8);--line:light-dark(#e2e8f0,#26324a);--strong:light-dark(#cbd5e1,#3b4a66);--slate:light-dark(#475569,#94a3b8);--blue:light-dark(#2563eb,#60a5fa);--amber:light-dark(#d97706,#fbbf24);--green:light-dark(#059669,#34d399);--purple:light-dark(#7c3aed,#a78bfa);--pink:light-dark(#db2777,#f472b6);--red:light-dark(#dc2626,#f87171);--redbg:light-dark(#fef2f2,#2a1416);--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1240px;margin:0 auto;padding:clamp(24px,4vw,48px) max(4vw,16px)}
+h1{font-size:clamp(32px,4.5vw,46px);line-height:1.05;letter-spacing:-.02em;margin:0 0 12px;text-wrap:balance}
+.lead{font-size:17px;color:var(--ink2);max-width:68ch;margin:0 0 20px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:22px}
+.chip,.btn{appearance:none;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--strong);background:var(--surface);color:var(--ink);font-family:inherit;font-weight:600;font-size:15px;line-height:1;cursor:pointer}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.play{border-color:var(--blue);color:var(--blue)}
+.chip:focus-visible,.btn:focus-visible,.st:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;color:var(--muted);margin-left:auto}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.dot{width:14px;height:14px;border-radius:50%;display:inline-block;flex:none}
+.dot.claude{background:var(--c,var(--blue))}
+.dot.dev{border:3.5px solid var(--c,var(--blue));background:var(--surface)}
+.dot.both{background:var(--c,var(--blue));box-shadow:inset 0 0 0 4px var(--surface)}
+.dia{width:12px;height:12px;background:var(--red);transform:rotate(45deg);border-radius:2px;display:inline-block}
+.first{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:28px;align-items:start}
+.map{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:8px 6px}
+.fig{position:relative}
+.fig svg{display:block;width:100%}
+.tt{font-weight:700;font-size:16px;fill:var(--ink)}
+.ts{font:13px/1 var(--mono);fill:var(--muted)}
+.gt{font-weight:600;font-size:13px;fill:var(--red)}
+.st{cursor:pointer;transition:opacity .2s}
+.st.dim,.gate.dim{opacity:.28}
+.st.on .tt{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}
+#tok{transition:transform .45s cubic-bezier(.3,.7,.2,1)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:22px 24px;position:sticky;top:16px}
+.card h2{font-size:26px;line-height:1.15;margin:2px 0 8px;letter-spacing:-.01em}
+.card h3{font-size:14px;margin:18px 0 6px;color:var(--muted)}
+.card p{margin:0 0 10px}
+.card ul{margin:0;padding-left:20px}
+.card li{margin-bottom:6px}
+.step{font-weight:700;font-size:14px;margin:0}
+.who{display:flex;align-items:center;gap:8px;color:var(--ink2);font-weight:600}
+code{font-family:var(--mono);font-size:.86em;background:var(--subtle);color:light-dark(#be185d,#f9a8d4);padding:.1em .35em;border-radius:4px;overflow-wrap:anywhere}
+.gatebox{margin-top:16px;border-left:4px solid var(--red);background:var(--redbg);border-radius:8px;padding:12px 14px}
+.ex{margin-top:12px;border-left:4px solid var(--strong);background:var(--subtle);border-radius:8px;padding:12px 14px;font-size:15px}
+.gatebox b,.ex b{display:block;margin-bottom:4px}
+.nav{display:flex;justify-content:space-between;gap:10px;margin-top:18px}
+section{margin-top:44px}
+section h2{font-size:24px;margin:0 0 6px}
+section>p{color:var(--ink2);margin:0 0 16px;max-width:70ch}
+.status{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.pill{padding:6px 14px;border-radius:999px;font-weight:700;font-size:14px;white-space:nowrap}
+.arrow{color:var(--muted)}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:var(--subtle);font-size:14px}
+tr:last-child td{border-bottom:0}
+.leave{list-style:none;padding:0;margin:0;display:grid;gap:10px}
+.leave li{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+footer{margin-top:40px;font-size:14px;color:var(--muted)}
+@media (max-width:860px){.first,.cols{grid-template-columns:minmax(0,1fr)}.card{position:static}.legend{margin-left:0}}
+@media (max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{border:0;padding:3px 14px}.stack td::before{content:attr(data-l);display:block;font-size:13px;font-weight:600;color:var(--muted)}}
+@media (prefers-reduced-motion:reduce){#tok,.st{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Spec-driven workflow</h1>
+  <p class="lead">Every ticket rides the same line, from its branch to the release. Claude drafts, plans, tests and builds; you approve at each red gate and do all the git work. Click a station, or play the walk-through.</p>
+
+  <div class="bar" role="group" aria-label="Show stations">
+    <button class="chip" data-f="all" aria-pressed="true">Everyone</button>
+    <button class="chip" data-f="claude" aria-pressed="false">Claude acts</button>
+    <button class="chip" data-f="dev" aria-pressed="false">You act</button>
+    <button class="btn play" id="play">Play walk-through</button>
+    <div class="legend" aria-hidden="true">
+      <span><i class="dot claude"></i>Claude</span>
+      <span><i class="dot dev"></i>You</span>
+      <span><i class="dot both"></i>Both</span>
+      <span><i class="dia"></i>Gate: you approve</span>
+    </div>
+  </div>
+
+  <div class="first">
+    <figure class="map" style="margin:0">
+      <div class="fig" id="fig"><svg id="svg" role="group" aria-label="Workflow line: nine stations from branch to release, with five approval gates"></svg></div>
+      <figcaption style="font-size:13px;color:var(--muted);padding:4px 12px 8px">The dashed loop: one plan step per commit, until no test is left marked.</figcaption>
+    </figure>
+    <article class="card" id="card" aria-live="polite"></article>
+  </div>
+
+  <section>
+    <h2>The spec's Status line</h2>
+    <p>Each gate moves the Status line at the top of <code>specs/NNN-slug/spec.md</code>. Claude sets it before stopping, so the commit you make after approving already carries it.</p>
+    <div class="status">
+      <span class="pill" style="background:var(--subtle)">Draft</span><span class="arrow">&rarr;</span>
+      <span class="pill" style="background:color-mix(in srgb,var(--blue) 16%,transparent)">Spec approved (date)</span><span class="arrow">&rarr;</span>
+      <span class="pill" style="background:color-mix(in srgb,var(--amber) 18%,transparent)">Plan approved (date)</span><span class="arrow">&rarr;</span>
+      <span class="pill" style="background:color-mix(in srgb,var(--green) 18%,transparent)">Tests approved (date)</span>
+    </div>
+    <p style="font-size:15px">A ticket split into two PRs records both: <code>Tests approved (PR 1 date, PR 2 date)</code>. No implementation code is written before <code>Tests approved</code>.</p>
+  </section>
+
+  <section class="cols">
+    <div>
+      <h2>Branches and merges</h2>
+      <p>The rulesets enforce the merge methods, so the PR title becomes the commit message.</p>
+      <div class="scroll">
+        <table class="stack">
+          <thead><tr><th>Branch</th><th>From &rarr; into</th><th>Merge</th></tr></thead>
+          <tbody>
+            <tr><td data-l="Branch"><code>type/NNN-slug</code></td><td data-l="From → into">develop &rarr; develop</td><td data-l="Merge">Squash, title in Conventional Commits</td></tr>
+            <tr><td data-l="Branch">Release PR</td><td data-l="From → into">develop &rarr; main</td><td data-l="Merge">Merge commit, tag <code>vX.Y.Z</code>, milestone end only</td></tr>
+            <tr><td data-l="Branch"><code>hotfix/NNN-slug</code></td><td data-l="From → into">main &rarr; main, then develop</td><td data-l="Merge">Merge commit into main, squash into develop</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div>
+      <h2>What each ticket leaves</h2>
+      <p>Everything goes into the ticket's PR, with commits ending <code>Refs #N</code>.</p>
+      <ul class="leave">
+        <li><code>specs/NNN-slug/spec.md</code>: goal, criteria, plan, decisions, verification</li>
+        <li><code>specs/NNN-slug/page.html</code>: the same, in plain words, with the real tally</li>
+        <li>Tests named after each behaviour, with no <code>xfail</code> left</li>
+        <li>The code, one commit per plan step</li>
+      </ul>
+    </div>
+  </section>
+
+  <footer>Source: <code>CLAUDE.md</code> &rarr; How we work and Git rules, and the <code>/spec</code>, <code>/plan-from-spec</code> and <code>/spec-page</code> skills. Examples come from specs 009 and 010.</footer>
+</div>
+
+<script>
+{
+const S = [
+  {t:'Branch', sub:'type/NNN-slug', step:'Step 1', who:'dev', c:'--slate',
+   does:'Create the ticket\'s branch from <code>develop</code> (hotfixes from <code>main</code>). NNN is the issue number padded to 3 digits.',
+   out:['A branch such as <code>feat/010-ingest-embeddings</code>'],
+   rules:['Types: feat, fix, chore, spike, docs, test, refactor, hotfix.','You do all git work. Claude only reads <code>git status</code>, <code>diff</code> and <code>log</code>.'],
+   ex:{t:'Seen in spec 010', p:'The ticket was split into two PRs, so PR 2 got its own branch, <code>feat/010-ingest-save</code>, cut from develop after PR 1\'s squash merge.'}},
+  {t:'/spec NNN', sub:'spec + draft page', step:'Step 2', who:'claude', c:'--blue',
+   does:'Reads the issue, the PRD, the architecture and the specs it depends on, then writes the spec and its plain-language page.',
+   out:['The folder <code>specs/NNN-slug/</code>:','<code>spec.md</code>, Status <code>Draft</code>','<code>page.html</code>, every check "Not checked yet"'],
+   rules:['Each issue criterion becomes a Given/When/Then criterion.','Edge cases a reviewer would ask about are marked "(added)".','Anything not in the issue, PRD or architecture goes to Open questions.','Over about 8 criteria or 2 days of work: propose a split.'],
+   gate:{t:'Spec approved', p:'You approve or change the spec and the page.'},
+   ex:{t:'Seen in spec 010', p:'10 criteria, 5 of them added, and 10 open questions. The size check led to two PRs under one issue.'}},
+  {t:'/plan-from-spec NNN', sub:'steps mapped to criteria', step:'Step 3', who:'claude', c:'--amber',
+   does:'Fills the spec\'s Plan: first the failing tests, then one logical change per step, each with its files, criteria and commit message.',
+   out:['The Plan section of <code>specs/NNN-slug/spec.md</code>'],
+   rules:['Every criterion appears in at least one step.','A step that changes no file says "No commit" and why.','The approved spec, page and plan are committed first.'],
+   gate:{t:'Plan approved', p:'You approve the plan, then commit the spec, the page and the plan.'},
+   ex:{t:'Seen in spec 010', p:'Plan step 1 was a real check: 100 texts in one Gemini call counted as 100 requests. That led to ADR 0008 before any test was written.'}},
+  {t:'Failing tests', sub:'xfail(strict=True)', step:'Step 4, tests', who:'claude', c:'--green',
+   does:'Writes a test for each criterion, marked <code>xfail(strict=True)</code>, importing app code inside fixtures so collection never fails, and runs them to confirm they fail.',
+   out:['<code>tests/test_*.py</code>, every new test xfailed'],
+   rules:['Tests never call Gemini or Supabase: fakes are injected.','A test that passes before the code exists is flagged.','Claude sets <code>Tests approved</code> before stopping.'],
+   gate:{t:'Tests approved', p:'You approve the tests and commit them with the Status line.'},
+   ex:{t:'Seen in spec 010', p:'PR 1 had 9 tests (15 cases) and PR 2 had 18. With <code>--runxfail</code>, each one failed for the right reason before the code existed.'}},
+  {t:'Implement, step by step', sub:'one plan step per commit', step:'Step 4, code', who:'both', c:'--green', loop:true,
+   does:'Claude implements one plan step, removes that step\'s markers, runs tests and lint, and suggests the commit message. The next step starts once <code>git status</code> is clean.',
+   out:['One commit per step, such as <code>feat(ingest): …</code> with <code>Refs #N</code>'],
+   rules:['Never mix unrelated changes in a step.','Every step leaves lint and tests passing.','The last code step leaves no <code>xfail</code> marker.'],
+   gate:{t:'You commit', p:'You review the step and commit it. Then the loop runs again for the next step.'},
+   ex:{t:'Seen in spec 010', p:'The Gemini SDK silently turned off timeouts. This was found while implementing, and pinned with one new test.'}},
+  {t:'/verify-spec NNN', sub:'criterion -> test or evidence', step:'Step 5', who:'claude', c:'--green',
+   does:'Checks each criterion against a passing test or recorded evidence (CI runs, real runs, SQL), and writes the Verification section with its gaps and deviations.',
+   out:['The Verification section of the spec'],
+   rules:['A gap is listed, never counted as passed.','Deviations from the plan are recorded with their reason.'],
+   ex:{t:'Seen in spec 009', p:'The check found #33 squash-merged with a branch-name title and no <code>Refs #9</code>. That gap became ticket #35.'}},
+  {t:'/spec-page NNN', sub:'real results on the page', step:'Step 5b', who:'claude', c:'--purple',
+   does:'Updates the page with what was really done, Passed, Failed or Not checked yet for each criterion, the real tally, the biggest surprise, the decisions, and what comes next.',
+   out:['<code>specs/NNN-slug/page.html</code>, finished'],
+   rules:['Results come only from the Verification section.','The page adds no fact the spec doesn\'t hold.','The design, the CSS and the script stay as in the template.'],
+   gate:{t:'Page approved', p:'You approve the page; it goes in the same PR as the code.'}},
+  {t:'Pull request', sub:'into develop, Closes #N', step:'Step 6', who:'dev', c:'--pink',
+   does:'Push, then open the PR into <code>develop</code> with <code>Closes #N</code>. CI runs lint and tests for the folders that changed. Squash-merge, and develop deploys to staging.',
+   out:['One squash commit on develop, titled like the PR'],
+   rules:['Push the verification commit before merging.','Check the PR title before the squash: it becomes the commit message.','Never commit <code>.env</code> files or secrets.'],
+   ex:{t:'Seen in spec 010', p:'PR #36 passed <code>ingest</code>, skipped <code>api</code>, and merged as <code>feat(ingest): embed chunks with Gemini in batches</code>.'}},
+  {t:'Release', sub:'develop -> main, vX.Y.Z', step:'Milestone end', who:'dev', c:'--pink',
+   does:'At the end of a milestone, a PR from <code>develop</code> to <code>main</code> is merged with a merge commit and tagged. Main deploys to production; that merge is the approval.',
+   out:['A tag <code>vX.Y.Z</code> on main'],
+   rules:['Never inside a ticket.','The merge commit keeps develop\'s tip as an ancestor of main.']}
+];
+const svg = document.getElementById('svg'), fig = document.getElementById('fig'), card = document.getElementById('card');
+const X = 34, TX = 70;
+let sel = 0, filter = 'all', timer = null;
+const P = []; let H = 0;
+{ let y = 34; for (const s of S) { const sy = y; y += 62; let gy = null; if (s.gate) { gy = y - 6; y += 42; } P.push({sy, gy}); } H = y - 10; }
+
+const node = (s) => s.who === 'claude' ? `<circle cx="${X}" cy="0" r="11" fill="var(${s.c})"/>`
+  : s.who === 'dev' ? `<circle cx="${X}" cy="0" r="10" fill="var(--surface)" stroke="var(${s.c})" stroke-width="5"/>`
+  : `<circle cx="${X}" cy="0" r="11" fill="var(${s.c})"/><circle cx="${X}" cy="0" r="4.5" fill="var(--surface)"/>`;
+
+const draw = () => {
+  const W = Math.max(fig.clientWidth, 280);
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.setAttribute('height', H);
+  let g = '<defs><marker id="ar" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="var(--muted)"/></marker></defs>';
+  S.forEach((s, i) => { if (i < S.length - 1) g += `<line x1="${X}" y1="${P[i].sy}" x2="${X}" y2="${P[i + 1].sy}" stroke="var(${s.c})" stroke-width="7" stroke-linecap="round"/>`; });
+  S.forEach((s, i) => { if (!s.loop) return; const {sy, gy} = P[i];
+    g += `<path d="M${X - 8} ${gy} C${X - 32} ${gy} ${X - 32} ${sy} ${X - 15} ${sy}" fill="none" stroke="var(--muted)" stroke-width="2" stroke-dasharray="4 4" marker-end="url(#ar)"/>`; });
+  S.forEach((s, i) => { if (!s.gate) return; const y = P[i].gy;
+    g += `<g class="gate" data-i="${i}"><rect x="${X - 8}" y="${y - 8}" width="16" height="16" rx="3" transform="rotate(45 ${X} ${y})" fill="var(--red)" stroke="var(--surface)" stroke-width="2"/><text x="${TX}" y="${y + 5}" class="gt">Gate: ${s.gate.t}</text></g>`; });
+  S.forEach((s, i) => { const y = P[i].sy;
+    g += `<g class="st" data-i="${i}" tabindex="0" role="button" aria-label="${s.step}: ${s.t.replace(/"/g, '')}" transform="translate(0 ${y})"><rect x="0" y="-27" width="${W}" height="54" fill="transparent"/>${node(s)}<text x="${TX}" y="-3" class="tt">${s.t}</text><text x="${TX}" y="17" class="ts">${s.sub}</text></g>`; });
+  g += `<circle id="tok" cx="0" cy="0" r="19" fill="none" stroke="var(${S[sel].c})" stroke-width="2.5" opacity=".55" style="transform:translate(${X}px, ${P[sel].sy}px)"/>`;
+  svg.innerHTML = g;
+  paint(false);
+};
+
+const show = (i) => {
+  const s = S[i];
+  const who = {claude: 'Claude', dev: 'You (developer)', both: 'Claude, then you'}[s.who];
+  card.innerHTML = `<p class="step" style="color:var(${s.c})">${s.step}</p><h2>${s.t}</h2>
+    <p class="who"><i class="dot ${s.who}" style="--c:var(${s.c})"></i>${who}</p>
+    <p>${s.does}</p>
+    <h3>Leaves behind</h3><ul>${s.out.map(o => `<li>${o}</li>`).join('')}</ul>
+    <h3>Rules</h3><ul>${s.rules.map(r => `<li>${r}</li>`).join('')}</ul>
+    ${s.gate ? `<div class="gatebox"><b>Gate: ${s.gate.t}</b>${s.gate.p} Or ask for changes, and this station runs again.</div>` : ''}
+    ${s.ex ? `<div class="ex"><b>${s.ex.t}</b>${s.ex.p}</div>` : ''}
+    <div class="nav"><button class="btn" id="prev" ${i === 0 ? 'disabled' : ''}>&larr; Previous</button><button class="btn" id="next" ${i === S.length - 1 ? 'disabled' : ''}>Next &rarr;</button></div>`;
+  card.querySelector('#prev').onclick = () => go(i - 1);
+  card.querySelector('#next').onclick = () => go(i + 1);
+};
+
+const match = (s) => filter === 'all' || s.who === filter || s.who === 'both';
+const paint = (focus) => {
+  svg.querySelectorAll('.st').forEach(el => { const i = +el.dataset.i; el.classList.toggle('on', i === sel); el.classList.toggle('dim', !match(S[i])); if (focus && i === sel) el.focus({preventScroll: true}); });
+  svg.querySelectorAll('.gate').forEach(el => el.classList.toggle('dim', filter === 'claude'));
+  const tok = svg.querySelector('#tok');
+  if (tok) { tok.style.transform = `translate(${X}px, ${P[sel].sy}px)`; tok.setAttribute('stroke', `var(${S[sel].c})`); }
+};
+const go = (i, focus = false) => { if (i < 0 || i >= S.length) return; sel = i; show(i); paint(focus); };
+
+svg.addEventListener('click', e => { const el = e.target.closest('.st,.gate'); if (el) { stop(); go(+el.dataset.i); } });
+svg.addEventListener('keydown', e => {
+  if (e.key === 'Enter' || e.key === ' ') { const el = e.target.closest('.st'); if (el) { e.preventDefault(); stop(); go(+el.dataset.i); } }
+  if (e.key === 'ArrowDown') { e.preventDefault(); stop(); go(sel + 1, true); }
+  if (e.key === 'ArrowUp') { e.preventDefault(); stop(); go(sel - 1, true); }
+});
+document.querySelectorAll('.chip').forEach(b => b.addEventListener('click', () => {
+  filter = b.dataset.f;
+  document.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', String(c === b)));
+  paint(false);
+}));
+const playBtn = document.getElementById('play');
+const stop = () => { if (timer) { clearInterval(timer); timer = null; playBtn.textContent = 'Play walk-through'; } };
+playBtn.addEventListener('click', () => {
+  if (timer) return stop();
+  go(0); playBtn.textContent = 'Stop';
+  timer = setInterval(() => { if (sel >= S.length - 1) stop(); else go(sel + 1); }, 2200);
+});
+
+const ro = new ResizeObserver(draw);
+ro.observe(fig);
+show(0);
+draw();
+}
+</script>
+</body>
+</html>

@@ -232,7 +232,7 @@ Tests use the real token counter where the count matters (AC5's limit, AC6's `to
 ### PR 1: extract and chunk (branch `feat/009-ingest-sitemap-chunks`)
 
 0. **Commit the approved spec and plan.**
-   - File: `specs/009-ingest-sitemap-chunks.md`, with Status `Plan approved (<date>)`.
+   - File: `specs/009-ingest-sitemap-chunks/spec.md`, with Status `Plan approved (<date>)`.
    - Commit: `docs(specs): add spec and plan for ingest chunking` / `Refs #9`
 
 1. **Failing tests for PR 1** (AC3 to AC8). Stop for approval.
