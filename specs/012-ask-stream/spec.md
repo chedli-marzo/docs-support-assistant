@@ -1,6 +1,6 @@
 # Spec 012: `[Story] Asker gets a streamed answer with sources`
 
-**Issue:** #12 · **Milestone:** M3 · **Status:** Tests approved (PR 1, 2026-12-11)
+**Issue:** #12 · **Milestone:** M3 · **Status:** Tests approved (PR 1 2026-12-11, PR 2 2026-12-11)
 
 ## Goal
 
@@ -349,6 +349,12 @@ prompt: Excerpts:
    - Baseline for AC10: the developer runs `psql "$SUPABASE_DB_URL" -Atc "select count(*) from pg_proc where proname = 'match_chunks'"` on staging, which prints `0`.
    - Run from `web/`: lint and type check are clean, every new test is an expected fail, and the smoke test passes.
    - The spec's Status becomes `Tests approved (PR 1 <date>, PR 2 <date>)` in this commit.
+   - Result (2026-12-11): lint and type check are clean, and `pnpm test` gives 1 passed (the smoke test) and 37 expected fails: 5 in `ask.test.ts`, 27 in `answer.test.ts` (the 6 bad bodies and the 4 failures of `saves no row` are one test each) and 5 in `edges.test.ts`.
+   - Added in this step:
+     - `toRow` is dropped: the row is one object literal, built in `handleAsk`. `parseQuestion` takes the raw body text, so the JSON parse is part of the pure core.
+     - `search and save reject when Supabase answers with an error` (AC9). supabase-js returns `{ error }` instead of throwing, and `handleAsk` needs a throw to send the `500` or the `error` part.
+     - The SDK behaviour the tests rely on was checked against the installed packages, with no route code: `streamText({ system, prompt })` hands the model `[{ role: "system" }, { role: "user", content: [{ type: "text" }] }]`; `embed()` with `dimensions: 768` posts `outputDimensionality: 768` and no `taskType`; `rpc` and `insert` post to `/rest/v1/rpc/match_chunks` and `/rest/v1/questions` with the `apikey` header.
+     - `streamText`'s default `onError` writes the error to `console.error`, upstream text included. `error bodies and logs hold no secret` catches it, so step 9 passes its own `onError`.
    - Commit: `test(web): add failing tests for the ask route` / `Refs #12`
 
 6. **Add `match_chunks`** (AC10). File: `db/migrations/0002_match_chunks.sql`.
