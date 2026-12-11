@@ -103,7 +103,7 @@ The check queries live in the scratchpad, are not committed, and are copied into
 - `rls_008.sql` (added with decision 4): the table grants of `anon`, `authenticated` and `service_role`, then one transaction that is rolled back. It grants `anon` usage on `public`, `SELECT` on `settings` and `INSERT` on `questions`, so only RLS stands in the way, and switches with `set local role anon`, as PostgREST does. It checks the reads and the insert with RLS on, then the same with RLS off as a control. The insert check matches the RLS message, because a missing grant has the same code `42501`. After the rollback it checks that nothing changed.
 
 0. **Commit the plan.** The spec was committed in `10c0b92`.
-   - File: `specs/008-apply-db-schema.md`, with the Status line set to `Tests approved (2026-12-09)`.
+   - File: `specs/008-apply-db-schema/spec.md`, with the Status line set to `Tests approved (2026-12-09)`.
    - Commit: `docs(specs): add plan for applying the database schema` / `Refs #8`
 
 1. **Baseline: the criteria fail today** (AC1 to AC9). No commit: these are read-only checks.

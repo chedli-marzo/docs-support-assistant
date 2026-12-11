@@ -102,7 +102,7 @@ This ticket is configuration, so each criterion is checked with evidence from re
 This should take about half a day, so the ticket does not need splitting. It is configuration only: no pytest tests are written, and every criterion is checked with evidence from real runs (see the test plan). Step 1 records that the criteria fail today, which takes the place of the failing-tests step.
 
 0. **Commit the approved spec and plan.**
-   - File: `specs/005-ci-lint-tests.md`, with the Status line set to `Tests approved (2026-12-07)` (see open question 5).
+   - File: `specs/005-ci-lint-tests/spec.md`, with the Status line set to `Tests approved (2026-12-07)` (see open question 5).
    - Commit: `docs(specs): add spec and plan for CI checks` / `Refs #5`
 
 1. **Baseline: the criteria fail today** (AC1, AC5, AC6). No commit: these are read-only checks.

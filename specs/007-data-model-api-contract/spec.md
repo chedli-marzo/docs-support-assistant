@@ -258,7 +258,7 @@ This should take about half a day to a day, so the ticket does not need splittin
 No new dependencies and no env variables. Docker Desktop, already installed, runs the throwaway database. No SQL linter exists in the repo, and the CI `api` job skips this PR because nothing under `api/` changes.
 
 0. **Commit the plan.** The spec itself was committed in `0daadb8`.
-   - File: `specs/007-data-model-api-contract.md`, with the Status line set to `Tests approved (2026-12-09)`.
+   - File: `specs/007-data-model-api-contract/spec.md`, with the Status line set to `Tests approved (2026-12-09)`.
    - Commit: `docs(specs): add plan for data model and API contract` / `Refs #7`
 
 1. **Baseline: the criteria fail today** (AC1 to AC9). No commit: these are read-only checks. Already confirmed on 2026-12-09 while writing this plan:

@@ -1,0 +1,36 @@
+name: PR title
+
+# Squash and merge commits take the PR's title and description as their message,
+# so both are checked before a PR can merge. Its own file, so editing a title
+# re-runs only this check, not ci.yml's lint and tests. Cases: specs/035-pr-title-check.
+on:
+  pull_request:
+    branches: [develop, main]
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  pr-title:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check title and description
+        # Anyone who opens a PR writes its title and body: they reach the script only
+        # as environment variables, never as ${{ }} inside run, and are never printed.
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          BODY: ${{ github.event.pull_request.body }}
+          BASE: ${{ github.base_ref }}
+        run: |
+          types='feat|fix|chore|spike|docs|test|refactor|hotfix|ci'
+          title_re="^(${types})(\([a-z0-9-]+\))?: [^[:space:]]"
+          status=0
+          if [[ ! $TITLE =~ $title_re ]]; then
+            echo "::error title=PR title::Title must be \"type(scope): subject\" or \"type: subject\", with type one of: ${types//|/, }. Example: feat(ingest): embed chunks"
+            status=1
+          fi
+          if [[ $BASE == develop ]] && ! grep -qiE '(^|[^[:alnum:]_])(closes|fixes|refs) #[0-9]+' <<< "$BODY"; then
+            echo "::error title=PR description::Description must name the PR's issue with Closes #N, Fixes #N or Refs #N. Example: Closes #35"
+            status=1
+          fi
+          exit $status

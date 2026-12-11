@@ -11,11 +11,12 @@ M0 in progress: PRD (`docs/prd.md`), architecture (`docs/architecture.md`) and t
 Every ticket follows this flow. Do not skip steps or write code before the spec is approved.
 
 1. Branch from `develop` (hotfixes from `main`): `type/NNN-slug` (NNN = zero-padded issue number; types: feat, fix, chore, spike, docs, test, refactor, hotfix).
-2. `/spec NNN`: draft `specs/NNN-slug.md` (same NNN-slug as the branch) from the issue using `specs/_template.md`. Stop and wait for the developer's approval.
+2. `/spec NNN`: create the ticket's folder `specs/NNN-slug/` (same NNN-slug as the branch) from `specs/_template/`: the spec `spec.md`, drafted from the issue, and its draft page `page.html`. The page explains the spec in plain words: the goal, a drawing, the tables or files involved, words to know, the scope, the planned checks marked "Not checked yet", and the open questions. Stop and wait for the developer to approve or change both.
 3. `/plan-from-spec NNN`: plan the change, mapping every step to an acceptance criterion. Stop and wait for approval.
 4. Tests first: write failing tests for each Given/When/Then criterion, marked `xfail(strict=True)`, and run them to confirm they xfail. Stop and wait for approval. Then implement one plan step at a time: remove that step's markers, run tests and lint, suggest the step's commit message and stop. Start the next step only after the developer has committed it (`git status` clean).
 5. `/verify-spec NNN`: check every criterion against a test or evidence; list gaps.
-6. The developer commits (Conventional Commits, `Refs #N`), pushes and opens a PR into `develop` with `Closes #N`. You may suggest the commit message.
+   - 5b. `/spec-page NNN`: update the same page with what was really done, the check results (Passed, Failed or Not checked yet, with the real tally), any surprise, the decisions and what comes next. Stop and wait for approval.
+6. The developer commits (Conventional Commits, `Refs #N`), pushes and opens a PR into `develop` with `Closes #N`. The page goes in the same PR. You may suggest the commit message.
 
 When the developer approves a step, update the spec's Status line to `Spec approved`, `Plan approved` or `Tests approved`, with the date. Never write implementation code before `Tests approved`.
 
@@ -29,6 +30,7 @@ The developer reviews and owns the code. Explain your reasoning, keep changes to
 - Releases are PRs from `develop` to `main`, opened only at the end of a milestone, merged with a merge commit and tagged `vX.Y.Z`. The merge commit keeps the tip of `develop` as an ancestor of `main`, so the next release PR shows only new changes.
 - Hotfixes branch from `main`, merge into `main` with a merge commit and back into `develop` with a squash merge.
 - The rulesets enforce these merge methods ("protect develop": squash only; "protect main": merge commit only). PR titles follow Conventional Commits, because they become the squash or merge commit message.
+- The required check `pr-title` fails a PR into `develop` or `main` whose title isn't `type(scope): subject` or `type: subject`, and a PR into `develop` whose description has no `Closes #N`, `Fixes #N` or `Refs #N`. Types: feat, fix, chore, spike, docs, test, refactor, hotfix, ci.
 - Commit messages: Conventional Commits, for example `feat(api): add /v1/ask endpoint`, ending with `Refs #N`.
 - Never commit `.env` files or secrets. Each app (`api/`, `ingest/`, `web/`) has its own `.env.example`; update it when adding a variable. Never print secret values.
 
@@ -65,8 +67,8 @@ RAG Q&A over n8n docs: the asker gets a streamed answer with 1 to 3 source links
 - `ingest/` — docs ingest job (Python), run as a GitHub Action.
 - `eval/` — test set (`questions.jsonl`) and scoring (`run_eval.py`).
 - `db/` — SQL migrations.
-- `specs/` — one spec per ticket (NNN-slug.md).
-- `docs/` — PRD, architecture, decisions.
+- `specs/` — one folder per ticket (`NNN-slug/`) holding its files: `spec.md` and the plain-language `page.html`, both from `_template/`.
+- `docs/` — PRD, architecture, decisions, and the workflow map (`workflow.html`).
 - `.github/workflows/` — CI and deploy.
 
 Each app is self-contained; CI jobs run only when their folder changes. No monorepo tooling.

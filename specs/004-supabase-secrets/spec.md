@@ -125,7 +125,7 @@ This should take about half a day, so the ticket does not need splitting. As in 
 The developer runs every command that touches Supabase, Google or GitHub settings, and is the only one who handles secret values. Secret values are read with `read -rs` into shell variables that are never exported, and sent to `gh` on stdin, so they never appear in output, in shell history or in a process list. Close that terminal at the end of step 4.
 
 0. **Commit the plan.** The spec itself was committed in `04101b1`.
-   - File: `specs/004-supabase-secrets.md`, with the Status line set to `Tests approved (2026-12-07)`.
+   - File: `specs/004-supabase-secrets/spec.md`, with the Status line set to `Tests approved (2026-12-07)`.
    - Commit: `docs(specs): add plan for Supabase projects and secrets` / `Refs #4`
 
 1. **Baseline: the criteria fail today** (AC2, AC4 to AC8, `lib/` check). No commit: these are read-only checks. Already confirmed on 2026-12-07 while writing this plan:
