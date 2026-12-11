@@ -1,6 +1,6 @@
 # Spec 010: `Python ingest: create embeddings and save chunks`
 
-**Issue:** #10 · **Milestone:** M2 · **Status:** Tests approved (PR 1 2026-12-10, PR 2 2026-12-10)
+**Issue:** #10 · **Milestone:** M2 · **Status:** Tests approved (PR 1 2026-12-10, PR 2 2026-12-10); plan change approved (decision 13, 2026-12-11)
 
 ## Goal
 
@@ -17,7 +17,7 @@ Finish the ingest job. It embeds the chunks of new and changed pages with `gemin
   - #4 (merged): `GEMINI_API_KEY` is in `ingest/.env.example` and in both GitHub Environments. The staging and production keys share one free quota.
   - Spec 007: `documents.fetched_at` is "last time ingest read the page"; `updated_at` is set by the writer; `index_runs.error` is set when `status = 'failed'`.
 - **Used by:** #11 (runs this job in an Action), #12 (embeds questions the same way and searches `embedding_v1`), #13 (sets `threshold_v1`), #15 (shows the latest `index_runs` row).
-- **Size today:** the #9 real run (2026-12-09) gave 1,443 pages and 15,663 chunks of at most 200 MiniLM tokens; the sitemap lists 1,445 pages on 2026-12-10. A first full run embeds every chunk: at most about 3.1 M tokens. The free tier allows only 1,000 texts a day, so ingest uses a paid key (decision 11). Later runs embed only changed pages.
+- **Size today:** the #9 real run (2026-12-09) gave 1,443 pages and 15,663 chunks of at most 200 MiniLM tokens; the sitemap lists 1,445 pages on 2026-12-10. A first full run embeds every chunk: at most about 3.1 M tokens. The free tier allows only 1,000 texts a day, so a first full index fills over about 16 daily runs (decision 13). Later runs embed only changed pages.
 
 ## Scope
 
@@ -29,7 +29,7 @@ Finish the ingest job. It embeds the chunks of new and changed pages with `gemin
 - The summary gains the lines in Interface, and the exit code follows the run's status.
 - New dependency `google-genai`, at the version `api/` pins.
 - Evidence on staging: a full run, a second run with no change, and the 5 sample questions.
-- The paid ingest key (decision 11): ADR 0008, and one line each in PRD §7, architecture §3, §10 and the spike results, `CLAUDE.md` → Constraints, and the `ingest/.env.example` comment.
+- The ingest key: ADR 0008 (a paid key, decision 11), then ADR 0009 (back to the free key, decision 13), each with one line in PRD §7, architecture §3, §10, the spike results and the revision history, `CLAUDE.md` → Constraints, and the `ingest/.env.example` comment.
 
 **Out:**
 
@@ -53,7 +53,7 @@ One issue, one spec and one plan; two PRs into `develop`, merged in order.
 | Body | `Refs #10` | `Refs #10` (decision 12) |
 
 - Each PR has its own tests-first step and its own commits, as in "How we work". `/verify-spec 10` runs on PR 2 and checks all ten criteria.
-- A third, docs-only PR closes #10 once the paid key gives the full-run evidence (decision 12, plan step 10).
+- A third, docs-only PR records the return to the free key, with `Refs #10` (decision 13, plan step 9b). A fourth, docs-only PR closes #10 once a daily run ends `succeeded` and gives the full-run evidence (plan step 10).
 - PR 2 starts from `develop` after PR 1's squash merge, not from PR 1's branch.
 
 ## Interface
@@ -115,12 +115,12 @@ Names, modules and the database edge's shape are set in the plan.
 ## Data changes
 
 - Schema: none. The job now writes `documents`, `chunks` (`embedding_v1` only) and `index_runs`.
-- Env variables: none new. `GEMINI_API_KEY` is already in `ingest/.env.example`, and the ingest `Settings` now reads it. Its value now comes from the billed ingest project (decision 11), locally and in both GitHub Environments; `.env.example` gets a comment saying so.
+- Env variables: none new. `GEMINI_API_KEY` is already in `ingest/.env.example`, and the ingest `Settings` now reads it. Its value is the free-tier key (decision 13), locally and in both GitHub Environments; `.env.example` gets a comment saying so.
 - New dependency in `ingest/requirements.txt`: `google-genai==3.7.0`, as in `api/`.
 
 ## Runbook
 
-- **A run failed on Gemini** (`embedding: HTTP 429 …` or another refusal): check the ingest project's prepaid balance and limits in AI Studio, then run it again. Pages saved before the stop are skipped as unchanged, so the run continues where it stopped.
+- **A run failed on Gemini** (`embedding: HTTP 429 …` or another refusal): check the `gemini-embedding-2` limits in AI Studio. If the day's 1,000 texts are used up, run it again after midnight Pacific time. Pages saved before the stop are skipped as unchanged, so the run continues where it stopped. A first full index stops this way every day until it is complete (decision 13).
 - **Force a full rebuild:** spec 009's Runbook, unchanged.
 
 ## Acceptance criteria
@@ -179,7 +179,7 @@ About 1.5 days: PR 1 about half a day (steps 0 to 4), PR 2 about a day, of which
   - A call with 100 texts, one `Content` each, gave 100 different 768-value vectors, every norm 1.0000, in 2.1 s. So `BATCH_SIZE = 100` is accepted.
   - It counted as **100 requests**. After 2 calls, AI Studio showed 200 of 1,000 for the day. After 10 calls, the next was refused: `embed_content_free_tier_requests, limit: 1000, model: gemini-embedding-2`.
   - `gemini-embedding-001` has the same free limits (100 a minute, 30K tokens a minute, 1,000 a day).
-  - So a free-tier full index would take about 16 days, and ingest moved to a paid key (decision 11). The code doesn't change.
+  - So a free-tier full index would take about 16 days, and ingest moved to a paid key (decision 11). The code doesn't change. Decision 13 later went back to the free key.
 
 **Layout.** New modules follow the pipeline in `CLAUDE.md` (embeddings → upsert):
 
@@ -212,7 +212,7 @@ ingest/tests/test_save.py, additions to ingest/tests/test_run.py                
    - The developer notes the `gemini-embedding-2` requests-per-day count on AI Studio's rate-limit page, runs the script with `GEMINI_API_KEY` from `ingest/.env`, and reads the count again.
    - A rise of 1: a batch is one request, and `BATCH_SIZE = 100` stays. A rise of 100: stop here. A first full run would then need about 16 days of quota, and the approach needs another look before the tests. A refused call (too many texts): lower `BATCH_SIZE` to what the error names, and run again.
    - Result: a rise of 100. The developer chose a paid key for ingest. Files: `docs/adr/0008-paid-gemini-key-for-ingest.md` (new), `docs/prd.md` §7, `docs/architecture.md` (§3, the spike results, §10, revision history), `CLAUDE.md` → Constraints, `ingest/.env.example` (comment), and this spec ("Checked", decision 11, Context, Scope, Data changes, Runbook, step 8, Notes).
-   - The developer, outside the repo: creates a Google Cloud project for ingest, links it to a billing account, prepays at least $5, adds a budget alert, and creates two API keys (staging and production). They go in the `GEMINI_API_KEY` secret of both GitHub Environments and in `ingest/.env`. This is needed before step 8, not before the tests.
+   - The developer, outside the repo: creates a Google Cloud project for ingest, links it to a billing account, prepays at least $5, adds a budget alert, and creates two API keys (staging and production). They go in the `GEMINI_API_KEY` secret of both GitHub Environments and in `ingest/.env`. This is needed before step 8, not before the tests. Not done: billing needed a minimum payment of 90 €, so decision 13 kept the free key.
    - Commit: `docs(adr): use a paid Gemini key for ingest embeddings` / `Refs #10`
 
 2. **Failing tests for PR 1** (AC1 to AC3 at the embedder level). Stop for approval.
@@ -337,9 +337,9 @@ ingest/tests/test_save.py, additions to ingest/tests/test_run.py                
       - The changed page has new chunk ids, and the stale row and its chunk are gone.
       - SQL checks: `count(*)` of `documents` and `chunks` equal the row's `pages` and `chunks`, no `embedding_v1` is null, and `vector_dims` is 768 for every chunk.
 
-   **8b. On the paid key** (decision 11), once it exists:
-   1. **Full run** (AC4, AC7): `time python -m ingest` finishes the index. Its summary shows `unchanged` equal to the pages already saved. The row is `succeeded`, with a null `error`, the summary's counts, and the same SQL checks as 8a.
-   2. **Sample questions** (AC9): a scratchpad script embeds each question as `task: search result | query: <question>` at 768 dimensions and runs `select d.url, 1 - (c.embedding_v1 <=> %s::extensions.vector) as similarity from chunks c join documents d on d.id = c.document_id order by c.embedding_v1 <=> %s::extensions.vector limit 5`. It prints the 5 URLs, the expected page's rank and the best similarity per question. It uses 5 requests.
+   **8b. On the free key, one run a day until the index is complete** (decision 13):
+   1. **Daily runs** (AC4, AC7): after each daily reset, `time python -m ingest`. Each run but the last stops at the daily limit, as 8a's run 3 did, and saves about 1,000 more chunks. The run that completes the index shows `unchanged` equal to the pages already saved, and its row is `succeeded`, with a null `error`, the summary's counts, and the same SQL checks as 8a.
+   2. **Sample questions** (AC9): a scratchpad script embeds each question as `task: search result | query: <question>` at 768 dimensions and runs `select d.url, 1 - (c.embedding_v1 <=> %s::extensions.vector) as similarity from chunks c join documents d on d.id = c.document_id order by c.embedding_v1 <=> %s::extensions.vector limit 5`. It prints the 5 URLs, the expected page's rank and the best similarity per question. It uses 5 requests, on the same day if the last run left them, otherwise the next day.
    3. **Second run** (AC10): `python -m ingest` right after. Expected: `unchanged` equals `processed`, `embedded 0 chunks in 0 requests`, and the same counts on its row.
 
 9. **Open PR 2 and verify what 8a proves** (decision 12).
@@ -348,7 +348,13 @@ ingest/tests/test_save.py, additions to ingest/tests/test_run.py                
    - Commit: `docs(specs): record verification for spec 010` / `Refs #10`
    - Push it **before** merging. `gh pr view --json title` shows the Conventional Commits title, `git status -sb` shows nothing ahead of origin, and the squash dialog keeps the PR title.
 
-10. **Close the gaps with the paid key** (AC4, AC7, AC9, AC10).
+   **9b. Go back to the free key** (decision 13). No code changes:
+   - The developer creates `docs/010-free-key` from `develop`.
+   - Files: `docs/adr/0009-free-gemini-key-for-ingest.md` (new), ADR 0008's Status, `docs/prd.md` §7, `docs/architecture.md` (§3, §10, the spike results, revision history), `CLAUDE.md` → Constraints, `ingest/.env.example` (comment), this spec (Context, Scope, Delivery, Data changes, Runbook, the step 1 notes, steps 8b, 9b and 10, decisions 11 to 13, Notes, the AC9 and AC10 rows and Gaps, Done when) and `page.html`.
+   - Commit: `docs(adr): keep ingest on the free Gemini key` / `Refs #10`
+   - PR into `develop` with the body `Refs #10`.
+
+10. **Close the gaps once the index is complete** (AC4, AC7, AC9, AC10).
     - After 8b, the developer creates `docs/010-ingest-full-run` from `develop`.
     - `/verify-spec 10` records 8b's evidence and closes the gaps.
     - Commit: `docs(specs): record full-run verification for spec 010` / `Refs #10`
@@ -368,8 +374,9 @@ The developer approved the spec on 2026-12-10 and took every proposal in the dra
 8. **An interrupted run closes its own row; #11 handles rows left by a hard kill.** Changed after review on 2026-12-10. On SIGINT, which GitHub sends first when it cancels a job or the job times out, the job rolls back the page it is writing, closes its row as `failed` with `error = 'interrupted'`, and exits `1` (AC8). Only a SIGKILL or a lost runner can still leave a row `running`. That row is no longer shown once the next run starts, because the admin page shows the latest row, but it stays `running` in the table. Marking such rows `failed` at the start of a run is left to #11, because only #11's `concurrency` group guarantees that no other run is going (Notes for other tickets).
 9. **The SQL is checked on staging, not in CI.** The testing rules keep the database out of tests, so the writes are unit-tested through a fake, and the staging evidence checks the SQL. A Postgres service container in CI would need its own ticket in "Later".
 10. **The five sample questions are approved** as listed under the acceptance criteria.
-11. **Ingest embeds with a paid Gemini key** (2026-12-10, after plan step 1). The free tier counts each text as a request, and allows 100 a minute and 1,000 a day for both `gemini-embedding-2` and `gemini-embedding-001`, so a full index would take about 16 days. Ingest's key comes from its own Google Cloud project, linked to billing with a prepaid balance and a budget alert. A full run costs at most about $0.65. Answers and question embeddings keep free keys, and the free embedding quota is left to questions. The reasons and other options are in ADR 0008, which also amends PRD §7's "free tiers only".
-12. **Staging evidence on the free key first** (2026-12-10). The paid key comes later, so plan step 8 is split. 8a runs on the free key and proves what one day's quota can: AC2, AC5, AC6, the failed paths of AC7 and AC8, and AC4 on the pages saved. PR 2 opens with `Refs #10`, and its verification lists the rest as gaps. 8b runs on the paid key: a full run that ends `succeeded` (AC4, AC7), the sample questions (AC9) and a second run (AC10). A docs-only PR then records it and closes #10. Until then, M2's "a search returns the right pages" stays open.
+11. **Ingest embeds with a paid Gemini key** (2026-12-10, after plan step 1). The free tier counts each text as a request, and allows 100 a minute and 1,000 a day for both `gemini-embedding-2` and `gemini-embedding-001`, so a full index would take about 16 days. Ingest's key comes from its own Google Cloud project, linked to billing with a prepaid balance and a budget alert. A full run costs at most about $0.65. Answers and question embeddings keep free keys, and the free embedding quota is left to questions. The reasons and other options are in ADR 0008, which also amends PRD §7's "free tiers only". Superseded by decision 13.
+12. **Staging evidence on the free key first** (2026-12-10). The paid key comes later, so plan step 8 is split. 8a runs on the free key and proves what one day's quota can: AC2, AC5, AC6, the failed paths of AC7 and AC8, and AC4 on the pages saved. PR 2 opens with `Refs #10`, and its verification lists the rest as gaps. 8b runs on the paid key: a full run that ends `succeeded` (AC4, AC7), the sample questions (AC9) and a second run (AC10). A docs-only PR then records it and closes #10. Until then, M2's "a search returns the right pages" stays open. Decision 13 moves 8b to the free key.
+13. **Ingest stays on the free key** (2026-12-11, after PR 2's merge). Billing for the ingest project needed a minimum payment of 90 €, against about $0.65 for a full index. Since each run continues where the last one stopped (AC5), the first full index fills with one run a day: about 15 more runs from 2026-12-12, so it completes around 2026-12-26. While it fills, question embeddings share the day's quota, and production will need its own first index. ADR 0009 supersedes ADR 0008, and PRD §7's "free tiers only" holds with no exception.
 
 ## Open questions
 
@@ -380,14 +387,15 @@ The developer approved the spec on 2026-12-10 and took every proposal in the dra
 Not part of this ticket. Raise them when drafting these specs.
 
 - **#11:**
-  - A first full run fetches for about 12 minutes, then embeds at the paid tier's limits. Step 8 measures the total, which the job's timeout must allow for. GitHub's default of 6 hours leaves plenty of room.
-  - The Action reads the `GEMINI_API_KEY` secret, which now holds the paid ingest key (decision 11).
+  - A run fetches for about 20 minutes (8a), then embeds at most 1,000 texts a day on the free key. Step 8 measures a full run, which the job's timeout must allow for. GitHub's default of 6 hours leaves plenty of room.
+  - The Action reads the `GEMINI_API_KEY` secret, the free key (decision 13). Until the first full index is complete, each run stops at the daily limit and shows red.
+  - Production's first full index needs about 16 more days on the shared quota, unless staging's `documents` and `chunks` rows are copied over; the vectors don't depend on the database (ADR 0009). Decide here or at the M2 release.
   - The job exits `1` when the run is `failed`, so the Action shows red.
   - A cancel or a timeout closes the run's row through SIGINT (decision 8). A SIGKILL or a lost runner leaves the row `running`. The admin page shows it as running until the next run starts, and the table keeps it as `running` for good. With the `concurrency` group, any `running` row at the start of an Action run is from a dead run, so the job could mark such rows `failed` with `error = 'did not finish'` when it starts. A local `python -m ingest` is outside that group, so the cleanup must not run there, or it could mark a live Action run as failed.
-- **#12:** embed the question as `task: search result | query: <question>` with `gemini-embedding-2` and `output_dimensionality=768`, and no task type (decision 4). Any other format gives vectors that don't match the stored chunks as well.
+- **#12:** embed the question as `task: search result | query: <question>` with `gemini-embedding-2` and `output_dimensionality=768`, and no task type (decision 4). Any other format gives vectors that don't match the stored chunks as well. While a first full index fills, ingest uses the whole day's free quota, so question embeddings get a 429 on those days (decision 13).
 - **#13:** AC9's best similarities are a first data point for `threshold_v1`.
 - **#15:** the latest `index_runs` row has a null `finished_at` while the run is going.
-- **#19:** the GitHub Environments' `GEMINI_API_KEY` is the paid ingest key (ADR 0008). The API deploy must give answers a free key from a secret of its own.
+- **#19:** the GitHub Environments' `GEMINI_API_KEY` stays a free key (ADR 0009), and answers, question embeddings and ingest share its quota.
 
 ## Verification
 
@@ -449,12 +457,12 @@ Checked on 2026-12-11 by /verify-spec, on PR 2 (decision 12). Claude ran the tes
 | AC6 | ✅ | `test_pages_that_left_the_sitemap_are_deleted`: `delete_missing([a])` runs after the sitemap fetch, the stored `old` is deleted, and the summary has `deleted 1 pages, …`. `test_sitemap_error_deletes_nothing`: no `delete_missing`. **Staging 8a:** the `not-a-page` row and its chunk are gone. |
 | AC7 | ✅ | `test_run_row_is_opened_before_the_sitemap_and_closed_with_counts`: `open_run(base_url)` is the first event and the sitemap fetch the second. The run ends with `close_run(7, "succeeded", None)` then `close`, prints `index run 7: succeeded, 5 pages, 40 chunks` and exits `0`. The schema defaults `status` to `running`, and `CLOSE_RUN` sets `finished_at = now()` and the `count(*)` counts. **Staging 8a:** row 1's `created_at` is the job's start, 19 minutes before its first save. Both rows have `finished_at > created_at`, and row 2's counts match `count(*)`, but on `failed` rows. The `succeeded` row on staging is in the later PR (Gaps). |
 | AC8 | ✅ | `test_too_many_failed_pages_fail_the_run`: 2 of 11 gives `failed` with `2 of 11 pages failed (over 10%)`. `test_failures_at_the_threshold_still_succeed`: 1 of 10 succeeds, and so does `test_failed_page_keeps_its_rows` through `main`, with exit `0`. `test_sitemap_error_fails_the_run`: one stderr line, `sitemap: can't read …: HTTP 503`. `test_embedding_error_fails_the_run` and `test_database_write_error_fails_the_run`: `database: OperationalError`. `test_unset_gemini_key_stops_before_writing`: `GEMINI_API_KEY is not set`, and the store gets no call at all. `test_errors_never_show_secrets`: a store error that quotes the DB URL and the key, and none of their parts in stdout, stderr or the row's `error`. `test_interrupt_closes_the_run_as_failed`: `KeyboardInterrupt` during a save closes the row `failed` with `interrupted` and exits `1`. Each of these exits `1` with `close_run(…, "failed", …)`. **Staging 8a:** the interrupted run and the run stopped by the daily limit were each closed `failed`, with a `finished_at` and exit `1`. Neither output holds any part of the database URL or the key. |
-| AC9 | ⏳ later PR | Step 8b.2, the sample questions, needs the paid key (decision 12). |
-| AC10 | ⏳ later PR | Step 8b.3, a second run right after the full run (decision 12). |
+| AC9 | ⏳ later PR | Step 8b.2, the sample questions, needs the complete index: daily runs on the free key (decision 13). |
+| AC10 | ⏳ later PR | Step 8b.3, a second run right after the run that completes the index (decision 13). |
 
 **Gaps:**
 
-- **Step 8b, planned for the docs PR (decision 12, plan step 10).** It covers AC4 and AC7 on a full run that ends `succeeded`, AC9 and AC10. Owner: the developer, once the paid key is in `ingest/.env`. From `ingest/`: `time python -m ingest`, then the sample-question script (Claude writes it in the scratchpad), then `python -m ingest` again. Then `/verify-spec 10` on `docs/010-ingest-full-run`.
+- **Step 8b, planned for the docs PR (decision 12, plan step 10).** It covers AC4 and AC7 on a full run that ends `succeeded`, AC9 and AC10. Owner: the developer, with one run a day on the free key (decision 13): from `ingest/`, `time python -m ingest` until a run ends `succeeded`. Then the sample-question script (Claude writes it in the scratchpad), then `python -m ingest` again. Then `/verify-spec 10` on `docs/010-ingest-full-run`.
 
 **Deviations from the plan:**
 
@@ -472,5 +480,6 @@ Checked on 2026-12-11 by /verify-spec, on PR 2 (decision 12). Claude ran the tes
 
 - [x] PR 1: AC1 to AC3 have passing tests at the embedder level, lint passes, PR into `develop` with `Refs #10` (#36)
 - [x] PR 2: AC4 to AC10 and the run-level half of AC1 to AC3 have passing tests, 8a's evidence is recorded, lint passes, PR into `develop` with `Refs #10` (#38)
-- [ ] 8b's evidence (paid key) recorded, and `/verify-spec` shows no gaps
+- [ ] The return to the free key recorded (ADR 0009), PR into `develop` with `Refs #10`
+- [ ] 8b's evidence (daily runs on the free key) recorded, and `/verify-spec` shows no gaps
 - [ ] The docs PR into `develop` with `Closes #10`
