@@ -297,6 +297,11 @@ prompt: Excerpts:
 3. **Open PR 1 as a draft and see the marker fail** (AC11). No commit: GitHub only.
    - The developer pushes and runs `gh pr create --draft --base develop --title "feat(web): add the Next.js app and its CI job" --body "Refs #12"`.
    - The `web` job fails at "No test-first markers" on the step 1 test. This is AC11's evidence that markers are refused. `api` and `ingest` also run, because `ci.yml` changed.
+   - Result (2026-12-11):
+     - PR #40 was opened ready for review, not as a draft, with an empty description, so `pr-title` failed with "Description must name the PR's issue". The developer sets the description to `Refs #12`, and `pr-title` runs again on the edit.
+     - CI run `48779909914` on `bd05ec6`: `changes`, `api` and `ingest` passed. In `web`, pnpm 10.33.0 installed, lint and type check passed, and "No test-first markers" failed on `./app/page.test.tsx:6:test.fails(…`, as planned.
+   - Added in this step: `next dev` (Next 16.5) writes `web/AGENTS.md`, agent instructions that include following the Next CLI's upgrade reminders. It writes the file again whenever it is deleted. It was created when the developer first ran `pnpm dev` and went into `bd05ec6`. `CLAUDE.md` is this repo's one place for agent rules, so `next.config.ts` now sets `agentRules: false` and `experimental: { agentUpgrade: false }`, and the file is deleted. Checked with `next dev` in a scratchpad copy of `web/`: with the new config, no `AGENTS.md` appears; with the generated config, Next prints `Generated AGENTS.md for AI agents` and writes it.
+     - Commit: `chore(web): stop next dev from writing AGENTS.md` / `Refs #12`
 
 4. **Show the name, and make `web` required** (AC11).
    - Files: `web/app/page.tsx` (the heading `n8n Docs Assistant`), `web/app/page.test.tsx` (the marker removed).
