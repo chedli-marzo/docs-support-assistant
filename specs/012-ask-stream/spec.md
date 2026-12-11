@@ -286,9 +286,12 @@ prompt: Excerpts:
      - `pnpm/action-setup@v6` with `package_json_file: web/package.json`, which reads the pinned pnpm version;
      - `actions/setup-node@v7` with `node-version-file: web/.nvmrc`, `cache: pnpm` and `cache-dependency-path: web/pnpm-lock.yaml`;
      - `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`;
-     - "No test-first markers": `grep -rnE '\b(test|it)\.fails\(' app lib`, which fails the job on a match;
+     - "No test-first markers": `grep -rnE --include='*.test.ts' --include='*.test.tsx' --exclude-dir=node_modules '\b(test|it)\.fails\(' .`, which fails the job on a match;
      - `pnpm test`.
-   - Check: `npx --yes actionlint .github/workflows/ci.yml`, run locally and not added to the repo.
+   - Check: `actionlint .github/workflows/ci.yml`, run locally and not added to the repo.
+   - Added in this step:
+     - The marker search covers every test file under `web/`, not `app lib`. `lib/` doesn't exist until PR 2, and GNU grep exits 2 when a named folder is missing, even after a match, so the `if` would have let a marker through. Run with Ubuntu 24.04's grep on the step 1 commit, it prints `./app/page.test.tsx:6:test.fails(…` and exits 0.
+     - `actionlint` 1.7.12 ran from its Docker image (`rhysd/actionlint`) and found nothing.
    - Commit: `ci: lint, type-check and test web/` / `Refs #12`
 
 3. **Open PR 1 as a draft and see the marker fail** (AC11). No commit: GitHub only.
