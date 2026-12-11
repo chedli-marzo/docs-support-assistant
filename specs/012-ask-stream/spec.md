@@ -1,6 +1,6 @@
 # Spec 012: `[Story] Asker gets a streamed answer with sources`
 
-**Issue:** #12 · **Milestone:** M3 · **Status:** Plan approved (2026-12-11)
+**Issue:** #12 · **Milestone:** M3 · **Status:** Tests approved (PR 1, 2026-12-11)
 
 ## Goal
 
@@ -133,8 +133,8 @@ Returns the `match_count` chunks with a non-null `embedding_v1` and the highest 
 - **AC8 (added, architecture §5):** Given a body that is not JSON, or a `question` that is missing, not a string, blank or over 1,000 characters, then the route returns `400` with `{ "error": "<message>" }`, and embeds nothing, calls no model and saves no row. A question of exactly 1,000 characters is accepted, and unknown fields are ignored.
 - **AC9 (added, architecture §5):** Given the question embedding fails, for example with `429`, or returns a vector that doesn't have 768 values, then `502` with `{ "error": … }`. Given `match_chunks` fails, then `500` with `{ "error": … }`, and the answer model is not called. Given the answer model fails before its first text, then `502`. Given it fails after the stream started, then the part `{"type":"error","errorText":"The answer stopped early. Please try again."}` replaces `finish`. In each case no `questions` row is saved (decision 5), and neither the response nor the server log holds `SUPABASE_SECRET_KEY`, `GEMINI_API_KEY` or the upstream error's text.
 - **AC10 (added, spec 008):** Given `db/migrations/0002_match_chunks.sql` run twice on a throwaway database that has `0001_init.sql` and a few chunks, then both runs exit 0, and `match_chunks(q, 5)` returns the 5 embedded chunks with the highest `1 - (embedding_v1 <=> q)`, best first, with their page URL, and never a chunk whose `embedding_v1` is null. `service_role` can call it and insert into `questions`; `anon` and `authenticated` can do neither. The same privilege checks hold on staging once the developer applies it.
-- **AC11 (spec 005):** Given a pull request into `develop` or `main` that changes `web/` or `ci.yml`, then CI runs a `web` job that installs with `npm ci`, lints, type-checks and runs the tests, and fails when a test file still holds a test-first marker (decision 6). A pull request that changes neither skips it. `web` is a required check on both rulesets, and `CLAUDE.md` lists the `web/` install, run, test and lint commands.
-- **AC12 (added):** Given `web/` running locally against staging (`npm run dev`, with `web/.env.local`), when the developer asks 3 questions whose pages staging has embedded, then each answer streams in, each shows 1 to 3 links that open the right page at the right heading, and each has a `questions` row with every AC7 column filled.
+- **AC11 (spec 005):** Given a pull request into `develop` or `main` that changes `web/` or `ci.yml`, then CI runs a `web` job that installs from the lockfile (`pnpm install --frozen-lockfile`), lints, type-checks and runs the tests, and fails when a test file still holds a test-first marker (decision 6). A pull request that changes neither skips it. `web` is a required check on both rulesets, and `CLAUDE.md` lists the `web/` install, run, test and lint commands.
+- **AC12 (added):** Given `web/` running locally against staging (`pnpm dev`, with `web/.env.local`), when the developer asks 3 questions whose pages staging has embedded, then each answer streams in, each shows 1 to 3 links that open the right page at the right heading, and each has a `questions` row with every AC7 column filled.
 
 ## Test plan
 
@@ -182,7 +182,7 @@ About 3 days: PR 1 half a day (steps 0 to 4), PR 2 a day and a half (steps 5 to 
 
 ```text
 web/.nvmrc                         24                                                       PR 1
-web/package.json, package-lock.json, tsconfig.json, next.config.ts, eslint.config.mjs,
+web/package.json, pnpm-lock.yaml, tsconfig.json, next.config.ts, eslint.config.mjs,
   next-env.d.ts, .gitignore, app/layout.tsx, app/globals.css, app/favicon.ico
                                    from create-next-app 16.5.1, trimmed                     PR 1
 web/vitest.config.mts              the @/ alias                                             PR 1
@@ -241,10 +241,10 @@ prompt: Excerpts:
 
 **Question length.** `parseQuestion` counts characters as code points (`[...question].length`), as the spike's `/v1/ask` did. The page's `maxLength={1000}` counts UTF-16 units, which is never more permissive.
 
-**New dependencies.** Each is pinned exactly (`npm i -E`), except those `create-next-app` writes itself:
+**New dependencies.** Each is pinned exactly (`pnpm add -E`), except those `create-next-app` writes itself. pnpm 10.33.0 is pinned in `package.json`'s `packageManager` (decision 10):
 
 - PR 1: `next@16.5.1`, `react@19.3.1`, `react-dom@19.3.1`. Dev: `typescript@^5`, `@types/node@^24`, `@types/react@^19`, `@types/react-dom@^19`, `eslint@^10`, `eslint-config-next@16.5.1`, `vitest@5.1.2`, `jsdom@31.2.0`, `@testing-library/react@16.3.3`, `@testing-library/dom@10.4.2`, `@testing-library/user-event@14.6.15`.
-- PR 2: `ai@7.1.4`, `@ai-sdk/google@4.0.138`, `@supabase/supabase-js@2.120.0`, and `zod`, the peer `ai` needs, which npm installs and the lockfile pins.
+- PR 2: `ai@7.1.4`, `@ai-sdk/google@4.0.138`, `@supabase/supabase-js@2.120.0`, and `zod`, the peer `ai` needs, which pnpm installs and the lockfile pins.
 - PR 3: `@ai-sdk/react@4.0.200`.
 
 **Env variables:** none new. `web/.env.example` already has the four the edges read.
@@ -258,7 +258,7 @@ prompt: Excerpts:
    - Commit: `docs(specs): add plan for streamed answers with sources` / `Refs #12`
 
 1. **Scaffold `web/` with a failing smoke test** (tests first for PR 1, AC11). Stop for approval.
-   - Claude runs `npx create-next-app@16.5.1 web --ts --eslint --app --no-src-dir --no-tailwind --import-alias "@/*" --use-npm --yes` in the scratchpad. It copies the result into `web/`, leaving out `.git`, `node_modules`, `.next`, `AGENTS.md`, `README.md`, `public/` and `app/page.module.css`. `web/.env.example` stays as it is.
+   - Claude runs `npx create-next-app@16.5.1 web --ts --eslint --app --no-src-dir --no-tailwind --import-alias "@/*" --skip-install --disable-git --yes` in the scratchpad. It copies the result into `web/`, leaving out `.git`, `node_modules`, `.next`, `AGENTS.md`, `README.md`, `public/` and `app/page.module.css`. `web/.env.example` stays as it is.
    - Changes to the generated files:
      - `package.json`: `name` becomes `web`, and it gets the scripts `typecheck` (`tsc --noEmit`) and `test` (`vitest run`). Dev dependencies as in the PR 1 list.
      - `.gitignore`: add `!.env.example` after `.env*`.
@@ -268,19 +268,26 @@ prompt: Excerpts:
    - New files: `web/.nvmrc` (`24`) and `web/vitest.config.mts` (the `@/` alias).
    - `web/app/page.test.tsx` (jsdom): `test.fails("home page shows the assistant's name")` renders the page and finds the heading `n8n Docs Assistant`, which is not there yet. It proves that jsdom, TSX and the alias work in CI.
    - `CLAUDE.md`:
-     - Commands: install `cd web && npm ci`, run `npm run dev`, test `npm test` (one test: `npx vitest run app/page.test.tsx -t "<name>"`), lint `npm run lint && npm run typecheck`.
+     - Commands: install `cd web && nvm use && pnpm install`, run `pnpm dev`, test `pnpm test` (one test: `pnpm test app/page.test.tsx -t "<name>"`), lint `pnpm lint && pnpm typecheck`.
      - Testing rules: in `web/`, unimplemented tests use Vitest's `test.fails`, and the modules they import exist as typed stubs that throw, so the type check passes. CI fails on any `test.fails`.
-   - Run from `web/`: `npm ci && npm run lint && npm run typecheck && npm test`. Lint and type check are clean, and the one test shows as an expected fail.
+   - Run from `web/`: `pnpm install --frozen-lockfile && pnpm lint && pnpm typecheck && pnpm test`. Lint and type check are clean, and the one test shows as an expected fail.
    - The spec's Status becomes `Tests approved (PR 1, <date>)` in this commit.
+   - Added in this step:
+     - `typecheck` is `next typegen && tsc --noEmit`. A clean checkout, as in CI, has neither `next-env.d.ts` (gitignored) nor `.next/types`, and a bare `tsc` fails with `Cannot find name 'LayoutProps'`.
+     - `app/layout.tsx` drops the generated Geist fonts, which `next/font/google` downloads at build time. `app/globals.css` is rewritten, because the generated one removed link underlines, and the source links must look like links.
+     - `eslint@^10` stays as generated. pnpm warns that three plugins inside `eslint-config-next` declare ESLint 9 at most; lint runs clean.
+     - pnpm instead of npm (decision 10): `pnpm-lock.yaml` replaces `package-lock.json`. A cold pnpm store took 10 minutes to fill; a reinstall from the lockfile takes about 7 s. pnpm ran no dependency build scripts and asked for none.
+     - Local Node is still 24.13.0, since nvm has no newer 24 installed. `jsdom` prints an engine warning, and the tests pass.
    - Commit: `chore(web): scaffold the Next.js app with a failing smoke test` / `Refs #12`
 
 2. **Add the `web` CI job** (AC11). File: `.github/workflows/ci.yml`.
    - `changes` gets a `web` output: `^(web/|\.github/workflows/ci\.yml$)`, as for `api` and `ingest`.
    - The new job `web` has the same `needs` and `if` as the others, and `working-directory: web`. Its steps:
-     - `actions/setup-node` with `node-version-file: web/.nvmrc`, `cache: npm` and `cache-dependency-path: web/package-lock.json`;
-     - `npm ci`, `npm run lint`, `npm run typecheck`;
+     - `pnpm/action-setup@v6` with `package_json_file: web/package.json`, which reads the pinned pnpm version;
+     - `actions/setup-node@v7` with `node-version-file: web/.nvmrc`, `cache: pnpm` and `cache-dependency-path: web/pnpm-lock.yaml`;
+     - `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`;
      - "No test-first markers": `grep -rnE '\b(test|it)\.fails\(' app lib`, which fails the job on a match;
-     - `npm test`.
+     - `pnpm test`.
    - Check: `npx --yes actionlint .github/workflows/ci.yml`, run locally and not added to the repo.
    - Commit: `ci: lint, type-check and test web/` / `Refs #12`
 
@@ -371,7 +378,7 @@ prompt: Excerpts:
    - Commit: `feat(web): stream answers with sources from /api/ask` / `Refs #12`
 
 10. **Try it against staging** (a smoke check, before AC12). No commit.
-    - The developer fills `web/.env.local` and runs `npm run dev`. On a day the embedding quota isn't used up, they run one `curl -N -X POST localhost:3000/api/ask -H 'content-type: application/json' -d '{"question":"How do I retry a failed node?"}'`.
+    - The developer fills `web/.env.local` and runs `pnpm dev`. On a day the embedding quota isn't used up, they run one `curl -N -X POST localhost:3000/api/ask -H 'content-type: application/json' -d '{"question":"How do I retry a failed node?"}'`.
     - The stream arrives, and a `select … from questions order by created_at desc limit 1` shows its row.
     - It uses 1 embedding and 1 of Flash's 20 daily answers. A failure here sends the work back to step 9 before the PR opens.
 
@@ -413,7 +420,7 @@ prompt: Excerpts:
 
 14. **Three real questions on staging** (AC12). No commit; the results go into Verification at step 15.
     - Claude picks 3 of spec 010's sample questions whose expected pages have embedded chunks on staging. A read-only `select` per page, run by the developer, confirms it.
-    - The developer runs `npm run dev`, asks each question in the browser and clicks each link. Claude then reads the 3 rows with one `select` that the developer runs.
+    - The developer runs `pnpm dev`, asks each question in the browser and clicks each link. Claude then reads the 3 rows with one `select` that the developer runs.
     - This uses 3 embeddings and 3 Flash answers, before that day's ingest run.
 
 15. **Open PR 3 and verify** (all criteria).
@@ -444,6 +451,7 @@ Decided with the plan on 2026-12-11:
 7. **`start` carries `messageId`, equal to `question_id`.** AI SDK 7 adds a `messageId` to `start` anyway, and `useChat` uses it as the message's id. §5's `start` row and its byte-for-byte example show it (plan step 11).
 8. **Added beyond the spec:** `aria-live="polite"` on the answer area, an accessibility basic (plan step 13), and two tests (plan step 5): a failed save ends the stream with the `error` part, and a model that ends with no text gives `502`. The prompt and the texts the asker sees are as written in the plan.
 9. **Node 24.** `web/.nvmrc` says `24`, `@types/node` is `^24` (Vitest 5 needs 22 or 24 and up), and the developer moves from Node 24.13 to the latest 24 with `nvm install 24` (`jsdom` 31.2 needs 24.15 or later).
+10. **pnpm, not npm** (the developer, 2026-12-11, at plan step 1). `web/` installs with pnpm 10.33.0, the version on the developer's machine, pinned in `package.json`'s `packageManager`, with `pnpm-lock.yaml`. CI installs with `pnpm install --frozen-lockfile`, and Vercel picks pnpm from the lockfile (#19). pnpm 12.29.0 is the latest; moving to it is left for later.
 
 ## Notes for other tickets
 

@@ -50,7 +50,14 @@ The developer reviews and owns the code. Explain your reasoning, keep changes to
 - Test: `pytest` (one test: `pytest tests/test_chunks.py::test_name`)
 - Lint: `ruff check . && ruff format --check .`
 
-Add `web/` and `eval/` commands here when they land.
+`web/` (Next.js, TypeScript, Node 24 from `web/.nvmrc`, pnpm pinned in `package.json`):
+
+- Install: `cd web && nvm use && pnpm install`
+- Run: `pnpm dev` (reads `web/.env.local`, copied from `web/.env.example`)
+- Test: `pnpm test` (one test: `pnpm test app/page.test.tsx -t "<name>"`)
+- Lint: `pnpm lint && pnpm typecheck` (`typecheck` runs `next typegen` first: a bare `tsc` misses Next's generated route types)
+
+Add `eval/` commands here when it lands.
 
 ## What it is
 
@@ -98,6 +105,7 @@ Functional core, imperative shell. This keeps Clean Architecture's dependency ru
 - Tests never call Gemini or Supabase. Inject them with `Depends` and replace them with fakes via `app.dependency_overrides` (Python) or mocks (TypeScript).
 - Every acceptance criterion in the spec maps to at least one test, named after the behaviour.
 - Unimplemented tests are committed marked `xfail(strict=True)` and import app code inside fixtures, so collection never fails. CI fails on any xfail marker, so develop and main never hold one.
+- In `web/`, unimplemented tests use Vitest's `test.fails`, which is strict the same way. The modules they import exist as typed stubs that throw `not implemented`, so the type check passes. CI fails on any `test.fails`.
 
 ## Constraints
 
