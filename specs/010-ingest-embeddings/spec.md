@@ -1,6 +1,6 @@
 # Spec 010: `Python ingest: create embeddings and save chunks`
 
-**Issue:** #10 · **Milestone:** M2 · **Status:** Tests approved (PR 1, 2026-12-10)
+**Issue:** #10 · **Milestone:** M2 · **Status:** Tests approved (PR 1 2026-12-10, PR 2 2026-12-10)
 
 ## Goal
 
@@ -50,9 +50,10 @@ One issue, one spec and one plan; two PRs into `develop`, merged in order.
 | Holds | The Gemini edge, batching, retries and the response check, with `google-genai`. Not wired into `main` yet, and no database writes. | The writes, the deletions, `index_runs`, the wiring into `main`, the summary lines, the exit code, the staging runs and the sample questions |
 | Criteria | AC1 to AC3 at the embedder level: the batches, the retries and the error that stops the run | AC4 to AC10, and the run-level half of AC1 to AC3: unchanged pages are never sent, a stop marks the run `failed`, and no page of a bad batch is saved |
 | Dependencies | `google-genai` | None new |
-| Body | `Refs #10` | `Closes #10` |
+| Body | `Refs #10` | `Refs #10` (decision 12) |
 
 - Each PR has its own tests-first step and its own commits, as in "How we work". `/verify-spec 10` runs on PR 2 and checks all ten criteria.
+- A third, docs-only PR closes #10 once the paid key gives the full-run evidence (decision 12, plan step 10).
 - PR 2 starts from `develop` after PR 1's squash merge, not from PR 1's branch.
 
 ## Interface
@@ -278,6 +279,7 @@ ingest/tests/test_save.py, additions to ingest/tests/test_run.py                
      - AC7: `test_run_row_is_opened_before_the_sitemap_and_closed_with_counts`.
      - AC8: `test_sitemap_error_fails_the_run`, `test_database_write_error_fails_the_run`, `test_unset_gemini_key_stops_before_writing`, `test_errors_never_show_secrets` (a fake key and the fake DB URL, with a store error whose message quotes both), `test_interrupt_closes_the_run_as_failed`.
    - Run: the 17 new tests xfail, the 42 existing ones pass, and lint is clean.
+   - Added while writing the tests: `test_embedding_error_fails_the_run` (AC8, through `main`), because nothing else checked that an embedding stop marks the run `failed` (AC2, AC3). So 18 tests xfailed, and the 49 existing ones (step 3 added one) passed.
    - The spec's Status becomes `Tests approved (PR 1 <date>, PR 2 <date>)` in this commit.
    - Commit: `test(ingest): add failing tests for saving chunks and recording runs` / `Refs #10`
 
@@ -291,6 +293,7 @@ ingest/tests/test_save.py, additions to ingest/tests/test_run.py                
    - `run_status(listed, failed) -> tuple[str, str | None]` applies the 10% rule.
    - `run.py`: `run` records `datetime.now(UTC)` when each page is fetched, in a new `RunResult.fetched_at: dict[str, datetime]` field. It has a default, so #9's tests are unchanged.
    - Remove the markers in `test_save.py`.
+   - Also in this step: a page with no chunk is saved without waiting for a vector, so it can't block the pages after it. PR 2's `Tests approved` Status line was missed in step 5's commit and lands in this one.
    - Commit: `feat(ingest): save each page once its chunks are embedded` / `Refs #10`
 
 7. **Write to Supabase and record the run** (AC1 run-level, AC4, AC5, AC6, AC7, AC8).
@@ -315,24 +318,41 @@ ingest/tests/test_save.py, additions to ingest/tests/test_run.py                
      - `test_failed_page_is_reported_and_run_continues` lists 10 pages with 1 failed. Its 1 of 3 is now over the 10% threshold (decision 7).
    - `CLAUDE.md` → Commands → `ingest/` Run: "reads `SUPABASE_DB_URL` and `GEMINI_API_KEY` from `ingest/.env`; embeds new and changed pages and writes `documents`, `chunks` and `index_runs`".
    - Remove the last markers. `grep -rn xfail ingest/tests` prints nothing.
+   - As done:
+     - `test_database_url_is_read_from_dotenv` is unchanged. The `main` fixture sets `GEMINI_API_KEY` in the environment, which takes priority over the empty line in the test's `.env`, so the test still checks what it was written for.
+     - `main` maps an error while opening or closing the run's row to `database: <class name>` and exits `1`. An error while opening it leaves no row. The other stops are mapped in `_index`, between the two.
+     - `Settings` defaults both variables to an empty `SecretStr`, so a missing one is reported by name, and `ValidationError` is no longer caught.
+     - Before the staging runs, Claude ran `Store` against a throwaway `pgvector/pgvector:0.8.2-pg17` container with `db/migrations/0001_init.sql` applied. Every method behaved as specified, including a save with a bad vector being refused and rolled back, and step 8's top-5 query ran. On Supabase, `extensions` is on the default search path, so `vector_dims` and `<=>` work unqualified; `Store` casts to `extensions.vector` explicitly and doesn't depend on it.
    - Commit: `feat(ingest): save chunks to Supabase and record each run` / `Refs #10`
 
-8. **Runs on staging** (evidence for AC2, AC4 to AC10). No commit: results go into the Verification section in step 9. The developer runs each command from `ingest/` with the staging values and the paid key (decision 11) in `ingest/.env`, and pastes the output. Claude writes the SQL and the scratchpad script, and reads the results.
-   1. **Interrupted first run** (AC8 interrupt, AC5): `python -m ingest`, then Ctrl+C once embedding has started: after the fetch phase (about 12 minutes), when `select count(*) from documents` in another terminal shows a rising count. Expected: exit `1`, and `select status, error, finished_at from index_runs order by id desc limit 1` shows `failed`, `interrupted`, a time.
-   2. **Full run** (AC2, AC4, AC5, AC7): `time python -m ingest`. Its summary shows `unchanged` equal to the pages run 1 saved. The `(N retried)` count is recorded; on the paid tier it may be 0, and AC2 then rests on its tests. Then the SQL checks:
-      - `count(*)` of `documents` and `chunks` against the summary.
-      - `count(*) where embedding_v1 is null` is 0.
-      - `min/max(vector_dims(embedding_v1))` is 768.
-      - The latest `index_runs` row is `succeeded`, `finished_at > created_at`, with a null `error` and the summary's counts.
-   3. **Sample questions** (AC9): a scratchpad script embeds each question as `task: search result | query: <question>` at 768 dimensions and runs `select d.url, 1 - (c.embedding_v1 <=> %s::extensions.vector) as similarity from chunks c join documents d on d.id = c.document_id order by c.embedding_v1 <=> %s::extensions.vector limit 5`. It prints the 5 URLs, the expected page's rank and the best similarity per question. It uses 5 requests.
-   4. **Second run** (AC10): `python -m ingest` right after. Expected: `unchanged` equals `processed`, `embedded 0 chunks in 0 requests`, and the same counts on its row.
-   5. **Changed and stale pages** (AC4, AC6): set `content_hash = 'x'` on the Google Sheets page, and insert a `documents` row for `https://docs.n8n.io/not-a-page` with one chunk; note the Google Sheets chunk ids. Run again. Expected: `deleted 1 pages, saved 1 pages`, the stale row and its chunk are gone, and Google Sheets has new chunk ids and the count the summary gives.
+8. **Runs on staging, in two parts** (decision 12). No commit: results go into the Verification section. The developer runs each command from `ingest/` with the staging values in `ingest/.env`, and pastes the output. Claude writes the SQL and the scratchpad script, and reads the results.
 
-9. **Open PR 2 and verify** (all criteria).
-   - The developer pushes and opens the PR: `gh pr create --base develop --title "feat(ingest): save embedded chunks and record index runs" --body "Closes #10"`. `ingest` runs and passes.
-   - `/verify-spec 10` fills the Verification section with PR 1's CI run, the test runs, and step 8's evidence.
+   **8a. On the free key, after the daily reset** (midnight Pacific time). One day's quota is 1,000 texts, so these three runs come in this order:
+   1. **Interrupted run** (AC8 interrupt, AC5): `python -m ingest`, then Ctrl+C once embedding has started: after the fetch phase (about 12 minutes), when `select count(*) from documents` in another terminal shows a rising count. Expected: exit `1`, and the latest `index_runs` row is `failed`, `interrupted`, with a `finished_at`.
+   2. **A changed and a stale page** (AC4, AC6), in SQL: set the first saved page's `content_hash` to `'x'` and note its chunk ids. Insert a `documents` row for `https://docs.n8n.io/not-a-page` with one chunk.
+   3. **Run until the daily limit** (AC2, AC4, AC5, AC6, AC7, AC8): `time python -m ingest`. Expected:
+      - The summary's `unchanged` count equals the pages run 1 saved, less the changed one.
+      - The run stops at the daily limit: exit `1`, and stderr shows `embedding: HTTP 429 after 6 attempts`.
+      - The row is closed `failed` with that error and its counts.
+      - The changed page has new chunk ids, and the stale row and its chunk are gone.
+      - SQL checks: `count(*)` of `documents` and `chunks` equal the row's `pages` and `chunks`, no `embedding_v1` is null, and `vector_dims` is 768 for every chunk.
+
+   **8b. On the paid key** (decision 11), once it exists:
+   1. **Full run** (AC4, AC7): `time python -m ingest` finishes the index. Its summary shows `unchanged` equal to the pages already saved. The row is `succeeded`, with a null `error`, the summary's counts, and the same SQL checks as 8a.
+   2. **Sample questions** (AC9): a scratchpad script embeds each question as `task: search result | query: <question>` at 768 dimensions and runs `select d.url, 1 - (c.embedding_v1 <=> %s::extensions.vector) as similarity from chunks c join documents d on d.id = c.document_id order by c.embedding_v1 <=> %s::extensions.vector limit 5`. It prints the 5 URLs, the expected page's rank and the best similarity per question. It uses 5 requests.
+   3. **Second run** (AC10): `python -m ingest` right after. Expected: `unchanged` equals `processed`, `embedded 0 chunks in 0 requests`, and the same counts on its row.
+
+9. **Open PR 2 and verify what 8a proves** (decision 12).
+   - The developer pushes and opens the PR: `gh pr create --base develop --title "feat(ingest): save embedded chunks and record index runs" --body "Refs #10"`. `ingest` runs and passes.
+   - `/verify-spec 10` fills the Verification section with PR 1's CI run, the test runs and 8a's evidence, and lists 8b's checks (AC4 and AC7 on a full run, AC9, AC10) as open gaps.
    - Commit: `docs(specs): record verification for spec 010` / `Refs #10`
    - Push it **before** merging. `gh pr view --json title` shows the Conventional Commits title, `git status -sb` shows nothing ahead of origin, and the squash dialog keeps the PR title.
+
+10. **Close the gaps with the paid key** (AC4, AC7, AC9, AC10).
+    - After 8b, the developer creates `docs/010-ingest-full-run` from `develop`.
+    - `/verify-spec 10` records 8b's evidence and closes the gaps.
+    - Commit: `docs(specs): record full-run verification for spec 010` / `Refs #10`
+    - PR into `develop` with the body `Closes #10`.
 
 ## Decisions
 
@@ -349,6 +369,7 @@ The developer approved the spec on 2026-12-10 and took every proposal in the dra
 9. **The SQL is checked on staging, not in CI.** The testing rules keep the database out of tests, so the writes are unit-tested through a fake, and the staging evidence checks the SQL. A Postgres service container in CI would need its own ticket in "Later".
 10. **The five sample questions are approved** as listed under the acceptance criteria.
 11. **Ingest embeds with a paid Gemini key** (2026-12-10, after plan step 1). The free tier counts each text as a request, and allows 100 a minute and 1,000 a day for both `gemini-embedding-2` and `gemini-embedding-001`, so a full index would take about 16 days. Ingest's key comes from its own Google Cloud project, linked to billing with a prepaid balance and a budget alert. A full run costs at most about $0.65. Answers and question embeddings keep free keys, and the free embedding quota is left to questions. The reasons and other options are in ADR 0008, which also amends PRD §7's "free tiers only".
+12. **Staging evidence on the free key first** (2026-12-10). The paid key comes later, so plan step 8 is split. 8a runs on the free key and proves what one day's quota can: AC2, AC5, AC6, the failed paths of AC7 and AC8, and AC4 on the pages saved. PR 2 opens with `Refs #10`, and its verification lists the rest as gaps. 8b runs on the paid key: a full run that ends `succeeded` (AC4, AC7), the sample questions (AC9) and a second run (AC10). A docs-only PR then records it and closes #10. Until then, M2's "a search returns the right pages" stays open.
 
 ## Open questions
 
@@ -368,9 +389,88 @@ Not part of this ticket. Raise them when drafting these specs.
 - **#15:** the latest `index_runs` row has a null `finished_at` while the run is going.
 - **#19:** the GitHub Environments' `GEMINI_API_KEY` is the paid ingest key (ADR 0008). The API deploy must give answers a free key from a secret of its own.
 
+## Verification
+
+Checked on 2026-12-11 by /verify-spec, on PR 2 (decision 12). Claude ran the tests, the lint, the marker check, the file list and the `gh` checks. The developer ran plan step 8a on staging with the free key, because it needs the database URL and the key, and pasted the output of each run and SQL check. Claude wrote the SQL and read the results. Step 8b (paid key) hasn't run: it belongs to the docs PR.
+
+- **PR 1:** #36, `feat(ingest): embed chunks with Gemini in batches`, body `Refs #10`, merged on 2026-12-10 as `de0fe68`. CI run [48530186264](https://github.com/chedli-marzo/docs-support-assistant/actions/runs/48530186264) on `1d249b6`: `changes` and `ingest` passed, `api` skipped.
+- **PR 2:** #38, open, `feat(ingest): save embedded chunks and record index runs`. The body starts with `Refs #10` (decision 12). Its head `4a7dafc` is the local `HEAD`, so nothing is unpushed. CI run [48762392032](https://github.com/chedli-marzo/docs-support-assistant/actions/runs/48762392032): `changes` and `ingest` passed, `api` skipped. PR title run [48762392000](https://github.com/chedli-marzo/docs-support-assistant/actions/runs/48762392000): `pr-title` passed. The verification commit runs them again, and they must pass on the last push before the squash merge.
+- **Files:** `git diff --stat develop...HEAD` lists `CLAUDE.md`, `ingest/ingest/run.py`, `save.py`, `store.py`, `ingest/tests/test_run.py`, `test_save.py` and this spec, which are the files plan steps 5 to 7 name. No new dependency.
+- **Tests:** `pytest -v` in `ingest/` gives 67 passed: 16 in `test_embed.py` (PR 1, 10 functions, one with 7 cases), 6 in `test_save.py` and 12 new in `test_run.py` (PR 2, the 18 that step 5 marked), and #9's 33. `grep -rnE 'xfail|test\.fails' ingest/tests` prints nothing. `ruff check .` passes and `ruff format --check .` reports 17 files already formatted.
+- **No real I/O in tests:** Gemini is a `FakeEmbed`, or the real SDK on an `httpx.MockTransport` (`test_embed.py`). The database is a `FakeStore` and a fake `read_db`, and pages come from a `FakeWeb`. No test builds a `Store`, a `psycopg` connection or a real HTTP transport.
+- **SQL before staging:** Claude ran `Store` against a throwaway `pgvector/pgvector:0.8.2-pg17` container with `0001_init.sql` applied (step 7, as done). That isn't rerun here.
+- **Real runs (step 8a, free key, 2026-12-11)**, by the developer from `ingest/` on `feat/010-ingest-save`, with the staging `SUPABASE_DB_URL` and the free key in `ingest/.env`, after the daily reset. The SQL was in the scratchpad, not committed. Staging was empty before: 0 rows in `documents`, `chunks` and `index_runs`.
+  1. **Interrupted run:** `python -m ingest; echo "exit $?"`, stopped with Ctrl+C at 09:26 UTC, once 7 documents were saved:
+
+     ```text
+     ^Csitemap https://docs.n8n.io/sitemap.xml: 1444 pages
+     processed 1443 (unchanged 0, chunked 1443), failed 1, chunks 15829, max tokens 200
+     failed https://docs.n8n.io/connect/n8n-api/models: no main text
+     index run 1: failed, 7 pages, 100 chunks
+     interrupted
+     exit 1
+     ```
+
+     `index_runs` row 1 is `failed` with `interrupted`. Its `created_at` is 09:06:07, which is when the job started, before the sitemap was read. Its `finished_at` is 09:26:06, and it holds 7 pages and 100 chunks. The fetch phase took about 19.5 minutes.
+  2. **A changed page and a stale page**, set up in one SQL transaction:
+     - `https://docs.n8n.io` (id 1, chunks `{1,2,3}`) got `content_hash = 'x'`.
+     - `https://docs.n8n.io/not-a-page` (id 8) was inserted with one chunk (id 101).
+  3. **A run until the daily free limit:** `time python -m ingest; echo "exit $?"`:
+
+     ```text
+     sitemap https://docs.n8n.io/sitemap.xml: 1444 pages
+     processed 1443 (unchanged 6, chunked 1437), failed 1, chunks 15748, max tokens 200
+     failed https://docs.n8n.io/connect/n8n-api/models: no main text
+     index run 2: failed, 76 pages, 995 chunks
+     embedding: HTTP 429 after 6 attempts
+     python3 -m ingest  90.92s user 2.00s system 4% cpu 33:20.62 total
+     exit 1
+     ```
+
+     The SQL checks after the run:
+     - Row 2 is `failed` with `embedding: HTTP 429 after 6 attempts`, `finished_at > created_at`, 76 pages and 995 chunks.
+     - `count(*)` gives 76 `documents` and 995 `chunks`, equal to the row.
+     - No `embedding_v1` is null, and `vector_dims` is 768 for every chunk.
+     - `https://docs.n8n.io` no longer has `'x'` as its hash. Its `updated_at` is 09:56:25, during this run, and its chunks are now `{102,103,104}`.
+     - `not-a-page` has 0 rows, and no chunk is left without its document.
+
+     Why the run stopped where it did:
+     - **The daily limit stopped it.** Run 1 sent 100 texts and this run 9 batches of 100, which is the free tier's 1,000 a day.
+     - **995 chunks** are the 97 kept from run 1's 6 unchanged pages plus 898 saved in this run. The last 2 vectors belonged to a page that wasn't complete yet, so it wasn't saved.
+     - **Per-minute limits were retried.** Nine batches went through in about 13 minutes, at 100 texts a minute, so the per-minute 429s were retried and succeeded.
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| AC1 | ✅ | `test_chunks_are_embedded_in_batches_at_768_dimensions`: 250 texts through `embed_batches` and the real SDK make 3 `batchEmbedContents` POSTs with 100, 100 and 50 requests. Each one is `models/gemini-embedding-2` with `outputDimensionality: 768` and no `taskType`. `test_each_chunk_gets_its_own_vector`: one `Content` per text, and the vectors come back in input order. `test_page_is_saved_once_all_its_chunks_have_vectors`: a page that spans two batches gets vectors 60 to 119, in order. Run level: in `test_unchanged_pages_are_not_embedded`, page `a` is unchanged and the embedder gets exactly the chunks of page `b`. |
+| AC2 | ✅ | `test_rate_limited_batch_is_retried_with_growing_waits`: two 429s, then waits `[2, 4]` and the vectors are returned. `test_page_is_saved_once_all_its_chunks_have_vectors`: after a 429 and a retry, the batch's pages are saved, and `retried=1`. `test_run_fails_after_the_last_attempt`: 6 calls, strictly growing waits that add up to more than 60 s, and `HTTP 429 after 6 attempts`. `test_bad_request_is_not_retried`: 400 makes one call. `test_gemini_errors_are_sorted_into_retried_or_not`: through the SDK, 429, 500, 503 and a timeout are retried, 400, 401 and 403 are not, and no message holds the key. `test_embedding_error_fails_the_run`: the row is closed `failed` with `embedding: HTTP 400`, and the exit code is `1`. **Staging 8a:** run 3 stopped with `embedding: HTTP 429 after 6 attempts` and exit `1`. |
+| AC3 | ✅ | `test_wrong_vector_count_stops_the_run`: `50 texts gave 1 vectors`, and nothing is yielded for that batch. `test_wrong_vector_size_stops_the_run`: `vector of 3072 values, not 768`. `test_embedding_error_saves_no_page_of_that_batch`: a short second batch leaves only page A saved, not B, although 40 of B's vectors came in the first batch. The run's `failed` row follows the same `EmbeddingError` branch that `test_embedding_error_fails_the_run` checks. |
+| AC4 | ✅ | `test_page_is_saved_once_all_its_chunks_have_vectors`: each page is saved once, after its last vector, with its `fetched_at`, its chunk contents and their vectors in order. `Store.save_page` runs the upsert (`updated_at = now()`), the chunk delete and the inserts inside one `conn.transaction()`. `INSERT_CHUNK` leaves out `embedding_v2`, so it stays null. **Staging 8a:** the counts match the row, no vector is null, every vector has 768 values, and the changed page got new chunk ids. The full-index check is in the later PR (Gaps). |
+| AC5 | ✅ | `test_stop_keeps_pages_saved_before`: a 400 on batch 2 leaves A saved, and B and C are never written. `test_pages_not_saved_are_left_as_stored`: a write error on B leaves A saved, and C is never written. `test_failed_page_keeps_its_rows`: a page whose fetch failed isn't saved, touched or deleted. `test_unchanged_page_only_gets_fetched_at`: `touch([a])`, and only `b` is saved. With `test_unchanged_pages_are_not_embedded`, Gemini is never called for the unchanged page. **Staging 8a:** run 3's `unchanged 6` is the 7 pages that the interrupted run saved, less the changed home page, which got new chunk ids. The 76 pages saved before the daily limit stayed saved. |
+| AC6 | ✅ | `test_pages_that_left_the_sitemap_are_deleted`: `delete_missing([a])` runs after the sitemap fetch, the stored `old` is deleted, and the summary has `deleted 1 pages, …`. `test_sitemap_error_deletes_nothing`: no `delete_missing`. **Staging 8a:** the `not-a-page` row and its chunk are gone. |
+| AC7 | ✅ | `test_run_row_is_opened_before_the_sitemap_and_closed_with_counts`: `open_run(base_url)` is the first event and the sitemap fetch the second. The run ends with `close_run(7, "succeeded", None)` then `close`, prints `index run 7: succeeded, 5 pages, 40 chunks` and exits `0`. The schema defaults `status` to `running`, and `CLOSE_RUN` sets `finished_at = now()` and the `count(*)` counts. **Staging 8a:** row 1's `created_at` is the job's start, 19 minutes before its first save. Both rows have `finished_at > created_at`, and row 2's counts match `count(*)`, but on `failed` rows. The `succeeded` row on staging is in the later PR (Gaps). |
+| AC8 | ✅ | `test_too_many_failed_pages_fail_the_run`: 2 of 11 gives `failed` with `2 of 11 pages failed (over 10%)`. `test_failures_at_the_threshold_still_succeed`: 1 of 10 succeeds, and so does `test_failed_page_keeps_its_rows` through `main`, with exit `0`. `test_sitemap_error_fails_the_run`: one stderr line, `sitemap: can't read …: HTTP 503`. `test_embedding_error_fails_the_run` and `test_database_write_error_fails_the_run`: `database: OperationalError`. `test_unset_gemini_key_stops_before_writing`: `GEMINI_API_KEY is not set`, and the store gets no call at all. `test_errors_never_show_secrets`: a store error that quotes the DB URL and the key, and none of their parts in stdout, stderr or the row's `error`. `test_interrupt_closes_the_run_as_failed`: `KeyboardInterrupt` during a save closes the row `failed` with `interrupted` and exits `1`. Each of these exits `1` with `close_run(…, "failed", …)`. **Staging 8a:** the interrupted run and the run stopped by the daily limit were each closed `failed`, with a `finished_at` and exit `1`. Neither output holds any part of the database URL or the key. |
+| AC9 | ⏳ later PR | Step 8b.2, the sample questions, needs the paid key (decision 12). |
+| AC10 | ⏳ later PR | Step 8b.3, a second run right after the full run (decision 12). |
+
+**Gaps:**
+
+- **Step 8b, planned for the docs PR (decision 12, plan step 10).** It covers AC4 and AC7 on a full run that ends `succeeded`, AC9 and AC10. Owner: the developer, once the paid key is in `ingest/.env`. From `ingest/`: `time python -m ingest`, then the sample-question script (Claude writes it in the scratchpad), then `python -m ingest` again. Then `/verify-spec 10` on `docs/010-ingest-full-run`.
+
+**Deviations from the plan:**
+
+- **Stale pages are deleted after the fetch phase**, not straight after the sitemap as Interface step 3 lists it. Plan step 7 chose this so the work connection opens only after the 12-minute fetch phase, and never sits idle. AC6 still holds: the delete follows the sitemap read, and a run that stops before it deletes nothing.
+- **Tests added beyond the test plan:** `test_document_text_has_the_documented_format`, `test_gemini_errors_are_sorted_into_retried_or_not` and `test_embedding_error_saves_no_page_of_that_batch` (in the plan), `test_calls_time_out_after_60_seconds` (step 3) and `test_embedding_error_fails_the_run` (step 5).
+- **Narrower than the plan:** `test_bad_request_is_not_retried` checks only 400. The plan said 400, 401 and 403. 401 and 403 rest on `test_gemini_errors_are_sorted_into_retried_or_not`, which maps them to `retry=False`, the same branch. 502 and 504 are in `RETRY_CODES` but no test case uses them. The over-10% rule is tested on `run_status` alone, not through `main`, as step 5 planned.
+- **Behaviour added:** a page with no chunk is saved without waiting for a vector (step 6). `Settings` defaults both variables to an empty `SecretStr`, and errors while opening or closing the run's row become `database: <class name>` in `main` (step 7, as done).
+- **Commits:** each PR's `Tests approved` Status line landed one step late, in steps 3 and 6. `4a7dafc` merges `develop` into the branch to bring in #37, and the squash merge folds it.
+- **Found on staging:**
+  - The `deleted … saved … embedded … in … requests (… retried)` line prints only when `save_pages` returns, so both 8a runs, which stopped, skipped it. The spec shows the line only on a successful run. Printing it on a stop as well would need a change outside this spec, which is the developer's call.
+  - The fetch phase took about 20 minutes, not the 12 of #9's run, and run 3 took 33:20 in all. The Notes for #11 assume about 12 minutes.
+- **No `page.html`:** the page template came with #37, after this spec was drafted, so `specs/010-ingest-embeddings/` holds only `spec.md`. Spec 009 has no page either.
+
 ## Done when
 
-- [ ] PR 1: AC1 to AC3 have passing tests at the embedder level, lint passes, PR into `develop` with `Refs #10`
-- [ ] PR 2: AC4 to AC10 and the run-level half of AC1 to AC3 have passing tests or staging evidence, lint passes
-- [ ] `/verify-spec` shows no gaps
-- [ ] PR 2 into `develop` with `Closes #10`
+- [x] PR 1: AC1 to AC3 have passing tests at the embedder level, lint passes, PR into `develop` with `Refs #10` (#36)
+- [x] PR 2: AC4 to AC10 and the run-level half of AC1 to AC3 have passing tests, 8a's evidence is recorded, lint passes, PR into `develop` with `Refs #10` (#38)
+- [ ] 8b's evidence (paid key) recorded, and `/verify-spec` shows no gaps
+- [ ] The docs PR into `develop` with `Closes #10`
