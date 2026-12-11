@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Spec 012 explained</title>
+<style>
+/* Design tokens: shared by every spec page. Do not change per spec. */
+:root{
+  --bg-canvas:#f8fafc;--bg-surface:#ffffff;--bg-subtle:#f1f5f9;--bg-code:#0f172a;
+  --text-primary:#0f172a;--text-secondary:#334155;--text-muted:#64748b;--text-inverse:#f8fafc;
+  --border-light:#e2e8f0;--border-strong:#cbd5e1;
+  --shadow-sm:0 1px 2px rgba(15,23,42,.05);
+  --sec-overview:#2563eb;--sec-overview-bg:#eff6ff;
+  --sec-data:#7c3aed;--sec-data-bg:#f5f3ff;
+  --sec-plan:#d97706;--sec-plan-bg:#fffbeb;
+  --sec-criteria:#059669;--sec-criteria-bg:#ecfdf5;
+  --sec-decisions:#0891b2;--sec-decisions-bg:#ecfeff;
+  --sec-next:#db2777;--sec-next-bg:#fdf2f8;
+  --lock:#dc2626;--lock-bg:#fef2f2;
+  --status-approved-bg:#dcfce7;--status-approved-fg:#166534;
+  --status-draft-bg:#fef3c7;--status-draft-fg:#92400e;
+  --status-blocked-bg:#fee2e2;--status-blocked-fg:#991b1b;
+  --radius-sm:6px;--radius-md:10px;--radius-lg:14px;--radius-pill:9999px;
+  --font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --font-mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono",monospace;
+}
+*,*::before,*::after{box-sizing:border-box;min-width:0}
+body{margin:0;font-family:var(--font-sans);font-size:16px;line-height:1.65;color:var(--text-primary);background:var(--bg-canvas);-webkit-font-smoothing:antialiased;overflow-x:clip}
+.app-shell{display:grid;grid-template-columns:270px minmax(0,1fr);min-height:100vh;max-width:1360px;margin:0 auto}
+/* Sidebar */
+.sidebar{background:var(--bg-surface);border-right:1px solid var(--border-light);padding:1.75rem 1.25rem;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;justify-content:space-between;overflow-y:auto}
+.brand-tag{font-size:.8rem;font-weight:600;color:var(--text-muted);margin-bottom:.35rem}
+.sidebar-title{font-size:1.05rem;font-weight:700;margin:0 0 1.5rem;line-height:1.35}
+.nav-list{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:.4rem}
+.nav-item-btn{width:100%;min-height:44px;appearance:none;background:transparent;border:1px solid transparent;border-radius:var(--radius-md);padding:.65rem .85rem;text-align:left;cursor:pointer;display:flex;align-items:center;gap:.7rem;font:600 .92rem var(--font-sans);color:var(--text-secondary);transition:background .15s ease}
+.nav-item-btn:hover{background:var(--bg-subtle);color:var(--text-primary)}
+.nav-item-btn:focus-visible,.btn-nav:focus-visible{outline:2px solid var(--sec-overview);outline-offset:2px}
+.nav-item-btn.active{background:var(--bg-subtle);color:var(--text-primary);border-color:var(--border-strong);box-shadow:var(--shadow-sm)}
+.nav-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.sidebar-footer{padding-top:1.25rem;border-top:1px solid var(--border-light);font-size:.82rem;color:var(--text-muted)}
+.kbd{display:inline-block;padding:.1rem .4rem;font:.72rem var(--font-mono);background:var(--bg-subtle);border:1px solid var(--border-strong);border-radius:4px;color:var(--text-primary)}
+/* Main and header */
+.main-area{padding:2rem 2.75rem 4rem;max-width:960px;width:100%}
+.spec-header{background:var(--bg-surface);border:1px solid var(--border-light);border-radius:var(--radius-lg);padding:1.5rem 1.75rem;margin-bottom:1.75rem;box-shadow:var(--shadow-sm)}
+.spec-eyebrow{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem;margin-bottom:.6rem}
+.spec-id{font:700 .82rem var(--font-mono);color:var(--sec-overview);background:var(--sec-overview-bg);padding:.2rem .6rem;border-radius:var(--radius-sm)}
+.status-pill{display:inline-flex;align-items:center;gap:.4rem;font-size:.82rem;font-weight:700;padding:.22rem .75rem;border-radius:var(--radius-pill);white-space:nowrap}
+.status-approved{background:var(--status-approved-bg);color:var(--status-approved-fg)}
+.status-draft{background:var(--status-draft-bg);color:var(--status-draft-fg)}
+.status-blocked{background:var(--status-blocked-bg);color:var(--status-blocked-fg)}
+.spec-title{font-size:clamp(1.5rem,3vw,1.9rem);font-weight:800;margin:0 0 .6rem;letter-spacing:-.015em;line-height:1.2;text-wrap:balance}
+.lead{font-size:1.05rem;color:var(--text-secondary);margin:0 0 .9rem}
+.meta-strip{display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;font-size:.88rem;color:var(--text-muted);padding-top:.85rem;border-top:1px solid var(--border-light)}
+.meta-strip strong{color:var(--text-primary)}
+/* Pages */
+.spec-page{display:none;animation:pageEnter .2s ease-out}
+.spec-page.active{display:block}
+@keyframes pageEnter{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.spec-page{animation:none}}
+.section-banner{display:flex;align-items:center;flex-wrap:wrap;gap:.75rem;padding:.85rem 1.15rem;border-radius:var(--radius-md);margin-bottom:1.5rem;border-left:5px solid currentColor}
+.section-banner h2{margin:0;font-size:1.25rem;font-weight:700;color:var(--text-primary)}
+.section-banner .sec-tag{font:700 .78rem var(--font-mono);padding:.15rem .55rem;border-radius:var(--radius-sm);background:rgba(255,255,255,.85)}
+.theme-overview{color:var(--sec-overview);background:var(--sec-overview-bg)}
+.theme-data{color:var(--sec-data);background:var(--sec-data-bg)}
+.theme-plan{color:var(--sec-plan);background:var(--sec-plan-bg)}
+.theme-criteria{color:var(--sec-criteria);background:var(--sec-criteria-bg)}
+.theme-decisions{color:var(--sec-decisions);background:var(--sec-decisions-bg)}
+.theme-next{color:var(--sec-next);background:var(--sec-next-bg)}
+/* Components */
+.card{background:var(--bg-surface);border:1px solid var(--border-light);border-radius:var(--radius-md);padding:1.35rem 1.5rem;margin-bottom:1.25rem;box-shadow:var(--shadow-sm)}
+.card-title{font-size:1.08rem;font-weight:700;margin:0 0 .75rem}
+.grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.25rem;margin-bottom:1.25rem}
+.grid-2>.card{margin-bottom:0}
+.scope-card-in{border-top:3px solid var(--sec-criteria)}
+.scope-card-out{border-top:3px solid var(--text-muted);background:#fcfcfd}
+.callout{padding:1rem 1.2rem;border-radius:var(--radius-md);border-left:4px solid var(--sec-overview);background:var(--sec-overview-bg);margin:1rem 0;font-size:.95rem}
+.callout-warn{border-left-color:var(--lock);background:var(--lock-bg)}
+.callout-title{font-weight:700;display:block;margin-bottom:.25rem}
+/* The picture: an everyday analogy as 2 to 4 stations */
+.stations{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;position:relative}
+.stations::before{content:"";position:absolute;left:12%;right:12%;top:70px;height:6px;border-radius:3px;background:var(--border-strong)}
+.station{position:relative;background:var(--bg-surface);border:1px solid var(--border-light);border-radius:var(--radius-md);padding:1rem;text-align:center}
+.station svg{width:120px;height:140px;display:block;margin:0 auto .5rem}
+.station .tag{display:inline-block;font-size:.8rem;font-weight:700;border-radius:var(--radius-sm);padding:.1rem .55rem;margin-bottom:.35rem}
+.station.lock .tag{background:var(--lock-bg);color:var(--lock)}
+.station.data .tag{background:var(--sec-overview-bg);color:var(--sec-overview)}
+.station h3{font-size:1rem;margin:0 0 .3rem}
+.station p{font-size:.92rem;margin:0;color:var(--text-secondary)}
+.staff{margin:1rem 0 0;border:1px dashed var(--border-strong);border-radius:var(--radius-md);padding:.75rem 1rem;font-size:.95rem;text-align:center;background:var(--bg-surface)}
+/* Words to know */
+.terms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+.term{background:var(--bg-surface);border:1px solid var(--border-light);border-left:4px solid var(--sec-data);border-radius:var(--radius-md);padding:1rem 1.2rem}
+.term b{display:block;font-size:1.02rem;margin-bottom:.25rem}
+.term p{margin:0;font-size:.95rem}
+.term .like{display:block;margin-top:.4rem;color:var(--sec-data);font-size:.92rem}
+/* Steps */
+.step-list{list-style:none;padding:0;margin:0;position:relative}
+.step-list::before{content:"";position:absolute;left:15px;top:8px;bottom:8px;width:2px;background:var(--border-strong)}
+.step-card{position:relative;padding-left:2.75rem;margin-bottom:1rem}
+.step-card .card{margin-bottom:0}
+.step-marker{position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--bg-surface);border:2px solid var(--sec-plan);color:var(--sec-plan);font:700 .8rem var(--font-mono);display:flex;align-items:center;justify-content:center;z-index:1}
+.who{display:inline-block;font-size:.8rem;font-weight:600;color:var(--text-muted);background:var(--bg-subtle);padding:.05rem .5rem;border-radius:var(--radius-pill);margin-left:.25rem;white-space:nowrap}
+/* Checks */
+.tally{display:flex;align-items:baseline;gap:.6rem;margin-bottom:1rem}
+.tally b{font-size:2.4rem;line-height:1;color:var(--sec-criteria)}
+.bar{height:10px;border-radius:5px;background:var(--bg-subtle);overflow:hidden;margin-bottom:1.25rem}
+.bar i{display:block;height:100%;background:var(--sec-criteria)}
+.table-wrap{overflow-x:auto;border:1px solid var(--border-light);border-radius:var(--radius-md);background:var(--bg-surface);margin:1rem 0 1.25rem}
+table{width:100%;border-collapse:collapse;font-size:.93rem;text-align:left}
+th,td{padding:.75rem 1rem;border-bottom:1px solid var(--border-light);vertical-align:top}
+th{background:var(--bg-subtle);font-weight:700;white-space:nowrap}
+tr:last-child td{border-bottom:none}
+.res{white-space:nowrap;font-weight:700;font-size:.82rem;padding:.15rem .6rem;border-radius:var(--radius-pill)}
+.res.pass{background:var(--status-approved-bg);color:var(--status-approved-fg)}
+.res.fail{background:var(--status-blocked-bg);color:var(--status-blocked-fg)}
+.res.todo{background:var(--status-draft-bg);color:var(--status-draft-fg)}
+.ac{font:700 .78rem var(--font-mono);color:var(--sec-criteria)}
+p{margin:0 0 .85rem}p:last-child{margin-bottom:0}
+ul,ol{margin:0 0 .85rem;padding-left:1.35rem}li{margin-bottom:.45rem}
+code{font-family:var(--font-mono);font-size:.85em;background:var(--bg-subtle);color:#be185d;padding:.12rem .38rem;border-radius:4px;border:1px solid var(--border-light);overflow-wrap:anywhere}
+/* Pager */
+.page-nav-bar{display:flex;justify-content:space-between;align-items:center;gap:.75rem;margin-top:2.5rem;padding-top:1.25rem;border-top:1px solid var(--border-strong)}
+.btn-nav{appearance:none;min-height:44px;background:var(--bg-surface);border:1px solid var(--border-strong);color:var(--text-primary);padding:.6rem 1.1rem;border-radius:var(--radius-md);font:600 .9rem var(--font-sans);cursor:pointer;box-shadow:var(--shadow-sm)}
+.btn-nav:hover:not(:disabled){border-color:var(--sec-overview);color:var(--sec-overview)}
+.btn-nav:disabled{opacity:.4;cursor:not-allowed}
+#page-status{font-size:.85rem;color:var(--text-muted);font-weight:600;white-space:nowrap}
+footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
+@media (max-width:860px){
+  .app-shell{grid-template-columns:minmax(0,1fr)}
+  .sidebar{position:static;height:auto;border-right:none;border-bottom:1px solid var(--border-light);padding:1.25rem 1rem}
+  .sidebar-footer{display:none}
+  .nav-list{flex-direction:row;flex-wrap:wrap}
+  .nav-item-btn{width:auto}
+  .grid-2,.terms{grid-template-columns:minmax(0,1fr)}
+  .main-area{padding:1.5rem 1rem 3rem}
+}
+@media (max-width:640px){
+  .stations{grid-template-columns:minmax(0,1fr)}
+  .stations::before{left:50%;right:auto;width:6px;height:auto;top:0;bottom:0;margin-left:-3px}
+  .stack thead{display:none}
+  .stack tr{display:grid;padding:.6rem .8rem;border-bottom:1px solid var(--border-light)}
+  .stack td{border:0;padding:.2rem 0}
+  .stack td::before{content:attr(data-l);display:block;font-size:.78rem;font-weight:600;color:var(--text-muted)}
+  .btn-nav{padding:.6rem .8rem}
+  .btn-nav span{display:none}
+}
+@media print{
+  .sidebar,.page-nav-bar{display:none!important}
+  .app-shell{display:block}
+  .spec-page{display:block!important;page-break-after:always}
+}
+</style>
+</head>
+<body>
+<div class="app-shell">
+
+<aside class="sidebar">
+  <div>
+    <div class="brand-tag">Project 1 · Docs support assistant</div>
+    <h2 class="sidebar-title">Spec 012: Stream an answer to the asker's question, with 1 to 3 links to the docs</h2>
+    <nav aria-label="Sections">
+      <ul class="nav-list">
+        <li><button class="nav-item-btn active" data-target="0" id="nav-0"><span class="nav-dot" style="background:var(--sec-overview)"></span>The big picture</button></li>
+        <li><button class="nav-item-btn" data-target="1" id="nav-1"><span class="nav-dot" style="background:var(--sec-data)"></span>Words to know</button></li>
+        <li><button class="nav-item-btn" data-target="2" id="nav-2"><span class="nav-dot" style="background:var(--sec-plan)"></span>What we did</button></li>
+        <li><button class="nav-item-btn" data-target="3" id="nav-3"><span class="nav-dot" style="background:var(--sec-criteria)"></span>How we checked</button></li>
+        <li><button class="nav-item-btn" data-target="4" id="nav-4"><span class="nav-dot" style="background:var(--sec-decisions)"></span>Surprises and decisions</button></li>
+        <li><button class="nav-item-btn" data-target="5" id="nav-5"><span class="nav-dot" style="background:var(--sec-next)"></span>What comes next</button></li>
+      </ul>
+    </nav>
+  </div>
+  <div class="sidebar-footer">Move between sections with <span class="kbd">&larr;</span> <span class="kbd">&rarr;</span> or click one. Printing shows every section.</div>
+</aside>
+
+<div class="main-area">
+  <header class="spec-header">
+    <div class="spec-eyebrow">
+      <span class="spec-id">Spec 012</span>
+      <span class="status-pill status-draft">Spec approved · 2026-12-11</span>
+    </div>
+    <h1 class="spec-title">Stream an answer to the asker's question, with 1 to 3 links to the docs</h1>
+    <p class="lead">Today the n8n docs sit in staging's database as embedded chunks (#10), but nothing reads them yet: there is no web app and no ask route. This ticket creates <code>web/</code>, a Next.js app with a chat page and <code>POST /api/ask</code>. The route finds the 5 chunks closest to the question and streams Gemini's answer from them, with 1 to 3 links that open the docs at the right heading. Each question is saved to <code>questions</code>, so the asker can rate it (#14) and the admin can review it (#16).</p>
+    <div class="meta-strip">
+      <span><strong>Ticket:</strong> #12</span>
+      <span><strong>Milestone:</strong> M3</span>
+      <span><strong>Code:</strong> new <code>web/</code> folder, staging Supabase project</span>
+      <span><strong>Pull request:</strong> not opened yet</span>
+    </div>
+  </header>
+
+  <section class="spec-page active" data-page="0" id="sec-0">
+    <div class="section-banner theme-overview"><span class="sec-tag">Section 1</span><h2>The big picture: a librarian at the help desk</h2></div>
+    <div class="card">
+      <p>An asker types a question and should get a short answer they can check against the docs. The chat page sends the question to <code>POST /api/ask</code>, which refuses a blank one or one over 1,000 characters. Then picture a librarian at a help desk: they pull the 5 index cards closest to the question, answer aloud reading only from those cards, hand over up to 3 of them, and write the question in the logbook.</p>
+      <div class="stations">
+        <div class="station data">
+          <svg viewBox="0 0 120 140" aria-hidden="true"><rect x="32" y="26" width="40" height="44" rx="3" fill="var(--bg-surface)" stroke="var(--sec-overview)" stroke-width="3"/><rect x="42" y="34" width="40" height="40" rx="3" fill="var(--bg-surface)" stroke="var(--sec-overview)" stroke-width="3"/><rect x="52" y="42" width="40" height="36" rx="3" fill="var(--sec-overview-bg)" stroke="var(--sec-overview)" stroke-width="3"/><rect x="20" y="66" width="80" height="54" rx="5" fill="var(--sec-overview-bg)" stroke="var(--sec-overview)" stroke-width="4"/><rect x="48" y="86" width="24" height="7" rx="3.5" fill="var(--sec-overview)"/><rect x="14" y="130" width="92" height="5" rx="2.5" fill="var(--border-strong)"/></svg>
+          <span class="tag">The card drawer</span>
+          <h3><code>gemini-embedding-2</code> and <code>match_chunks</code></h3>
+          <p>The question becomes 768 numbers, and the database returns the 5 chunks closest to them. Like a librarian pulling the 5 index cards nearest the question.</p>
+        </div>
+        <div class="station lock">
+          <svg viewBox="0 0 120 140" aria-hidden="true"><path d="M22 20 h76 a8 8 0 0 1 8 8 v40 a8 8 0 0 1 -8 8 h-50 l-14 12 v-12 h-12 a8 8 0 0 1 -8 -8 v-40 a8 8 0 0 1 8 -8 z" fill="var(--lock-bg)" stroke="var(--lock)" stroke-width="4" stroke-linejoin="round"/><rect x="28" y="34" width="56" height="5" rx="2.5" fill="var(--lock)"/><rect x="28" y="48" width="44" height="5" rx="2.5" fill="var(--lock)"/><path d="M66 106 v-6 a8 8 0 0 1 16 0 v6" fill="none" stroke="var(--lock)" stroke-width="4"/><rect x="62" y="104" width="24" height="18" rx="3" fill="var(--lock)"/><rect x="14" y="130" width="92" height="5" rx="2.5" fill="var(--border-strong)"/></svg>
+          <span class="tag">Only these cards</span>
+          <h3>Gemini, streamed</h3>
+          <p>The model named by <code>GEMINI_MODEL</code> answers only from those 5 chunks, word by word, and up to 3 of them become links. Like reading aloud from the cards on the desk, then handing them over.</p>
+        </div>
+        <div class="station data">
+          <svg viewBox="0 0 120 140" aria-hidden="true"><path d="M60 34 C48 26 30 26 18 30 V112 C30 108 48 108 60 116 Z" fill="var(--sec-overview-bg)" stroke="var(--sec-overview)" stroke-width="4" stroke-linejoin="round"/><path d="M60 34 C72 26 90 26 102 30 V112 C90 108 72 108 60 116 Z" fill="var(--bg-surface)" stroke="var(--sec-overview)" stroke-width="4" stroke-linejoin="round"/><rect x="68" y="44" width="26" height="4" rx="2" fill="var(--sec-overview)"/><rect x="68" y="58" width="26" height="4" rx="2" fill="var(--sec-overview)"/><rect x="68" y="72" width="20" height="4" rx="2" fill="var(--sec-overview)"/><path d="M70 92 l6 6 l12 -14" fill="none" stroke="var(--sec-overview)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><rect x="14" y="130" width="92" height="5" rx="2.5" fill="var(--border-strong)"/></svg>
+          <span class="tag">The logbook</span>
+          <h3><code>questions</code></h3>
+          <p>One row per answered question: the answer, its links, the best score, the time to the first word, the tokens and the model. Like a librarian noting each question asked.</p>
+        </div>
+      </div>
+      <p class="staff">Two limits for now. Until #13, every question reaches Gemini, even when the closest chunks are a poor match: the "I don't know" gate comes with #13. And while staging's index fills (until about 2026-12-26), a day's ingest run can use the whole free embedding quota, so questions fail with a <code>502</code> on that day.</p>
+    </div>
+    <div class="card">
+      <h3 class="card-title">What this ticket touches</h3>
+      <div class="table-wrap" style="margin:0">
+        <table class="stack">
+          <thead><tr><th>Name</th><th>What it is</th></tr></thead>
+          <tbody>
+            <tr><td data-l="Name"><code>web/</code></td><td data-l="What it is">New. The Next.js app, in TypeScript. Its pure logic lives in <code>web/lib/</code>.</td></tr>
+            <tr><td data-l="Name"><code>/</code></td><td data-l="What it is">New. The chat page: a question box, the answer as it streams, and the links.</td></tr>
+            <tr><td data-l="Name"><code>POST /api/ask</code></td><td data-l="What it is">New. The route that embeds the question, searches, streams the answer and saves the row. Its shape was fixed in architecture §5 (#7).</td></tr>
+            <tr><td data-l="Name"><code>db/migrations/0002_match_chunks.sql</code></td><td data-l="What it is">New. The <code>match_chunks</code> search function, and the rights the server key needs. The publishable key can't call it.</td></tr>
+            <tr><td data-l="Name"><code>chunks</code>, <code>documents</code></td><td data-l="What it is">Read. The pieces of docs pages with their vectors, and the page URLs.</td></tr>
+            <tr><td data-l="Name"><code>questions</code></td><td data-l="What it is">Written. One row per answered question.</td></tr>
+            <tr><td data-l="Name"><code>GEMINI_MODEL</code>, <code>GEMINI_API_KEY</code>, <code>SUPABASE_SECRET_KEY</code>, <code>NEXT_PUBLIC_SUPABASE_URL</code></td><td data-l="What it is">Env variables already in <code>web/.env.example</code> (#4). None is new.</td></tr>
+            <tr><td data-l="Name"><code>.github/workflows/ci.yml</code></td><td data-l="What it is">Gets a <code>web</code> job: lint, type check and tests on every PR that changes <code>web/</code>.</td></tr>
+            <tr><td data-l="Name"><code>CLAUDE.md</code></td><td data-l="What it is">Gets the <code>web/</code> commands and the TypeScript test-first marker.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card">
+      <h3 class="card-title">Why it matters</h3>
+      <p>This is the first thing an asker can use: the M3 milestone's chat. Every other M3 story builds on this route and page.</p>
+      <ul>
+        <li><strong>#13, "I don't know":</strong> adds its threshold check between the search and the model call, and its own state on the page.</li>
+        <li><strong>#14, ratings:</strong> sends the <code>question_id</code> this route streams first, and rates the row it saved.</li>
+        <li><strong>#16, admin questions:</strong> lists the rows this route writes, with their links and scores.</li>
+        <li><strong>#18, rate limit:</strong> adds its check at the start of this route.</li>
+        <li><strong>#19, deploy:</strong> puts <code>web/</code> on Vercel.</li>
+        <li><strong>The M4 eval:</strong> scores the assistant by calling <code>/api/ask</code>.</li>
+      </ul>
+    </div>
+    <div class="grid-2">
+      <div class="card scope-card-in">
+        <h3 class="card-title">Done in this ticket</h3>
+        <ul>
+          <li>Create <code>web/</code>, a Next.js app with the chat page at <code>/</code>, so an asker has somewhere to type.</li>
+          <li>Add <code>POST /api/ask</code>: checks the question, embeds it, finds the 5 closest chunks, streams the answer and saves the <code>questions</code> row, so answers come only from the docs.</li>
+          <li>Pick 1 to 3 links from those chunks, each pointing to its page and heading, so the asker can check the answer.</li>
+          <li>Add <code>db/migrations/0002_match_chunks.sql</code>, so the server can search and save while the public key still can't.</li>
+          <li>Add the <code>web</code> CI job and its required check, so every <code>web/</code> PR is linted and tested.</li>
+          <li>Add the <code>web/</code> commands to <code>CLAUDE.md</code>, and update architecture §5 only if the installed AI SDK names its stream parts differently.</li>
+        </ul>
+      </div>
+      <div class="card scope-card-out">
+        <h3 class="card-title">Left out on purpose</h3>
+        <ul>
+          <li>The similarity threshold and "I don't know": #13, decision 2.</li>
+          <li>Thumbs up and down: #14.</li>
+          <li>The per-visitor limit and its <code>429</code>: #18.</li>
+          <li>Deploying to Vercel: #19.</li>
+          <li>The fallback model: a separate ticket the architecture asks for before M3, decision 3.</li>
+          <li>The admin page: #15 to #17.</li>
+          <li>Follow-up questions with context: each question is answered alone, and nothing is kept after a reload.</li>
+          <li>FastAPI and MiniLM: v2.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="spec-page" data-page="1" id="sec-1">
+    <div class="section-banner theme-data"><span class="sec-tag">Section 2</span><h2>Words to know</h2></div>
+    <div class="terms">
+      <div class="term"><b>Chunk</b><p>A piece of one docs page of about 200 tokens, a row in <code>chunks</code>. Its <code>content</code> starts with a <code>&lt;page title&gt; &gt; &lt;heading&gt;</code> line, and <code>heading_anchor</code> names the heading it sits under.</p><span class="like">Like one index card in a library drawer.</span></div>
+      <div class="term"><b>Embedding</b><p>768 numbers that stand for a text's meaning. <code>gemini-embedding-2</code> makes them for each chunk (<code>chunks.embedding_v1</code>, #10) and, in this ticket, for the question, sent as <code>task: search result | query: …</code>.</p><span class="like">Like a postcode for meaning: nearby codes, nearby topics.</span></div>
+      <div class="term"><b>Similarity</b><p><code>1 - (embedding_v1 &lt;=&gt; query)</code>, from 0 to 1. <code>match_chunks</code> returns the 5 chunks with the highest. The best one is saved as <code>best_score</code>.</p><span class="like">Like ranking the cards by how close their postcode is to the question's.</span></div>
+      <div class="term"><b>Stream</b><p>The answer arrives in parts, as <code>data:</code> lines: <code>start</code>, many <code>text-delta</code>, the <code>source-url</code> links, then <code>finish</code>. The page reads them with the AI SDK's <code>useChat</code>.</p><span class="like">Like live subtitles that appear while someone speaks.</span></div>
+      <div class="term"><b>Heading anchor</b><p>The part of a link after <code>#</code>, such as <code>#retry</code>. Each link is <code>documents.url</code> plus the chunk's <code>heading_anchor</code>, so the browser jumps to that heading.</p><span class="like">Like a bookmark slipped in at the right section.</span></div>
+      <div class="term"><b><code>question_id</code></b><p>The UUID of the <code>questions</code> row, sent in the stream's first part. #14 sends it back with a rating.</p><span class="like">Like a ticket number at a counter, quoted later to give feedback.</span></div>
+    </div>
+  </section>
+
+  <section class="spec-page" data-page="2" id="sec-2">
+    <div class="section-banner theme-plan"><span class="sec-tag">Section 3</span><h2>What we did, step by step</h2></div>
+    <ol class="step-list">
+      <li class="step-card"><span class="step-marker">1</span><div class="card"><h3 class="card-title">The plan comes next</h3><p>Once this spec is approved, <code>/plan-from-spec 12</code> turns it into numbered steps, each tied to a criterion. When the work is done, <code>/spec-page</code> fills this section with what happened. <span class="who">Claude</span></p></div></li>
+    </ol>
+  </section>
+
+  <section class="spec-page" data-page="3" id="sec-3">
+    <div class="section-banner theme-criteria"><span class="sec-tag">Section 4</span><h2>How we checked it</h2></div>
+    <div class="card">
+      <div class="tally"><b>0 of 12</b><span>checks passed</span></div>
+      <div class="bar"><i style="width:0%"></i></div>
+      <p>The route and the page are tested with Vitest, with fakes in place of Gemini and Supabase, so no test uses the free quota. The search function, the CI job and a real run against staging are checked with evidence, recorded in the spec.</p>
+    </div>
+    <div class="table-wrap">
+      <table class="stack">
+        <thead><tr><th>What we wanted</th><th>How we proved it</th><th>Result</th></tr></thead>
+        <tbody>
+          <tr><td data-l="What we wanted"><span class="ac">AC1</span> The page sends the question and shows the answer growing as it streams. Send is off while it streams and for a blank question.</td><td data-l="How we proved it">Planned: <code>chat page streams the answer as it arrives</code>, <code>chat page sends only the question</code>, <code>send is disabled while streaming and for a blank question</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC2</span> The page shows 1 to 3 links to the right headings, none when there are none, and any error message.</td><td data-l="How we proved it">Planned: <code>chat page shows each source as a link to its heading</code>, <code>chat page shows no sources list without sources</code>, <code>chat page shows the error and lets the asker retry</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC3</span> The question is embedded once, as a search query at 768 numbers, and the 5 closest chunks are fetched.</td><td data-l="How we proved it">Planned: <code>embeds the question as a search query at 768 dimensions</code>, <code>searches for the 5 closest chunks</code>, <code>answers from fewer than 5 chunks</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC4</span> Gemini gets only those chunks and the question, and is told to answer only from them.</td><td data-l="How we proved it">Planned: <code>prompt holds only the retrieved chunks, best first, and the question</code>, <code>prompt tells the model to answer only from the chunks</code>, <code>calls the model named by GEMINI_MODEL once</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC5</span> The stream has the shape architecture §5 fixed: <code>question_id</code> first, then the text, the links and <code>finish</code>.</td><td data-l="How we proved it">Planned: <code>streams start with question_id, then text, sources and finish</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC6</span> The links are the best chunks' headings, without repeats, at most 3, and none when no chunk was found.</td><td data-l="How we proved it">Planned: <code>picks up to 3 distinct heading links, best first</code>, <code>links to the page top when a chunk has no anchor</code>, <code>takes the source title from the chunk's first line</code>, <code>streams no source when no chunk is found</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC7</span> Each answered question is saved with its answer, links, best score, time to first word, tokens and model, before the stream ends.</td><td data-l="How we proved it">Planned: <code>saves the question with answer, sources, score, latency, tokens and model</code>, <code>saves the row before finish</code>, <code>saves a null best score when no chunk is found</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC8</span> A bad request gets a <code>400</code>, and nothing is embedded, asked or saved.</td><td data-l="How we proved it">Planned: <code>rejects a bad body with 400 and calls nothing</code>, <code>accepts 1,000 characters and ignores unknown fields</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC9</span> Failures give a <code>502</code>, a <code>500</code> or an error part, save no row and leak no secret.</td><td data-l="How we proved it">Planned: <code>returns 502 when the embedding fails</code>, <code>returns 500 when the search fails</code>, <code>returns 502 when the model fails before its first text</code>, <code>ends with an error part when the model stops mid-answer</code>, <code>saves no row when a request fails</code>, <code>error bodies and logs hold no secret</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC10</span> <code>match_chunks</code> returns the 5 closest embedded chunks, only the server key can call it, and the migration can run twice.</td><td data-l="How we proved it">Planned: <code>match_chunks_returns_top_5</code>. Two runs in a throwaway database with known vectors, then the privilege checks again on staging.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC11</span> Every PR that changes <code>web/</code> runs lint, type check and tests, and the check is required.</td><td data-l="How we proved it">Planned: <code>web_job_runs_on_web_changes</code>. The first PR's CI runs and the rulesets' required checks.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC12</span> Three real questions against staging stream answers whose links open the right headings, and each is saved.</td><td data-l="How we proved it">Planned: <code>real_questions_on_staging</code>. Run by hand on a day the embedding quota is free, using 3 of Flash's 20 daily answers.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="spec-page" data-page="4" id="sec-4">
+    <div class="section-banner theme-decisions"><span class="sec-tag">Section 5</span><h2>Surprises and decisions</h2></div>
+    <div class="card">
+      <h3 class="card-title">Decided on 2026-12-11</h3>
+      <ol>
+        <li><strong>One ticket, three pull requests,</strong> as #10 was done: first the empty app and its CI job, then the route, then the page. The whole is 3 to 4 days of work, too much to review at once.</li>
+        <li><strong>The "I don't know" check is #13's.</strong> Until then every question reaches Gemini.</li>
+        <li><strong>No fallback model here.</strong> The route calls only <code>GEMINI_MODEL</code>, and a separate ticket, still to be created, adds the fallback. Flash allows only 20 answers a day, so it matters before the deploy.</li>
+        <li><strong>Links come from the closest chunks,</strong> picked before Gemini answers, which keeps them simple to test. The M4 eval can show whether letting Gemini name its chunks is worth it.</li>
+        <li><strong>Failed requests save no row,</strong> so the table holds only finished answers. A failed embedding returns <code>502</code>, which adds a few words to architecture §5.</li>
+        <li><strong>The TypeScript test-first marker is Vitest's <code>test.fails</code>,</strong> the twin of Python's <code>xfail(strict=True)</code>, refused by CI like xfail.</li>
+      </ol>
+    </div>
+    <div class="card">
+      <h3 class="card-title">Open questions</h3>
+      <p>None.</p>
+    </div>
+  </section>
+
+  <section class="spec-page" data-page="5" id="sec-5">
+    <div class="section-banner theme-next"><span class="sec-tag">Section 6</span><h2>What comes next</h2></div>
+    <div class="grid-2">
+      <div class="card"><h3 class="card-title">After this spec</h3><p><code>/plan-from-spec 12</code> plans the work, step by step. Of the three pull requests, the first two say <code>Refs #12</code> and the last one closes the ticket. The chat goes live with the M3 release, once #13, #14, #18 and #19 are in.</p></div>
+      <div class="card"><h3 class="card-title">For later tickets</h3><ul>
+        <li><strong>#13:</strong> put the threshold check between the search and the model call; "I don't know" sends its reply with no link, and saves the row without model or tokens.</li>
+        <li><strong>#14:</strong> take <code>question_id</code> from the first part; a row exists once <code>finish</code> has arrived.</li>
+        <li><strong>#16:</strong> each source is saved as a link plus <code>&lt;page title&gt; &gt; &lt;heading&gt;</code>; an empty list means no source.</li>
+        <li><strong>#18:</strong> check the limit first, before the embedding.</li>
+        <li><strong>#19:</strong> set the four env variables in Vercel, run functions in <code>fra1</code>, allow a full answer to stream, and apply <code>0002_match_chunks.sql</code> to the database production uses.</li>
+        <li><strong>M4 eval:</strong> each question uses one of Flash's 20 daily answers and one of the 1,000 daily embeddings shared with ingest.</li>
+      </ul></div>
+    </div>
+    <footer>A plain-language summary of spec 012, not word for word. The full spec, with every command and result, is <code>specs/012-ask-stream/spec.md</code> in the repo.</footer>
+  </section>
+
+  <nav class="page-nav-bar" aria-label="Pages">
+    <button class="btn-nav" id="btn-prev">&larr; <span>Previous</span></button>
+    <span id="page-status">Section 1 of 6</span>
+    <button class="btn-nav" id="btn-next"><span>Next</span> &rarr;</button>
+  </nav>
+</div>
+</div>
+
+<script>
+{
+  const navButtons = Array.from(document.querySelectorAll('.nav-item-btn'));
+  const pages = Array.from(document.querySelectorAll('.spec-page'));
+  const prevBtn = document.getElementById('btn-prev');
+  const nextBtn = document.getElementById('btn-next');
+  const statusEl = document.getElementById('page-status');
+  let active = 0;
+  const go = (i, scroll) => {
+    if (i < 0 || i >= pages.length) return;
+    active = i;
+    navButtons.forEach((b, n) => { b.classList.toggle('active', n === i); b.setAttribute('aria-current', n === i ? 'true' : 'false'); });
+    pages.forEach((p, n) => p.classList.toggle('active', n === i));
+    prevBtn.disabled = i === 0;
+    nextBtn.disabled = i === pages.length - 1;
+    statusEl.textContent = 'Section ' + (i + 1) + ' of ' + pages.length;
+    if (scroll) window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  navButtons.forEach(b => b.addEventListener('click', () => go(Number(b.dataset.target), true)));
+  prevBtn.addEventListener('click', () => go(active - 1, true));
+  nextBtn.addEventListener('click', () => go(active + 1, true));
+  document.addEventListener('keydown', e => {
+    const t = document.activeElement && document.activeElement.tagName;
+    if (t === 'INPUT' || t === 'TEXTAREA') return;
+    if (e.key === 'ArrowRight') go(active + 1, false);
+    if (e.key === 'ArrowLeft') go(active - 1, false);
+  });
+  go(0, false);
+}
+</script>
+</body>
+</html>
