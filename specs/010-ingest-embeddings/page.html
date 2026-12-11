@@ -180,12 +180,12 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
       <span class="status-pill status-draft">Verified, full run still open · 2026-12-11</span>
     </div>
     <h1 class="spec-title">Embed the n8n docs with Gemini and save them to Supabase</h1>
-    <p class="lead">Before this ticket, <code>python -m ingest</code> (#9) read the n8n sitemap, split about 1,440 pages into chunks and wrote nothing. Now it turns each chunk of a new or changed page into 768 numbers with Gemini, in batches of 100 that wait and retry when Gemini says "too many", and saves each page with its chunks in one go. Every run is logged in <code>index_runs</code>. Two runs on staging saved 76 pages, stopped cleanly and picked up where they left off. The full index, and the check that a search finds the right pages, wait for the paid Gemini key.</p>
+    <p class="lead">Before this ticket, <code>python -m ingest</code> (#9) read the n8n sitemap, split about 1,440 pages into chunks and wrote nothing. Now it turns each chunk of a new or changed page into 768 numbers with Gemini, in batches of 100 that wait and retry when Gemini says "too many", and saves each page with its chunks in one go. Every run is logged in <code>index_runs</code>. Two runs on staging saved 76 pages, stopped cleanly and picked up where they left off. On Gemini's free tier, filling the whole index takes about 15 more daily runs, so the check that a search finds the right pages waits until then.</p>
     <div class="meta-strip">
       <span><strong>Ticket:</strong> #10</span>
       <span><strong>Milestone:</strong> M2</span>
       <span><strong>Code:</strong> <code>ingest/</code> folder, writing to the staging Supabase project</span>
-      <span><strong>Pull requests:</strong> #36 (merged) and #38</span>
+      <span><strong>Pull requests:</strong> #36 and #38 (merged)</span>
     </div>
   </header>
 
@@ -227,7 +227,7 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
             <tr><td data-l="Name"><code>ingest/ingest/store.py</code></td><td data-l="What it is">New (PR 2): the only file that writes to Supabase. One transaction per page, the delete of pages that left the sitemap, and the run's row</td></tr>
             <tr><td data-l="Name"><code>ingest/ingest/run.py</code></td><td data-l="What it is">Changed (PR 2): <code>python -m ingest</code> now reads <code>GEMINI_API_KEY</code>, opens and closes the run's row, prints two more summary lines and exits <code>1</code> on failure</td></tr>
             <tr><td data-l="Name"><code>documents</code>, <code>chunks</code>, <code>index_runs</code></td><td data-l="What it is">The tables the job now writes. <code>chunks.embedding_v1</code> gets the vectors; <code>embedding_v2</code> stays empty until v2</td></tr>
-            <tr><td data-l="Name"><code>docs/adr/0008-paid-gemini-key-for-ingest.md</code></td><td data-l="What it is">New: why ingest uses a paid Gemini key, with one line each in the PRD, the architecture and <code>CLAUDE.md</code></td></tr>
+            <tr><td data-l="Name"><code>docs/adr/0008-…</code>, <code>docs/adr/0009-…</code></td><td data-l="What it is">New: 0008 chose a paid Gemini key for ingest; 0009 replaced it a day later with the free key, filled over daily runs. Each came with one line in the PRD, the architecture and <code>CLAUDE.md</code></td></tr>
             <tr><td data-l="Name"><code>ingest/requirements.txt</code></td><td data-l="What it is">Gained <code>google-genai==3.7.0</code>, the same version <code>api/</code> uses</td></tr>
           </tbody>
         </table>
@@ -251,8 +251,8 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
           <li>Saved each new or changed page with its chunks in one transaction, so a page is never half saved</li>
           <li>Deleted pages that left the sitemap, with their chunks</li>
           <li>Logged every run in <code>index_runs</code>, including one stopped with Ctrl+C, which closes as <code>interrupted</code></li>
-          <li>Moved ingest to a paid Gemini key from its own billed project (ADR 0008)</li>
-          <li>Ran the job twice on staging with the free key; the full run on the paid key is still to come</li>
+          <li>Chose a paid Gemini key (ADR 0008), then went back to the free key, which fills the index over daily runs (ADR 0009)</li>
+          <li>Ran the job twice on staging with the free key; the daily runs that complete the index are still to come</li>
         </ul>
       </div>
       <div class="card scope-card-out">
@@ -278,7 +278,7 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
       <div class="term"><b>429 and backoff</b><p>HTTP 429 is Gemini's "too many requests". The job waits 2, 4, 8, 16 and then 32 seconds between tries (<code>WAITS</code>), and stops after 6 tries with <code>embedding: HTTP 429 after 6 attempts</code>.</p><span class="like">Like redialing a busy line, waiting a bit longer each time before giving up.</span></div>
       <div class="term"><b>Transaction</b><p>A page's <code>documents</code> row, the delete of its old chunks and the insert of its new ones succeed or fail together (<code>conn.transaction()</code> in <code>store.py</code>).</p><span class="like">Like a bank transfer: the money leaves one account and arrives in the other, or neither happens.</span></div>
       <div class="term"><b>Index run</b><p>One row in <code>index_runs</code> per run: when it started and finished, how many pages and chunks are stored, <code>succeeded</code> or <code>failed</code>, and a one-line error.</p><span class="like">Like an entry in a ship's logbook, written when it leaves port and closed when it docks.</span></div>
-      <div class="term"><b>Paid ingest key</b><p>Gemini's free tier allows 1,000 texts a day, so a first full index would take about 16 days. Ingest now uses a key from its own billed Google Cloud project (ADR 0008); a full run costs at most about $0.65.</p><span class="like">Like renting a van for moving day while the daily errands stay on foot.</span></div>
+      <div class="term"><b>Daily runs on the free key</b><p>Gemini's free tier allows 1,000 texts a day, and a full index is about 15,800 chunks. Each run stops at the daily limit, and the next one, after midnight Pacific time, continues where it stopped (ADR 0009).</p><span class="like">Like filling a swimming pool with a garden hose: it takes many days, but nothing drains away overnight.</span></div>
     </div>
   </section>
 
@@ -295,6 +295,7 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
       <li class="step-card"><span class="step-marker">7</span><div class="card"><h3 class="card-title">Writing to Supabase and logging the run</h3><p><code>store.py</code> and the new <code>main</code> in <code>run.py</code>. The SQL was first tried on a throwaway local Postgres with pgvector, not on staging. 67 tests pass. <span class="who">Claude</span></p></div></li>
       <li class="step-card"><span class="step-marker">8</span><div class="card"><h3 class="card-title">Two runs on staging, on the free key</h3><p>The first run was stopped with Ctrl+C after 7 pages and closed its row as <code>interrupted</code>. One page was then marked as changed and a fake page was added. The second run skipped the 6 saved pages, redid the changed one, deleted the fake one, and stopped at the free daily limit with 76 pages and 995 chunks saved. <span class="who">Developer ran them; Claude wrote the SQL and read the results</span></p></div></li>
       <li class="step-card"><span class="step-marker">9</span><div class="card"><h3 class="card-title">Second pull request and verification</h3><p>#38, <code>feat(ingest): save embedded chunks and record index runs</code>, with <code>Refs #10</code>; <code>ingest</code> and <code>pr-title</code> passed. <code>/verify-spec 10</code> found 8 of 10 criteria passed and the full run still to do. <span class="who">Developer opened it; Claude verified</span></p></div></li>
+      <li class="step-card"><span class="step-marker">9b</span><div class="card"><h3 class="card-title">Back to the free key</h3><p>Setting up billing turned out to need a minimum payment of 90 €. <code>docs/adr/0009-free-gemini-key-for-ingest.md</code> keeps ingest on the free key, and the PRD, the architecture, <code>CLAUDE.md</code>, <code>ingest/.env.example</code> and this spec follow it. <span class="who">Developer decided; Claude drafted the docs</span></p></div></li>
     </ol>
   </section>
 
@@ -303,7 +304,7 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
     <div class="card">
       <div class="tally"><b>8 of 10</b><span>checks passed</span></div>
       <div class="bar"><i style="width:80%"></i></div>
-      <p>67 <code>pytest</code> tests in <code>ingest/</code> cover the rules with a fake Gemini and a fake database, and the two staging runs check the real SQL. The full run, the 5 sample questions and a second run that embeds nothing need the paid key, so AC9 and AC10 are not checked yet, and AC4 and AC7 still wait for their check on a full run that succeeds.</p>
+      <p>67 <code>pytest</code> tests in <code>ingest/</code> cover the rules with a fake Gemini and a fake database, and the two staging runs check the real SQL. The 5 sample questions and a second run that embeds nothing need the complete index, which daily runs on the free key fill by about 2026-12-26. So AC9 and AC10 are not checked yet, and AC4 and AC7 still wait for their check on a run that succeeds.</p>
     </div>
     <div class="table-wrap">
       <table class="stack">
@@ -312,13 +313,13 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
           <tr><td data-l="What we wanted"><span class="ac">AC1</span> Chunks go to Gemini 100 at a time, at 768 numbers each, and each chunk gets its own vector. Unchanged pages are never sent.</td><td data-l="How we proved it">250 texts made 3 calls of 100, 100 and 50, each asking for 768 numbers, with vectors back in order. An unchanged page's chunks never reached the fake Gemini.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
           <tr><td data-l="What we wanted"><span class="ac">AC2</span> "Too many requests" and server errors are retried with longer and longer waits; after the last try the run stops; a bad request isn't retried</td><td data-l="How we proved it">Tests: waits of 2 then 4 seconds, then success; 6 tries adding up to more than a minute; a 400 tried once. On staging, the second run stopped with <code>embedding: HTTP 429 after 6 attempts</code>.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
           <tr><td data-l="What we wanted"><span class="ac">AC3</span> A wrong number of vectors, or a vector of the wrong size, stops the run, and no page of that batch is saved</td><td data-l="How we proved it">"50 texts gave 1 vectors" and "vector of 3072 values, not 768" both stop the run; a short second batch left only the first page saved.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC4</span> A saved page has one <code>documents</code> row and exactly its new chunks, each with 768 numbers, written in one transaction</td><td data-l="How we proved it">Tests check the order and contents of every write. On staging: the row counts matched the tables, no vector was missing, all had 768 numbers, and the changed page got new chunk ids. The check on a full index comes with the paid key.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC4</span> A saved page has one <code>documents</code> row and exactly its new chunks, each with 768 numbers, written in one transaction</td><td data-l="How we proved it">Tests check the order and contents of every write. On staging: the row counts matched the tables, no vector was missing, all had 768 numbers, and the changed page got new chunk ids. The check on the complete index comes once the daily runs fill it.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
           <tr><td data-l="What we wanted"><span class="ac">AC5</span> A run that stops keeps the pages it saved, leaves the others as they were, and the next run picks up only those</td><td data-l="How we proved it">Tests stop the run on a Gemini error and on a write error. On staging, the run after the interrupted one skipped its 6 unchanged pages, and the 76 pages saved before the daily limit stayed.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
           <tr><td data-l="What we wanted"><span class="ac">AC6</span> Pages that left the sitemap are deleted with their chunks; a run that can't read the sitemap deletes nothing</td><td data-l="How we proved it">Tests for both cases. On staging, the fake <code>https://docs.n8n.io/not-a-page</code> row and its chunk were gone after the run.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC7</span> Each run opens a row before reading the sitemap and closes it with its finish time, counts and status</td><td data-l="How we proved it">A test checks the row opens first and closes <code>succeeded</code> with exit <code>0</code>. On staging, both rows opened at the job's start and closed with counts that match the tables, but as <code>failed</code>; a <code>succeeded</code> row comes with the paid key.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC7</span> Each run opens a row before reading the sitemap and closes it with its finish time, counts and status</td><td data-l="How we proved it">A test checks the row opens first and closes <code>succeeded</code> with exit <code>0</code>. On staging, both rows opened at the job's start and closed with counts that match the tables, but as <code>failed</code>; a <code>succeeded</code> row comes with the run that completes the index.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
           <tr><td data-l="What we wanted"><span class="ac">AC8</span> Any failure, including Ctrl+C, closes the row as <code>failed</code> with a one-line error and exit <code>1</code>, and never shows the database URL or the key</td><td data-l="How we proved it">Tests for each failure: sitemap, too many failed pages, Gemini, database, missing key, Ctrl+C, and an error that quotes the secrets. On staging, both runs closed <code>failed</code> with exit <code>1</code> and no secret in the output.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC9</span> Each of 5 sample questions finds its expected n8n page among the 5 closest chunks</td><td data-l="How we proved it">Planned: a throwaway script embeds each question and runs the search on staging, after the full run on the paid key.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC10</span> A second run right after a full one finds nothing changed and calls Gemini 0 times</td><td data-l="How we proved it">Planned: <code>python -m ingest</code> again right after the full run, on the paid key.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC9</span> Each of 5 sample questions finds its expected n8n page among the 5 closest chunks</td><td data-l="How we proved it">Planned: a throwaway script embeds each question and runs the search on staging, once the daily runs have completed the index.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC10</span> A second run right after a full one finds nothing changed and calls Gemini 0 times</td><td data-l="How we proved it">Planned: <code>python -m ingest</code> again right after the run that completes the index.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
         </tbody>
       </table>
     </div>
@@ -328,10 +329,10 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
     <div class="section-banner theme-decisions"><span class="sec-tag">Section 5</span><h2>Surprises and decisions</h2></div>
     <div class="callout callout-warn">
       <span class="callout-title">The surprise: one call with 100 texts counted as 100 requests</span>
-      <p>The plan assumed a batch of 100 would count as one request against Gemini's free limit of 1,000 a day. A real call before any test showed it counts each text, so indexing the docs' 15,000-plus chunks would take about 16 days. The developer moved ingest to a paid key from its own billed project (ADR 0008), at most about $0.65 a full run, while answers keep free keys. Because the key wasn't ready yet, the staging checks were split: what one free day can prove now, and the full run later.</p>
+      <p>The plan assumed a batch of 100 would count as one request against Gemini's free limit of 1,000 a day. A real call before any test showed it counts each text, so indexing the docs' 15,000-plus chunks would take about 16 days. The developer moved ingest to a paid key from its own billed project (ADR 0008), at most about $0.65 a full run, while answers keep free keys. Because the key wasn't ready yet, the staging checks were split: what one free day can prove now, and the full run later. A day later, billing turned out to need a minimum payment of 90 €, so ADR 0009 kept the free key: the index fills with one run a day, each continuing where the last one stopped.</p>
     </div>
     <div class="card">
-      <h3 class="card-title">Decisions made on 2026-12-10</h3>
+      <h3 class="card-title">Decisions made on 2026-12-10 and 2026-12-11</h3>
       <ol>
         <li><strong>Two pull requests for one ticket.</strong> Ten criteria are too many for one review.</li>
         <li><strong>Check how Gemini counts a batch before writing tests.</strong> One real call settled it, and changed the plan (the surprise above).</li>
@@ -343,8 +344,9 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
         <li><strong>Ctrl+C closes the run's row; #11 handles rows left by a hard kill.</strong> Only #11's one-run-at-a-time rule can tell a dead run from a live one.</li>
         <li><strong>The SQL is checked on staging, not in CI.</strong> Tests never touch a real database; a Postgres in CI would be its own ticket.</li>
         <li><strong>The 5 sample questions were approved.</strong> Where possible, each avoids its page's own heading words, so a match means more than a keyword hit.</li>
-        <li><strong>Ingest uses a paid Gemini key.</strong> The free tier would take about 16 days for one full index (ADR 0008).</li>
-        <li><strong>Staging checks on the free key first.</strong> They prove what one day's quota can; the full run, the sample questions and the second run follow on the paid key.</li>
+        <li><strong>Ingest uses a paid Gemini key.</strong> The free tier would take about 16 days for one full index (ADR 0008). Replaced by decision 13.</li>
+        <li><strong>Staging checks on the free key first.</strong> They prove what one day's quota can; the full run, the sample questions and the second run follow later.</li>
+        <li><strong>Ingest stays on the free key (2026-12-11).</strong> Billing needed a minimum payment of 90 € against about $0.65 for a full index, so the index fills with one run a day, until about 2026-12-26 (ADR 0009).</li>
       </ol>
     </div>
   </section>
@@ -352,13 +354,14 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
   <section class="spec-page" data-page="5" id="sec-5">
     <div class="section-banner theme-next"><span class="sec-tag">Section 6</span><h2>What comes next</h2></div>
     <div class="grid-2">
-      <div class="card"><h3 class="card-title">To finish this ticket</h3><p>The developer commits the spec's Verification section and this page, and pushes them before squash-merging #38. Once the paid key is in <code>ingest/.env</code>, the developer runs the full index, the 5 sample questions (Claude writes the script) and a second run, on a new branch, <code>docs/010-ingest-full-run</code>. <code>/verify-spec 10</code> then records them, and a docs-only pull request with <code>Closes #10</code> closes the ticket. Until then, M2's "a search returns the right pages" stays open.</p></div>
+      <div class="card"><h3 class="card-title">To finish this ticket</h3><p>A docs pull request with <code>Refs #10</code> records the return to the free key. From 2026-12-12, the developer runs <code>python -m ingest</code> once a day after midnight Pacific time; each run stops at the daily limit and the next one continues. About 15 runs complete the index. That day, the developer runs the 5 sample questions (Claude writes the script) and a second run, on a new branch, <code>docs/010-ingest-full-run</code>. <code>/verify-spec 10</code> then records them, and a docs-only pull request with <code>Closes #10</code> closes the ticket. Until then, M2's "a search returns the right pages" stays open.</p></div>
       <div class="card"><h3 class="card-title">For later tickets</h3><ul>
-        <li><strong>#11, the Action:</strong> fetching took about 20 minutes on staging, not 12, and a run 33 minutes in all, so its timeout must allow for that. Its <code>GEMINI_API_KEY</code> secret holds the paid key. It may close rows left <code>running</code> by a dead run, but only inside the Action.</li>
-        <li><strong>#12, the ask route:</strong> send the question as <code>task: search result | query: …</code> to <code>gemini-embedding-2</code> at 768 numbers.</li>
+        <li><strong>#11, the Action:</strong> fetching took about 20 minutes on staging, not 12, and a run 33 minutes in all, so its timeout must allow for that. Its <code>GEMINI_API_KEY</code> secret is the free key, so until the index is complete each run stops red at the daily limit. It may close rows left <code>running</code> by a dead run, but only inside the Action.</li>
+        <li><strong>Production's first index:</strong> about 16 more days on the shared free quota, unless staging's <code>documents</code> and <code>chunks</code> rows are copied over, since the vectors don't depend on the database. Decided with #11 or at the M2 release.</li>
+        <li><strong>#12, the ask route:</strong> send the question as <code>task: search result | query: …</code> to <code>gemini-embedding-2</code> at 768 numbers. While a first index fills, ingest uses the whole day's free quota, so questions get a 429 on those days.</li>
         <li><strong>#13, the threshold:</strong> AC9's best similarities are its first data point.</li>
         <li><strong>#15, the admin page:</strong> the latest row has no finish time while a run is going.</li>
-        <li><strong>#19, the API deploy:</strong> answers need a free key of their own, not the paid ingest key.</li>
+        <li><strong>#19, the API deploy:</strong> the <code>GEMINI_API_KEY</code> secret stays a free key, shared by answers, question embeddings and ingest.</li>
         <li><strong>The developer's call:</strong> a run that stops doesn't print its "saved … embedded" line; printing it there too would be a small change outside this spec.</li>
       </ul></div>
     </div>

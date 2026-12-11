@@ -47,7 +47,7 @@ Asker accounts, chat history across sessions, querying more than one docs site s
 
 - **v1 (Pattern B):** Next.js (frontend and API routes), Vercel AI SDK, Supabase (Postgres + pgvector + Auth), gemini-3.8-flash (fallback gemini-3.1-flash-lite).
 - **v2 (Pattern A):** the AI logic moves to a FastAPI service. Embeddings use a MiniLM model from sentence-transformers, run with ONNX Runtime (no PyTorch). Next.js stays as the frontend.
-- **Hosting:** free tiers only: Vercel, Supabase, Gemini, and Google Cloud Run for FastAPI (billing account, 1 instance max, budget alert). One exception: the ingest job embeds with a paid Gemini key, because the free tier allows 1,000 texts a day and a full index is about 15,700 chunks. A full re-index costs at most about $0.65 ([ADR 0008](adr/0008-paid-gemini-key-for-ingest.md)).
+- **Hosting:** free tiers only: Vercel, Supabase, Gemini, and Google Cloud Run for FastAPI (billing account, 1 instance max, budget alert). The ingest job stays on Gemini's free tier too: it allows 1,000 texts a day and a full index is about 15,800 chunks, so a first full index fills over about 16 daily runs ([ADR 0009](adr/0009-free-gemini-key-for-ingest.md)).
 - **Security:** a rate limit per visitor to protect the Gemini free quota. Basic protection against prompt injection (the model must answer only from the retrieved docs).
 - **Privacy:** no personal data stored; only the question text is logged.
 - **CI/CD:** tests and lint run on every pull request; merging to develop deploys to staging; merging the release pull request from develop to main deploys to production, and that merge is the approval.

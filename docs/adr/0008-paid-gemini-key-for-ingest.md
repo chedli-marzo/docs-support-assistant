@@ -1,6 +1,6 @@
 # 0008. Paid Gemini key for ingest embeddings
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR 0009](0009-free-gemini-key-for-ingest.md) on 2026-12-11. The billed project needed a minimum payment of 90 €, so ingest stays on the free key.
 - **Date:** 2026-12-10
 
 ## Context

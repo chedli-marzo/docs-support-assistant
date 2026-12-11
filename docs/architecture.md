@@ -39,7 +39,7 @@ Embed the question and fetch the 5 closest chunks. If the best similarity is bel
 
 ## 3. Loading the docs
 
-Read `sitemap.xml`, keep each page's main text, split by headings into chunks of about 200 tokens (MiniLM reads at most 256), and keep the heading anchor for links. Embeddings are made in batches with retries, with a paid Gemini key: the free tier counts each text as a request and allows 1,000 a day ([ADR 0008](adr/0008-paid-gemini-key-for-ingest.md)). Written in Python from v1 and run as a GitHub Action, started from the admin page. In v2 only the answer path moves to Python.
+Read `sitemap.xml`, keep each page's main text, split by headings into chunks of about 200 tokens (MiniLM reads at most 256), and keep the heading anchor for links. Embeddings are made in batches with retries on Gemini's free tier, which counts each text as a request and allows 1,000 a day. A first full index fills over many daily runs, each continuing where the last one stopped ([ADR 0009](adr/0009-free-gemini-key-for-ingest.md)). Written in Python from v1 and run as a GitHub Action, started from the admin page. In v2 only the answer path moves to Python.
 
 ## 4. Data model
 
@@ -197,7 +197,8 @@ Each decision has a record in [`adr/`](adr/), with its context, the alternatives
 5. [ONNX Runtime instead of PyTorch for MiniLM](adr/0005-onnx-runtime-instead-of-pytorch.md)
 6. [Gemini as the model provider](adr/0006-gemini-as-model-provider.md)
 7. [Functional core, imperative shell](adr/0007-functional-core-imperative-shell.md)
-8. [Paid Gemini key for ingest embeddings](adr/0008-paid-gemini-key-for-ingest.md)
+8. [Paid Gemini key for ingest embeddings](adr/0008-paid-gemini-key-for-ingest.md) (superseded by 0009)
+9. [Free Gemini key for ingest, filled over daily runs](adr/0009-free-gemini-key-for-ingest.md)
 
 ## Spike results (#3, 2026-12-07)
 
@@ -218,7 +219,7 @@ What follows:
 - Flash allows 20 answers a day, shared by every visitor, the eval and testing. One eval run makes up to 30 Gemini calls, so it cannot finish in a day on Flash. Flash Lite's 500 a day can.
 - The eval must space its calls: 12 s apart on Flash, 4 s on Flash Lite.
 - Embeddings allow 30,000 tokens a minute, about 150 chunks of 200 tokens, which caps the ingest rate. In v1 the 1,000 requests a day are shared by ingest and every question asked.
-- **Measured on 2026-12-10 (#10):** each embedded text counts as one request, even inside a batch call. So the free tier embeds at most 100 texts a minute and 1,000 a day, and a full index (about 15,700 chunks) would take about 16 days. Ingest now uses a paid key, and the free 1,000 a day are left to questions ([ADR 0008](adr/0008-paid-gemini-key-for-ingest.md)).
+- **Measured on 2026-12-10 (#10):** each embedded text counts as one request, even inside a batch call. So the free tier embeds at most 100 texts a minute and 1,000 a day, and a full index (about 15,700 chunks) would take about 16 days. ADR 0008 moved ingest to a paid key; [ADR 0009](adr/0009-free-gemini-key-for-ingest.md) went back to the free key on 2026-12-11, so a first full index fills over daily runs, and while it fills, questions share the same 1,000 a day.
 - **Open:** whether to swap the main and fallback answer models, and whether to add a global daily cap next to the per-visitor limit. This gets its own ticket before M3. Until then §6 stays as it is.
 
 ## Revision history
@@ -230,3 +231,4 @@ What follows:
 - Dec 9, 2026: Mermaid system diagram, spike results and decision records 0001 to 0007 (#6).
 - Dec 9, 2026: HNSW index on `embedding_v1` and RLS on every table (#8).
 - Dec 10, 2026: ingest embeds with a paid Gemini key, since the free tier counts each text as a request (ADR 0008, #10).
+- Dec 11, 2026: ingest stays on the free key and fills a first full index over daily runs, since billing needed a minimum payment of 90 € (ADR 0009, superseding 0008, #10).
