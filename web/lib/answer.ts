@@ -1,6 +1,17 @@
-// The ask route's shell: wires the edges around the core and writes the stream.
-import type { LanguageModel } from "ai";
-import type { Chunk, QuestionRow } from "@/lib/ask";
+// The ask route's shell: wires the edges around the core and writes the stream (architecture §5).
+import { createUIMessageStream, createUIMessageStreamResponse, streamText, type LanguageModel } from "ai";
+import {
+  buildPrompt,
+  DIMENSIONS,
+  EMBEDDING_MODEL,
+  parseQuestion,
+  pickSources,
+  queryText,
+  TEXTS,
+  TOP_K,
+  type Chunk,
+  type QuestionRow,
+} from "@/lib/ask";
 
 /** Everything handleAsk talks to. Tests pass fakes; edges.ts builds the real ones. */
 export type Edges = {
@@ -13,12 +24,115 @@ export type Edges = {
   now?: () => number;
 };
 
+type ModelParts = AsyncIterator<{ type: string; text?: string; error?: unknown }>;
+
+const errorResponse = (status: number, error: string) => Response.json({ error }, { status });
+
+/** Logs the stage and the HTTP status if there is one: never the error's own text, which may quote secrets. */
+function logFailure(stage: string, error?: unknown) {
+  const status = (error as { statusCode?: unknown } | undefined)?.statusCode;
+  console.error(`ask: ${stage} failed${typeof status === "number" ? ` (HTTP ${status})` : ""}`);
+}
+
+/** The model's first text. Throws when it fails or ends before any text. */
+async function firstText(parts: ModelParts): Promise<string> {
+  for (;;) {
+    const { done, value } = await parts.next();
+    if (done) throw new Error("the model ended with no text");
+    if (value.type === "error") throw value.error;
+    if (value.type === "text-delta") return value.text ?? "";
+  }
+}
+
 /** POST /api/ask: architecture §5. */
-export async function handleAsk(
-  request: Request,
-  edges: Edges,
-): Promise<Response> {
-  void request;
-  void edges;
-  throw new Error("not implemented");
+export async function handleAsk(request: Request, edges: Edges): Promise<Response> {
+  const now = edges.now ?? Date.now;
+  const received = now();
+
+  const question = parseQuestion(await request.text());
+  if (question === null) return errorResponse(400, TEXTS.badRequest);
+  // Made before the row exists, so start can carry it (decision 7).
+  const questionId = crypto.randomUUID();
+
+  let vector: number[];
+  try {
+    vector = await edges.embed(queryText(question));
+  } catch (error) {
+    logFailure("embed", error);
+    return errorResponse(502, TEXTS.upstream);
+  }
+  if (vector.length !== DIMENSIONS) {
+    logFailure(`embed (${vector.length} values)`);
+    return errorResponse(502, TEXTS.upstream);
+  }
+
+  let chunks: Chunk[];
+  try {
+    chunks = await edges.search(vector, TOP_K);
+  } catch (error) {
+    logFailure("search", error);
+    return errorResponse(500, TEXTS.serverError);
+  }
+
+  // Sources come from the search, before the model answers (decision 4).
+  const sources = pickSources(chunks);
+  const { system, prompt } = buildPrompt(question, chunks);
+  // onError replaces the default, which logs the upstream error's text; failures are handled below.
+  const result = streamText({ model: edges.model, system, prompt, onError: () => {} });
+  const parts: ModelParts = result.fullStream[Symbol.asyncIterator]();
+
+  // Nothing is sent until the first text: a failure before it is still a 502.
+  let answer: string;
+  try {
+    answer = await firstText(parts);
+  } catch (error) {
+    logFailure("model", error);
+    return errorResponse(502, TEXTS.upstream);
+  }
+  const latency = Math.round(now() - received);
+
+  const stream = createUIMessageStream({
+    execute: async ({ writer }) => {
+      writer.write({ type: "start", messageId: questionId, messageMetadata: { question_id: questionId } });
+      writer.write({ type: "text-start", id: "answer" });
+      writer.write({ type: "text-delta", id: "answer", delta: answer });
+      let stage = "model";
+      try {
+        for (;;) {
+          const { done, value } = await parts.next();
+          if (done) break;
+          if (value.type === "error") throw value.error;
+          if (value.type === "text-delta" && value.text) {
+            answer += value.text;
+            writer.write({ type: "text-delta", id: "answer", delta: value.text });
+          }
+        }
+        writer.write({ type: "text-end", id: "answer" });
+        sources.forEach((source, i) => writer.write({ type: "source-url", sourceId: String(i + 1), ...source }));
+
+        const usage = await result.usage;
+        stage = "save";
+        // Saved before finish, so a client that got finish can rate this question_id (#14).
+        await edges.save({
+          id: questionId,
+          question,
+          answer,
+          sources,
+          best_score: chunks[0]?.similarity ?? null,
+          latency_ms: latency,
+          input_tokens: usage.inputTokens ?? null,
+          output_tokens: usage.outputTokens ?? null,
+          model: edges.modelName,
+          embedding_model: EMBEDDING_MODEL,
+        });
+      } catch (error) {
+        // The error part replaces finish, and no row is saved (decision 5).
+        logFailure(stage, error);
+        writer.write({ type: "error", errorText: TEXTS.stoppedEarly });
+        return;
+      }
+      writer.write({ type: "finish" });
+    },
+  });
+  return createUIMessageStreamResponse({ stream });
 }

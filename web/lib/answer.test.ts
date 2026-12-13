@@ -168,7 +168,7 @@ afterEach(() => {
 
 // AC3
 
-test.fails("searches for the 5 closest chunks", async () => {
+test("searches for the 5 closest chunks", async () => {
   const { edges } = fakeEdges();
   await (await handleAsk(askQuestion(), edges)).text();
   expect(edges.embed).toHaveBeenCalledExactlyOnceWith(
@@ -177,7 +177,7 @@ test.fails("searches for the 5 closest chunks", async () => {
   expect(edges.search).toHaveBeenCalledExactlyOnceWith(VECTOR, 5);
 });
 
-test.fails("answers from fewer than 5 chunks", async () => {
+test("answers from fewer than 5 chunks", async () => {
   const { edges, model } = fakeEdges({
     search: vi.fn<Edges["search"]>(async () => CHUNKS.slice(0, 2)),
   });
@@ -192,7 +192,7 @@ test.fails("answers from fewer than 5 chunks", async () => {
 
 // AC4
 
-test.fails("calls the model once", async () => {
+test("calls the model once", async () => {
   const { edges, model } = fakeEdges();
   await (await handleAsk(askQuestion(), edges)).text();
   const { system, prompt } = buildPrompt(QUESTION, CHUNKS);
@@ -205,7 +205,7 @@ test.fails("calls the model once", async () => {
 
 // AC5
 
-test.fails("streams start with question_id, then text, sources and finish", async () => {
+test("streams start with question_id, then text, sources and finish", async () => {
   const { edges } = fakeEdges();
   const response = await handleAsk(askQuestion(), edges);
   expect(response.status).toBe(200);
@@ -240,7 +240,7 @@ test.fails("streams start with question_id, then text, sources and finish", asyn
 
 // AC6
 
-test.fails("streams no source when no chunk is found", async () => {
+test("streams no source when no chunk is found", async () => {
   const { edges, model } = fakeEdges({ search: vi.fn<Edges["search"]>(async () => []) });
   const parts = await partsOf(await handleAsk(askQuestion(), edges));
   expect(ofType(parts, "source-url")).toEqual([]);
@@ -251,7 +251,7 @@ test.fails("streams no source when no chunk is found", async () => {
 
 // AC7
 
-test.fails("saves the question with answer, sources, score, latency, tokens and model", async () => {
+test("saves the question with answer, sources, score, latency, tokens and model", async () => {
   const { edges, saved } = fakeEdges();
   const parts = await partsOf(await handleAsk(askQuestion(), edges));
   const [start] = ofType(parts, "start");
@@ -271,7 +271,7 @@ test.fails("saves the question with answer, sources, score, latency, tokens and 
   ]);
 });
 
-test.fails("saves the row before finish", async () => {
+test("saves the row before finish", async () => {
   let release = () => {};
   const held = new Promise<void>((resolve) => {
     release = resolve;
@@ -305,7 +305,7 @@ test.fails("saves the row before finish", async () => {
   expect(received).toContain('"type":"finish"');
 });
 
-test.fails("saves a null best score when no chunk is found", async () => {
+test("saves a null best score when no chunk is found", async () => {
   const { edges, saved } = fakeEdges({ search: vi.fn<Edges["search"]>(async () => []) });
   await (await handleAsk(askQuestion(), edges)).text();
   expect(saved).toHaveLength(1);
@@ -325,7 +325,7 @@ const BAD_BODIES: [string, string][] = [
 ];
 
 for (const [name, body] of BAD_BODIES) {
-  test.fails(`rejects a bad body with 400 and calls nothing: ${name}`, async () => {
+  test(`rejects a bad body with 400 and calls nothing: ${name}`, async () => {
     const { edges, model } = fakeEdges();
     const response = await handleAsk(post(body), edges);
     expect(response.status).toBe(400);
@@ -337,7 +337,7 @@ for (const [name, body] of BAD_BODIES) {
   });
 }
 
-test.fails("accepts 1,000 characters and ignores unknown fields", async () => {
+test("accepts 1,000 characters and ignores unknown fields", async () => {
   const { edges } = fakeEdges();
   const letters = post(JSON.stringify({ question: "a".repeat(1000), source: "eval" }));
   expect((await handleAsk(letters, edges)).status).toBe(200);
@@ -348,7 +348,7 @@ test.fails("accepts 1,000 characters and ignores unknown fields", async () => {
 
 // AC9
 
-test.fails("returns 502 when the embedding fails", async () => {
+test("returns 502 when the embedding fails", async () => {
   const { edges } = fakeEdges({
     embed: vi.fn<Edges["embed"]>(async () => {
       throw new Error(UPSTREAM);
@@ -360,7 +360,7 @@ test.fails("returns 502 when the embedding fails", async () => {
   expect(edges.search).not.toHaveBeenCalled();
 });
 
-test.fails("returns 502 when the vector is not 768 values", async () => {
+test("returns 502 when the vector is not 768 values", async () => {
   const { edges } = fakeEdges({ embed: vi.fn<Edges["embed"]>(async () => VECTOR.slice(1)) });
   const response = await handleAsk(askQuestion(), edges);
   expect(response.status).toBe(502);
@@ -368,7 +368,7 @@ test.fails("returns 502 when the vector is not 768 values", async () => {
   expect(edges.search).not.toHaveBeenCalled();
 });
 
-test.fails("returns 500 when the search fails", async () => {
+test("returns 500 when the search fails", async () => {
   const { edges, model } = fakeEdges({
     search: vi.fn<Edges["search"]>(async () => {
       throw new Error(UPSTREAM);
@@ -380,7 +380,7 @@ test.fails("returns 500 when the search fails", async () => {
   expect(model.doStreamCalls).toHaveLength(0);
 });
 
-test.fails("returns 502 when the model fails before its first text", async () => {
+test("returns 502 when the model fails before its first text", async () => {
   const { edges } = fakeEdges({ model: failingBeforeText() });
   const response = await handleAsk(askQuestion(), edges);
   expect(response.status).toBe(502);
@@ -388,14 +388,14 @@ test.fails("returns 502 when the model fails before its first text", async () =>
 });
 
 // Added in the plan (decision 8): a model that ends with no text is a failure too.
-test.fails("returns 502 when the model ends with no text", async () => {
+test("returns 502 when the model ends with no text", async () => {
   const { edges } = fakeEdges({ model: endingWithoutText() });
   const response = await handleAsk(askQuestion(), edges);
   expect(response.status).toBe(502);
   expect(await response.json()).toEqual(UPSTREAM_ERROR);
 });
 
-test.fails("ends with an error part when the model stops mid-answer", async () => {
+test("ends with an error part when the model stops mid-answer", async () => {
   const { edges } = fakeEdges({ model: stoppingMidAnswer() });
   const response = await handleAsk(askQuestion(), edges);
   expect(response.status).toBe(200);
@@ -407,7 +407,7 @@ test.fails("ends with an error part when the model stops mid-answer", async () =
 });
 
 // Added in the plan (decision 8): finish promises a saved row.
-test.fails("ends with an error part when the save fails", async () => {
+test("ends with an error part when the save fails", async () => {
   const { edges } = fakeEdges({
     save: vi.fn<Edges["save"]>(async () => {
       throw new Error(UPSTREAM);
@@ -427,7 +427,7 @@ const FAILURES: [string, Partial<Edges>][] = [
 ];
 
 for (const [name, failure] of FAILURES) {
-  test.fails(`saves no row when a request fails: ${name}`, async () => {
+  test(`saves no row when a request fails: ${name}`, async () => {
     const { edges } = fakeEdges(failure);
     vi.spyOn(console, "error").mockImplementation(() => {});
     const response = await handleAsk(askQuestion(), edges);
@@ -437,7 +437,7 @@ for (const [name, failure] of FAILURES) {
   });
 }
 
-test.fails("error bodies and logs hold no secret", async () => {
+test("error bodies and logs hold no secret", async () => {
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
   const bodies: string[] = [];
   for (const [, failure] of FAILURES) {

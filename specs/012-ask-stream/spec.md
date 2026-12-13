@@ -522,6 +522,10 @@ prompt: Excerpts:
      5. A throw or an `error` part after the first text, or a failed save, writes the `error` part instead of `finish`.
    - `route.ts`: `export function POST(request: Request) { return handleAsk(request, edgesFromEnv()); }`.
    - Remove every remaining marker. `grep -rnE '\.fails\(' web/app web/lib` prints nothing.
+   - Result (2026-12-13): all 38 tests pass with no `test.fails` left; lint and type check are clean. A local `next build` also passes, with `/api/ask` built as a dynamic route.
+   - Added in this step:
+     - `route.ts` turns a missing env variable into the `500` body, and logs only the variable's name.
+     - `streamText` gets `onError: () => {}`, so its default doesn't log the upstream error's text (step 5 note). `handleAsk` logs only the stage and the HTTP status.
    - Commit: `feat(web): stream answers with sources from /api/ask` / `Refs #12`
 
 10. **Try it against staging** (a smoke check, before AC12). No commit.
