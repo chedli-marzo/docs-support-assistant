@@ -532,6 +532,15 @@ prompt: Excerpts:
     - The developer fills `web/.env.local` and runs `pnpm dev`. On a day the embedding quota isn't used up, they run one `curl -N -X POST localhost:3000/api/ask -H 'content-type: application/json' -d '{"question":"How do I retry a failed node?"}'`.
     - The stream arrives, and a `select … from questions order by created_at desc limit 1` shows its row.
     - It uses 1 embedding and 1 of Flash's 20 daily answers. A failure here sends the work back to step 9 before the PR opens.
+    - Result so far (2026-12-13): three tries, three different stops.
+      1. `500`, logged `ask: SUPABASE_SECRET_KEY is not set`: the variable was empty in `web/.env.local`.
+      2. `500`, logged `ask: Invalid supabaseUrl: Provided URL is malformed.`: `NEXT_PUBLIC_SUPABASE_URL` was still the `.env.example` placeholder. `route.ts` logged the library's own message, which its comment ruled out.
+      3. `502` after 6.6 s, logged `ask: embed failed`. The AI SDK had retried twice, so the error was a `429` or a `5xx`, but the log showed no status: after its retries the SDK throws a `RetryError`, whose `statusCode` is undefined, and the status sits on `lastError`.
+    - Fix, tests first (decided by the developer on 2026-12-13): 4 tests failed before the change and pass after it, and the run gives 41 passed.
+      - `logFailure` reads the status from a `RetryError`'s last error. It also logs a short error code, such as `PGRST202` or `42501`, and leaves out any code that isn't an identifier. New tests: `logs the HTTP status of a failure the SDK retried`, `logs Supabase's status and error code when the search fails`.
+      - `search` and `save` throw with the HTTP status and PostgREST's code, and none of the server's text. The test `search and save reject when Supabase answers with an error` now checks both.
+      - `edgesFromEnv` throws `SettingError` for a missing variable, or for a `NEXT_PUBLIC_SUPABASE_URL` that isn't an `http(s)` URL. `route.ts` logs only a `SettingError`'s message, otherwise `ask: setup failed`. New test: `refuses a missing or malformed setting by name`.
+      - Commit: `fix(web): log the HTTP status and error code when the ask route fails` / `Refs #12`
 
 11. **Update architecture §5** (decision 5, and the `messageId` finding). File: `docs/architecture.md`.
     - The `502` row: "The question embedding, or the answer model and the fallback, failed before the first token."

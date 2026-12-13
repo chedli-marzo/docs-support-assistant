@@ -1,3 +1,4 @@
+import { APICallError, RetryError } from "ai";
 import { convertArrayToReadableStream, MockLanguageModelV4 } from "ai/test";
 import { afterEach, expect, test, vi } from "vitest";
 import { handleAsk, type Edges } from "@/lib/answer";
@@ -451,4 +452,34 @@ test("error bodies and logs hold no secret", async () => {
     for (const body of bodies) expect(body).not.toContain(secret);
     expect(logged).not.toContain(secret);
   }
+});
+
+// Added at step 10: the log must say why, not only where.
+test("logs the HTTP status of a failure the SDK retried", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  // After its retries, the AI SDK throws a RetryError; the status is on its last error.
+  const retried = new RetryError({
+    message: UPSTREAM,
+    reason: "maxRetriesExceeded",
+    errors: [new APICallError({ message: UPSTREAM, url: "https://example.test", requestBodyValues: {}, statusCode: 429 })],
+  });
+  const { edges } = fakeEdges({ embed: vi.fn<Edges["embed"]>(async () => Promise.reject(retried)) });
+  expect((await handleAsk(askQuestion(), edges)).status).toBe(502);
+  expect(log).toHaveBeenCalledExactlyOnceWith("ask: embed failed (HTTP 429)");
+});
+
+test("logs Supabase's status and error code when the search fails", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  // As edges.ts throws it: the response status and PostgREST's code, no message text.
+  const missing = Object.assign(new Error("match_chunks failed"), { statusCode: 404, code: "PGRST202" });
+  const { edges } = fakeEdges({ search: vi.fn<Edges["search"]>(async () => Promise.reject(missing)) });
+  expect((await handleAsk(askQuestion(), edges)).status).toBe(500);
+  expect(log).toHaveBeenCalledExactlyOnceWith("ask: search failed (HTTP 404, PGRST202)");
+
+  // A code that isn't a short identifier is left out: it could be any text.
+  log.mockClear();
+  const odd = Object.assign(new Error("match_chunks failed"), { statusCode: 500, code: UPSTREAM });
+  const second = fakeEdges({ search: vi.fn<Edges["search"]>(async () => Promise.reject(odd)) });
+  await handleAsk(askQuestion(), second.edges);
+  expect(log).toHaveBeenCalledExactlyOnceWith("ask: search failed (HTTP 500)");
 });

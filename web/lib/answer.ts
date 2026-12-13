@@ -28,10 +28,20 @@ type ModelParts = AsyncIterator<{ type: string; text?: string; error?: unknown }
 
 const errorResponse = (status: number, error: string) => Response.json({ error }, { status });
 
-/** Logs the stage and the HTTP status if there is one: never the error's own text, which may quote secrets. */
+/**
+ * Logs the stage, plus the HTTP status and a short error code when there are any.
+ * Never the error's own text, which may quote secrets.
+ */
 function logFailure(stage: string, error?: unknown) {
-  const status = (error as { statusCode?: unknown } | undefined)?.statusCode;
-  console.error(`ask: ${stage} failed${typeof status === "number" ? ` (HTTP ${status})` : ""}`);
+  // After its retries, the AI SDK throws a RetryError: the status is on its last error.
+  const cause = (error as { lastError?: unknown } | undefined)?.lastError ?? error;
+  const { statusCode, code } = (cause ?? {}) as { statusCode?: unknown; code?: unknown };
+  const details = [
+    typeof statusCode === "number" ? `HTTP ${statusCode}` : "",
+    // Codes such as PGRST202 or 42501. Anything else could be any text, so it stays out.
+    typeof code === "string" && /^[A-Z0-9_]{1,16}$/.test(code) ? code : "",
+  ].filter(Boolean);
+  console.error(`ask: ${stage} failed${details.length ? ` (${details.join(", ")})` : ""}`);
 }
 
 /** The model's first text. Throws when it fails or ends before any text. */

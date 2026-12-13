@@ -95,8 +95,24 @@ test("saves the row into questions", async () => {
 });
 
 // Added (AC9): supabase-js returns errors instead of throwing, and handleAsk needs a throw.
+// Since step 10, the error carries the HTTP status and PostgREST's code for the log, and none of the server's text.
 test("search and save reject when Supabase answers with an error", async () => {
-  const edges = edgesFromEnv(ENV, fakeFetch(500, { message: "boom" }).fetchImpl);
-  await expect(edges.search(VECTOR, 5)).rejects.toThrow();
-  await expect(edges.save(ROW)).rejects.toThrow();
+  const body = { code: "PGRST202", message: "Could not find the function public.match_chunks" };
+  const edges = edgesFromEnv(ENV, fakeFetch(404, body).fetchImpl);
+  for (const call of [edges.search(VECTOR, 5), edges.save(ROW)]) {
+    const error = await call.then(
+      () => expect.unreachable("should reject"),
+      (reason: unknown) => reason as Error & { statusCode?: number; code?: string },
+    );
+    expect(error).toMatchObject({ statusCode: 404, code: "PGRST202" });
+    expect(error.message).not.toContain("Could not find");
+  }
+});
+
+// Added at step 10: route.ts logs edgesFromEnv's messages, so they must be our own and name only the variable.
+test("refuses a missing or malformed setting by name", () => {
+  expect(() => edgesFromEnv({ ...ENV, SUPABASE_SECRET_KEY: "" })).toThrow("SUPABASE_SECRET_KEY is not set");
+  expect(() => edgesFromEnv({ ...ENV, NEXT_PUBLIC_SUPABASE_URL: "https://<project-ref>.supabase.co" })).toThrow(
+    "NEXT_PUBLIC_SUPABASE_URL is not a URL",
+  );
 });

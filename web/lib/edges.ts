@@ -5,10 +5,18 @@ import { embed } from "ai";
 import type { Edges } from "@/lib/answer";
 import { DIMENSIONS, EMBEDDING_MODEL, type Chunk } from "@/lib/ask";
 
+/** A missing or malformed env variable. The message names the variable, never its value. */
+export class SettingError extends Error {}
+
 function required(env: Record<string, string | undefined>, name: string): string {
   const value = env[name];
-  if (!value) throw new Error(`${name} is not set`);
+  if (!value) throw new SettingError(`${name} is not set`);
   return value;
+}
+
+/** supabase-js returns errors rather than throwing. Keep the HTTP status and PostgREST's code for the log, not the server's text. */
+function supabaseError(what: string, statusCode: number, code: string | undefined) {
+  return Object.assign(new Error(`${what} failed`), { statusCode, code });
 }
 
 /** The edges from GEMINI_API_KEY, GEMINI_MODEL, NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY. */
@@ -18,7 +26,10 @@ export function edgesFromEnv(
 ): Omit<Edges, "now"> {
   // The key is passed explicitly: web/ reads GEMINI_API_KEY, not the SDK's default name (spec 004).
   const google = createGoogleGenerativeAI({ apiKey: required(env, "GEMINI_API_KEY"), fetch: fetchImpl });
-  const supabase = createClient(required(env, "NEXT_PUBLIC_SUPABASE_URL"), required(env, "SUPABASE_SECRET_KEY"), {
+  const url = required(env, "NEXT_PUBLIC_SUPABASE_URL");
+  // Checked here, so supabase-js never throws its own message about it.
+  if (!/^https?:\/\//.test(url) || !URL.canParse(url)) throw new SettingError("NEXT_PUBLIC_SUPABASE_URL is not a URL");
+  const supabase = createClient(url, required(env, "SUPABASE_SECRET_KEY"), {
     auth: { persistSession: false, autoRefreshToken: false },
     ...(fetchImpl && { global: { fetch: fetchImpl } }),
   });
@@ -33,17 +44,16 @@ export function edgesFromEnv(
       });
       return embedding;
     },
-    // supabase-js returns errors rather than throwing. Only the code goes into the error: no data.
     search: async (vector, count) => {
-      const { data, error } = await supabase.rpc("match_chunks", { query_embedding: vector, match_count: count });
-      if (error) throw new Error(`match_chunks failed: ${error.code ?? "no code"}`);
+      const { data, error, status } = await supabase.rpc("match_chunks", { query_embedding: vector, match_count: count });
+      if (error) throw supabaseError("match_chunks", status, error.code);
       return data as Chunk[];
     },
     model: google(modelName),
     modelName,
     save: async (row) => {
-      const { error } = await supabase.from("questions").insert(row);
-      if (error) throw new Error(`questions insert failed: ${error.code ?? "no code"}`);
+      const { error, status } = await supabase.from("questions").insert(row);
+      if (error) throw supabaseError("questions insert", status, error.code);
     },
   };
 }
