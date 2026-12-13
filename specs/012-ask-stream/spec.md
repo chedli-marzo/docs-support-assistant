@@ -502,6 +502,11 @@ prompt: Excerpts:
      ```
 
      </details>
+   - Result on staging (2026-12-13, the developer):
+     - Baseline: before the migration, `select count(*) from pg_proc where proname = 'match_chunks'` printed `0`.
+     - Applying `0002` printed `BEGIN`, `CREATE FUNCTION`, `REVOKE`, `DO`, `COMMIT`.
+     - Privileges match the throwaway run: `anon` and `authenticated` have `f` for all four (`execute` on `match_chunks`, `insert` on `questions`, `select` on `chunks` and `documents`), and `service_role` has `t` for all four.
+     - On real data, with no Gemini call, a stored chunk's `embedding_v1` was used as the query. `match_chunks(q, 5)` returned 5 rows, best first: 1.000, 0.960 and 0.957 from `choose-how-to-use-n8n`, then 0.946 from `deploy` and 0.931 from `deploy/use-n8n-cloud/start-your-free-trial`. The top row is the chunk itself.
    - Commit: `feat(db): add the match_chunks search function` / `Refs #12`
 
 7. **The core** (AC4, AC6). File: `web/lib/ask.ts`.
