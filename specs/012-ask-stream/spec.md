@@ -541,12 +541,14 @@ prompt: Excerpts:
       - `search` and `save` throw with the HTTP status and PostgREST's code, and none of the server's text. The test `search and save reject when Supabase answers with an error` now checks both.
       - `edgesFromEnv` throws `SettingError` for a missing variable, or for a `NEXT_PUBLIC_SUPABASE_URL` that isn't an `http(s)` URL. `route.ts` logs only a `SettingError`'s message, otherwise `ask: setup failed`. New test: `refuses a missing or malformed setting by name`.
       - Commit: `fix(web): log the HTTP status and error code when the ask route fails` / `Refs #12`
+    - 4th try (2026-12-13), after the fix: `502`, logged `ask: embed failed (HTTP 429)`. The day's free embedding quota was used up by that day's ingest run (ADR 0009). The route behaved as specified, so this blocks the smoke check, not the code. Step 10 runs again on a later day, before that day's ingest run. The quota resets at midnight Pacific time.
 
 11. **Update architecture §5** (decision 5, and the `messageId` finding). File: `docs/architecture.md`.
     - The `502` row: "The question embedding, or the answer model and the fallback, failed before the first token."
     - The `start` row and the byte-for-byte example: `"messageId"` equal to `question_id`.
     - The AI SDK line: "the AI SDK 5 UI message stream, unchanged in AI SDK 7 (checked with 7.1.4)".
     - One revision history line.
+    - Result (2026-12-13): the byte-for-byte example was checked against a real stream from `handleAsk`, printed once with the test fakes from a temporary test file that was then deleted. Both differences are fixed: `start`'s `messageId`, and the source title. It is now `Error handling > Retry`, the chunk's first line (decision 4), not the page title alone; the plan didn't list this change.
     - Commit: `docs(architecture): note the embedding 502 and the start part's messageId` / `Refs #12`
     - The developer pushes and runs `gh pr create --base develop --title "feat(web): stream answers with sources from /api/ask" --body "Refs #12"`. `web`, `api` and `ingest` run or skip as their folders changed. Before the squash merge, the same title and push checks as step 4.
 
