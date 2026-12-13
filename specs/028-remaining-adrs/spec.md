@@ -1,0 +1,144 @@
+# Spec 028: `Document remaining technical decisions as ADRs`
+
+**Issue:** #28 · **Milestone:** none · **Status:** Draft
+
+## Goal
+
+A reader of the repo can see why the branches, the repo layout, the embedding size and the answer-model setting are the way they are, without access to Notion. Each of these decisions gets a record in `docs/adr/`, in the format #6 set, and the architecture doc lists them.
+
+## Context
+
+- **PRD:** §7 CI/CD (develop deploys to staging, main to production) and hosting (free tiers, 2 Supabase projects). §8 risks ("Model is abstracted behind one small layer").
+- **Architecture:** §4 Data model (`embedding_v1`, the HNSW index), §6 Models, §7 Hosting and deploy (two environments), §9 Repo layout, §10 Decisions (the list this ticket extends), Revision history.
+- **Invariants that apply:** these are the facts the records must not contradict. Two embedding columns: `embedding_v1` (`gemini-embedding-2`, 768, ingest and query both request `output_dimensionality=768`) and `embedding_v2` (MiniLM, 384), with thresholds per embedding model, never compared across them. Models come from `.env`. Each app is self-contained, CI jobs run only when their folder changes, no monorepo tooling. The Git rules in `CLAUDE.md` (develop = staging, main = production, merge methods, release PRs only at milestone end).
+- **Depends on:** #6 (merged in #29): the ADR format and records 0001 to 0007. #10: records 0008 and 0009, so this ticket numbers from 0010. #3: the spike facts (`gemini-embedding-2` sizes, pgvector's index limit, `GEMINI_MODEL` required). #7: the 768 decision (spec 007, open question 3). #35: the `pr-title` check named in 0010.
+- **Source for the records:** the Notion page "Technical Decisions" (interview-style answers, last edited 2026-12-09). The records restate its reasons in the repo and do not link to it. Where the page and the repo differ, the repo wins: the page says "one Python app and one TypeScript app", and the repo now has two Python apps (`api/`, `ingest/`) and one TypeScript app (`web/`).
+
+## Scope
+
+**In:**
+
+- `docs/adr/`: four new records, 0010 to 0013 (AC1). Three are required by the issue; 0013 is the one candidate this spec picks (see "Candidates").
+- `docs/architecture.md`: §10 lists and links 0010 to 0013, and the revision history gets a dated entry for #28 (added).
+
+**Out:**
+
+- The eight candidates marked "No" in the "Candidates" table, each for the reason given there. They stay recorded only in this spec.
+- Changing any decision, or editing records 0001 to 0009 (for example, linking 0001 to 0010). A record is not rewritten once accepted.
+- Any change to the Notion page, and any link to Notion.
+- Any code, migration, env variable or workflow change. Changes to `CLAUDE.md` or `docs/prd.md`.
+- An ADR index file: §10 of `architecture.md` stays the index, as in #6.
+
+## Interface
+
+**Files:**
+
+```
+docs/architecture.md                                             (edited: §10, revision history)
+docs/adr/0010-develop-and-main-for-staging-and-production.md     (new)
+docs/adr/0011-one-repo-without-monorepo-tooling.md               (new)
+docs/adr/0012-embedding-v1-at-768-dimensions.md                  (new)
+docs/adr/0013-answer-model-required-with-no-default.md           (new)
+```
+
+**Record format:** the one #6 approved: `# 00NN. <title>`, then `- **Status:** Accepted` and `- **Date:** <date>`, then the sections Context, Decision, Alternatives considered and Consequences, in that order. Wording is neutral ("We chose…"), not interview answers. The date is the day the decision was made (open question 2).
+
+**What each record says.** A number appears only if it cites a source from "Sources". A "number" here is a measured value, a limit, a size or a price; counts of the repo's own folders or files are not, since the reader can check them in the repo.
+
+| ADR | Date | Decision | Alternative | Consequences to state |
+| --- | --- | --- | --- | --- |
+| 0010. `develop` and `main` for staging and production | 2026-12-04 (architecture revision history) | Two long-lived branches. `develop` is staging and `main` is production, each with a GitHub Environment (`staging`, `production`) holding its own Supabase project and secrets. Feature branches squash-merge into `develop`. A release is a PR from `develop` to `main` at the end of a milestone, merged with a merge commit and tagged `vX.Y.Z`; the eval runs on staging first. Hotfixes branch from `main`. Rulesets enforce the merge methods, and the `pr-title` check (#35) enforces Conventional Commits titles. Branch and commit naming stay in `CLAUDE.md` → "Git rules", which the record links. | Trunk-based development with one branch: simpler for a solo project, but with no release step a team could follow. | Every change runs against its own staging database before it reaches production. Costs: the two projects use the Supabase free plan's limit of 2 active projects [S1], so there is no room for a third (for example a database per PR); production's first full index takes as long again as staging's unless rows are copied ([ADR 0009](../../docs/adr/0009-free-gemini-key-for-ingest.md)); one developer carries release PRs, merge commits and a hotfix path back into `develop`. Deploy on merge is written as planned: web with #19, the API in v2. |
+| 0011. One repo with `api/`, `ingest/` and `web/`, without Turborepo or Nx | 2026-12-03 (architecture approved with the §9 repo layout) | One repo. Each app folder holds its own dependencies, tests, lint setup and `.env.example`. CI's `changes` job (`.github/workflows/ci.yml`) runs an app's job only when its folder or `ci.yml` changes. No monorepo tooling. | Turborepo or Nx: they help when several apps share one language and code. Here the two Python apps share no code and the TypeScript app is alone. | One PR can change the API contract and both sides of it, and a docs-only PR runs no app job. Costs: each app repeats its own setup (language version, lint config, CI job); the one thing `api/` and `ingest/` must share in v2, the ONNX file (arch §6), is shared as a file, not a package. Revisit if two apps start sharing code. |
+| 0012. `embedding_v1` at 768 dimensions | 2026-12-09 (#7, spec 007 open question 3) | Ingest and the ask route both request `output_dimensionality=768` from `gemini-embedding-2`. `chunks.embedding_v1` is `vector(768)` with the HNSW cosine index `chunks_embedding_v1_idx` (#8). | 3,072, the default: over pgvector's 2,000-dimension index limit [S2]. 1,536: fits the limit, but takes twice the space of 768 [S2] on a free database [S4]. | The column refuses any other size [S3], so both callers must request 768. Changing the size or the model means a migration and re-embedding every chunk, which on the free tier is a full index over daily runs ([ADR 0009](../../docs/adr/0009-free-gemini-key-for-ingest.md)). Thresholds stay per model and are never compared with `embedding_v2` (MiniLM, 384). Cost: whether 3,072 would retrieve better is not measured. If [S5] holds, the record says Google recommends 768. |
+| 0013. Answer model required in `GEMINI_MODEL`, with no default | 2026-12-05 (spec 003, open question 5) | The answer model's name comes only from `GEMINI_MODEL`. There is no default in code: if it is missing, the app fails at start with an error that names the variable and does not print the key (`api/app/settings.py`, `hide_input_in_errors`). The embedding model is a constant in code on purpose (`ingest/ingest/embed.py`), because `embedding_v1` holds that model's vectors (ADR 0012). | A default in code: more convenient, but it can quietly point to an old model when names change. | A deploy without the variable fails at once instead of running an old model. `.env.example` shows the current value. Switching the answer model is a config change ([ADR 0006](../../docs/adr/0006-gemini-as-model-provider.md)). Cost: every environment (local, GitHub Environments, Vercel, Cloud Run) must set it, and a missing value stops the app instead of degrading. |
+
+The web app's check (`required(env, "GEMINI_MODEL")` in `web/lib/edges.ts`) is on `feat/012-ask-route`, not yet on `develop`. If #12 merges first, 0013 names that file. If not, it says the web ask route follows the rule from #12, and names only `api/`.
+
+**Candidates.** The issue asks this spec to decide which of nine candidates also become records. The test is the issue's own: a decision becomes a record if it shapes the architecture (the code, the data or the deploy) and its reason is not already somewhere a repo reader would look.
+
+| Candidate | Record? | Why |
+| --- | --- | --- |
+| n8n docs as the data source | No | A product choice, framed in PRD §1 and §2. The code is not tied to it: `settings.docs_base_url` points the ingest at any docs site (PRD §5, #17). |
+| GitHub Projects as the board | No | Tooling, not architecture. `CLAUDE.md` and the PRD name the board. |
+| Branch and commit naming | No | A process rule in `CLAUDE.md` → "Git rules", enforced by the `pr-title` check (#35). ADR 0010 links it. |
+| Spec-driven AI coding, plan inside the spec | No | Process, explained to repo readers in `CLAUDE.md` → "How we work" and `docs/workflow.html`. |
+| Starting with a spike | No | A one-time step. Its results are in `architecture.md` → "Spike results". |
+| Testing the LLM with fakes | No | Covered by ADR 0007's Consequences and `CLAUDE.md` → "Testing rules". |
+| Separate `/v1/ask/stream` endpoint and plain-text streaming | No | Spike placeholders. Spec 003 says the v2 forwarding ticket decides the stream format, and architecture §5 already fixes `/api/ask` as the AI SDK UI message stream. An accepted record would describe a format meant to change. |
+| 1,000-character question cap | No | A contract detail already in architecture §5, with its reason (protect the free quota) in spec 003. |
+| `GEMINI_MODEL` required, with no default | Yes, 0013 | It applies to every app that calls an answer model (`api/` now, `web/` from #12), and its reason is only in spec 003's open questions. |
+
+**Sources** (every number in the new records cites one of these):
+
+| Id | Facts | Source |
+| --- | --- | --- |
+| S1 | Supabase free plan: "Limit of 2 active projects." | https://supabase.com/pricing, accessed 2026-12-09 (spec 006, ADR 0001) |
+| S2 | `gemini-embedding-2` returns 3,072 values by default, and smaller sizes can be requested. pgvector's HNSW and IVFFlat indexes take at most 2,000 dimensions. Whether the comment names 1,536 is checked when the record is written; spec 007 says it does. | [Issue #3 comment](https://github.com/chedli-marzo/docs-support-assistant/issues/3#issuecomment-7478485933), 2026-12-07 |
+| S3 | `embedding_v1` refuses a 3,072-value vector with `expected 768 dimensions, not 3072`. | Spec 007 → Verification, 2026-12-09 |
+| S4 | Supabase free plan database size (spec 007 used 500 MB). | https://supabase.com/pricing, read again when the record is written, with that date. If the page can't be read, the record gives no figure. |
+| S5 | Google recommends 768 for `gemini-embedding-2` (spec 007's reason). | Google's Gemini embeddings page, read when the record is written, with that date. If it doesn't say so, the record drops the claim. |
+
+## Data changes
+
+None. Docs only: no tables, migrations, settings or env variables.
+
+## Acceptance criteria
+
+- **AC1:** Given `docs/adr/` on this branch, when a reader lists it:
+  - Records 0001 to 0009 are unchanged (added).
+  - Exactly four new records exist, one decision per file, with the names under "Interface".
+  - Numbering starts at 0010, not 0008, because #10 added 0008 and 0009 after the issue was written (added).
+- **AC2:** Given any new record, when a reader opens it, then:
+  - It has a title `# 00NN. <title>`, `Status: Accepted` and the date from the "What each record says" table.
+  - It has the sections Context, Decision, Alternatives considered and Consequences, in that order.
+  - Its Consequences names at least one cost of the choice (added).
+- **AC3:** Given the three records the issue requires (0010, 0011, 0012) and 0013, when a reviewer reads them, then:
+  - Each states the decision and the alternatives in the "What each record says" table.
+  - None contradicts `architecture.md`, the PRD, the `CLAUDE.md` invariants and Git rules, or the code it names (added).
+  - Nothing not yet done is described as done: deploy on merge (#19) and v2 are written as planned (added).
+  - Each links the architecture sections or files it touches, and 0010 links `CLAUDE.md` → "Git rules" instead of copying it (added).
+- **AC4:** Given this spec, when the developer approves it, then each of the nine candidates has a verdict and a reason in the "Candidates" table, and `docs/adr/` holds a record for exactly the candidates marked "Yes".
+- **AC5:** Given any new record, when a reviewer checks its numbers, then each one cites its source inline: a vendor page with the date it was read, or a dated issue comment, spec or record. A figure whose source can't be read or doesn't say it is dropped (added).
+- **AC6:** Given `docs/architecture.md` and the new records:
+  - §10 lists and links 0010 to 0013, each with its title.
+  - The revision history has a dated entry for #28 (added).
+  - Every relative link and heading anchor in `architecture.md` and the new records resolves, and none points to Notion (added).
+- **AC7:** Given the PR for this branch, when it is merged:
+  - It went into `develop` by squash merge, with a Conventional Commits title that passed the `pr-title` check, and `Closes #28` in the description.
+  - CI was green, with `api`, `ingest` and `web` skipped because the PR is docs only.
+  - Issue #28 is closed.
+
+## Test plan
+
+Docs only, so each criterion is checked with evidence instead of a test, as in specs 005 and 006.
+
+| Criterion | Test |
+| --- | --- |
+| AC1 | Evidence: `git diff --stat develop -- docs/adr/000[1-9]-*.md` prints nothing. `ls docs/adr` prints records 0001 to 0013, the four new ones named as under "Interface". |
+| AC2 | Evidence: for each new file, `grep -E '^## '` prints the four sections in order. `grep -L 'Status:\*\* Accepted' docs/adr/001[0-3]-*.md` prints nothing, and each file's `Date` line matches the table. The reviewer checks that each Consequences names a cost. |
+| AC3 | Evidence: the reviewer reads each record against the table, `architecture.md`, the PRD and `CLAUDE.md`. The code each record names is checked with a grep: the `changes` job in `.github/workflows/ci.yml` (0011), `gemini_model: str` in `api/app/settings.py` and `MODEL` in `ingest/ingest/embed.py` (0013). `grep -n 'CLAUDE.md#git-rules' docs/adr/0010-*.md` prints one line. |
+| AC4 | Evidence: the "Candidates" table in this approved spec. `ls docs/adr/001*` prints only 0010 to 0013. |
+| AC5 | Evidence: the PR description lists each number in the new records with its source id (S1 to S5). The reviewer checks each. |
+| AC6 | Evidence: `grep -n 'adr/001[0-3]-' docs/architecture.md` prints four lines in §10. The revision history has the #28 entry. A one-off link and anchor check with GitHub's anchor rules, as in #6, passes for `architecture.md` and the new records, and `curl` returns 200 for each new external link. `grep -rin notion docs/` prints nothing. |
+| AC7 | Evidence: `gh pr view <N> --json state,baseRefName,title,body` shows `MERGED`, `develop`, a Conventional Commits title and `Closes #28`. The PR's CI run shows `pr-title` passed and `api`, `ingest` and `web` skipped. `gh issue view 28 --json state` shows `CLOSED`. |
+
+## Plan
+
+<Filled by /plan-from-spec once the spec is approved: numbered steps, each with the files it touches and the criteria it covers.>
+
+## Open questions
+
+1. **Which candidates become records.** Proposed: only `GEMINI_MODEL` (0013), for the reasons in the "Candidates" table. Any row can be flipped, at about half an hour per extra record. Dropping 0013 keeps the issue's three.
+2. **Record dates.** Proposed: 0010 on 2026-12-04 (architecture revision history), 0011 on 2026-12-03 (architecture approved with the §9 repo layout), 0012 on 2026-12-09 (#7), 0013 on 2026-12-05 (spec 003).
+3. **Gate.** Docs only, so approving the plan would also count as `Tests approved`, as in #6.
+
+## Notes for other tickets
+
+- **v2 forwarding ticket (not created yet):** it decides FastAPI's stream format, which is plain text on the spike's `/v1/ask/stream`. The spike also returns `422` for a question over 1,000 characters, while the contract (architecture §5) says `400`, so the forwarding maps or changes it.
+
+## Done when
+
+- [ ] Every criterion has its evidence
+- [ ] CI is green on the PR (`api`, `ingest` and `web` skipped, docs only)
+- [ ] `/verify-spec` shows no gaps
+- [ ] PR into `develop` with `Closes #28`
