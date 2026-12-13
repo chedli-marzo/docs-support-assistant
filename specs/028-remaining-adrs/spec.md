@@ -1,6 +1,8 @@
 # Spec 028: `Document remaining technical decisions as ADRs`
 
-**Issue:** #28 · **Milestone:** none · **Status:** Draft
+**Issue:** #28 · **Milestone:** none · **Status:** Spec approved (2026-12-13)
+
+**Gate:** this is a docs-only ticket, so approving the plan also counts as `Tests approved` (open question 3).
 
 ## Goal
 
@@ -128,9 +130,11 @@ Docs only, so each criterion is checked with evidence instead of a test, as in s
 
 ## Open questions
 
-1. **Which candidates become records.** Proposed: only `GEMINI_MODEL` (0013), for the reasons in the "Candidates" table. Any row can be flipped, at about half an hour per extra record. Dropping 0013 keeps the issue's three.
-2. **Record dates.** Proposed: 0010 on 2026-12-04 (architecture revision history), 0011 on 2026-12-03 (architecture approved with the §9 repo layout), 0012 on 2026-12-09 (#7), 0013 on 2026-12-05 (spec 003).
-3. **Gate.** Docs only, so approving the plan would also count as `Tests approved`, as in #6.
+Resolved by the developer on 2026-12-13:
+
+1. **Which candidates become records:** only `GEMINI_MODEL` required (0013), with the issue's three. The other eight stay out for the reasons in the "Candidates" table.
+2. **Record dates:** 0010 on 2026-12-04, 0011 on 2026-12-03, 0012 on 2026-12-09 and 0013 on 2026-12-05, as proposed.
+3. **Gate:** docs only, so approving the plan also counts as `Tests approved`, as in #6.
 
 ## Notes for other tickets
 

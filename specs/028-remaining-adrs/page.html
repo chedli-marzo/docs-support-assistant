@@ -177,7 +177,7 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
   <header class="spec-header">
     <div class="spec-eyebrow">
       <span class="spec-id">Spec 028</span>
-      <span class="status-pill status-draft">Draft · 2026-12-13</span>
+      <span class="status-pill status-draft">Spec approved · 2026-12-13</span>
     </div>
     <h1 class="spec-title">Record four more technical decisions as ADRs</h1>
     <p class="lead">The repo has nine decision records in <code>docs/adr/</code>: #6 added 0001 to 0007, and #10 added 0008 and 0009. Other decisions that shape the build are still only on a private Notion page that repo readers can't open. This ticket adds four records, 0010 to 0013: the branches and environments, the one-repo layout, the 768-size embeddings and the required answer-model setting. It also lists them in <code>docs/architecture.md</code>, so a reader of the repo can see why each choice was made without asking.</p>
@@ -305,11 +305,11 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
   <section class="spec-page" data-page="4" id="sec-4">
     <div class="section-banner theme-decisions"><span class="sec-tag">Section 5</span><h2>Surprises and decisions</h2></div>
     <div class="card">
-      <h3 class="card-title">Open questions</h3>
+      <h3 class="card-title">Decisions made on 2026-12-13</h3>
       <ol>
-        <li><strong>Which candidates become records.</strong> The spec proposes only <code>GEMINI_MODEL</code> required (0013). Any row of the "Candidates" table can be flipped, at about half an hour per extra record, or 0013 can be dropped to keep the issue's three.</li>
-        <li><strong>Record dates.</strong> Proposed: 0010 on 2026-12-04, 0011 on 2026-12-03, 0012 on 2026-12-09 and 0013 on 2026-12-05, each the day the decision was made.</li>
-        <li><strong>Gate.</strong> Docs only, so approving the plan would also count as "Tests approved", as in #6.</li>
+        <li><strong>Four records, not three.</strong> <code>GEMINI_MODEL</code> required (0013) joins the issue's three, because it applies to every app that calls an answer model and its reason was only in spec 003.</li>
+        <li><strong>Each record is dated the day its decision was made.</strong> 0010 on 2026-12-04, 0011 on 2026-12-03, 0012 on 2026-12-09 and 0013 on 2026-12-05.</li>
+        <li><strong>Approving the plan also counts as "Tests approved".</strong> The ticket is docs only, so there are no tests to write first, as in #6.</li>
       </ol>
     </div>
   </section>
