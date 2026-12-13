@@ -44,7 +44,7 @@ const withoutQuery = (url: string) => url.split("?")[0];
 
 // AC3
 
-test.fails("embeds the question as a search query at 768 dimensions", async () => {
+test("embeds the question as a search query at 768 dimensions", async () => {
   const { fetchImpl, calls } = fakeFetch(200, { embedding: { values: VECTOR } });
   expect(await edgesFromEnv(ENV, fetchImpl).embed(QUERY)).toEqual(VECTOR);
   expect(calls).toHaveLength(1);
@@ -56,7 +56,7 @@ test.fails("embeds the question as a search query at 768 dimensions", async () =
   expect(body).not.toHaveProperty("taskType"); // gemini-embedding-2 takes none (spec 010, decision 4)
 });
 
-test.fails("searches for the 5 closest chunks through match_chunks", async () => {
+test("searches for the 5 closest chunks through match_chunks", async () => {
   const rows = [
     {
       url: "https://docs.n8n.io/flow-logic/error-handling/",
@@ -76,7 +76,7 @@ test.fails("searches for the 5 closest chunks through match_chunks", async () =>
 
 // AC4
 
-test.fails("calls the model named by GEMINI_MODEL", () => {
+test("calls the model named by GEMINI_MODEL", () => {
   const edges = edgesFromEnv(ENV, fakeFetch(200).fetchImpl);
   expect(edges.modelName).toBe("gemini-3.8-flash");
   expect(typeof edges.model === "string" ? edges.model : edges.model.modelId).toBe("gemini-3.8-flash");
@@ -84,7 +84,7 @@ test.fails("calls the model named by GEMINI_MODEL", () => {
 
 // AC7
 
-test.fails("saves the row into questions", async () => {
+test("saves the row into questions", async () => {
   const { fetchImpl, calls } = fakeFetch(201);
   await edgesFromEnv(ENV, fetchImpl).save(ROW);
   expect(calls).toHaveLength(1);
@@ -95,7 +95,7 @@ test.fails("saves the row into questions", async () => {
 });
 
 // Added (AC9): supabase-js returns errors instead of throwing, and handleAsk needs a throw.
-test.fails("search and save reject when Supabase answers with an error", async () => {
+test("search and save reject when Supabase answers with an error", async () => {
   const edges = edgesFromEnv(ENV, fakeFetch(500, { message: "boom" }).fetchImpl);
   await expect(edges.search(VECTOR, 5)).rejects.toThrow();
   await expect(edges.save(ROW)).rejects.toThrow();
