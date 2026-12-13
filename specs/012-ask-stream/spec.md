@@ -369,6 +369,139 @@ prompt: Excerpts:
      - `has_function_privilege` and `has_table_privilege` for the three roles. `set role service_role` can call the function and insert a `questions` row; `set role anon` gets `permission denied`.
      - The script goes into Verification, folded, as in spec 007.
    - The developer applies it to staging with `psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f db/migrations/0002_match_chunks.sql`, and runs the same privilege queries there.
+   - Result (2026-12-11, Claude), in `pgvector/pgvector:0.8.2-pg17`:
+     - The setup mirrors what spec 008 found on Supabase. It has the three roles, with `service_role` bypassing RLS, and usage on `extensions` for all three. Default privileges give new functions `execute` for all three, and new tables only `TRUNCATE`, `TRIGGER` and `REFERENCES`.
+     - `0001`, then `0002` twice: each run printed `BEGIN`, `CREATE FUNCTION`, `REVOKE`, `DO`, `COMMIT`.
+     - `match_chunks(q, 5)` returned the chunks of similarity 0.95, 0.90, 0.80, 0.70 and 0.60, in that order, with their page URLs. It left out the chunk with a null `embedding_v1` and the one at 0.50.
+     - `anon` and `authenticated`: no `execute`, `insert` or `select` (`f` everywhere), and calling the function gives `permission denied for function match_chunks`. So the migration's revoke beat the default grant. `service_role`: `t` for all four, and as that role a call returned 5 rows and a `questions` insert worked.
+     - With sequential scans off, the function's query plans as `Index Scan using chunks_embedding_v1_idx` under `Limit`.
+
+     <details>
+     <summary>The setup and check scripts, for staging's privilege checks and later reruns</summary>
+
+     Run on a throwaway database only: `roles_012.sql`, then `0001`, `0002` twice, then `check_012.sql`. The checks write test rows.
+
+     ```sql
+     -- roles_012.sql
+     -- Supabase's roles and default privileges, as spec 008 found them, for a plain Postgres.
+     \set ON_ERROR_STOP 1
+     create role anon nologin;
+     create role authenticated nologin;
+     create role service_role nologin bypassrls;
+     create schema extensions;
+     grant usage on schema extensions to anon, authenticated, service_role;
+     alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
+     alter default privileges in schema public grant truncate, trigger, references on tables to anon, authenticated, service_role;
+
+     -- check_012.sql
+     -- Spec 012 AC10 checks, run after 0001_init.sql and 0002_match_chunks.sql (twice) on a
+     -- throwaway database that has Supabase's roles. It writes test rows: never run it on staging.
+     -- Negative rules catch only the expected error and print "ok: ..."; a missing rule raises.
+     \set ON_ERROR_STOP 1
+     \pset pager off
+
+     -- Fixtures: q is the unit vector e1; v(c) = c*e1 + sqrt(1-c^2)*e2, so its similarity to q is c.
+     create function pg_temp.v(c double precision) returns extensions.vector
+     language sql immutable as $$
+       select (array[c, sqrt(1 - c * c)] || array_fill(0::double precision, array[766]))::real[]::extensions.vector
+     $$;
+     create function pg_temp.q() returns extensions.vector
+     language sql immutable as $$ select pg_temp.v(1) $$;
+
+     insert into documents (url, title, content_hash, fetched_at) values
+       ('https://docs.n8n.io/flow-logic/error-handling/', 'Error handling', 'h1', now()),
+       ('https://docs.n8n.io/workflows/settings/', 'Workflow settings', 'h2', now());
+
+     -- Inserted out of order, so the result's order can only come from the similarity.
+     insert into chunks (document_id, content, heading_anchor, token_count, embedding_v1)
+     select d.id, x.content, x.anchor, 10, case when x.c is null then null else pg_temp.v(x.c) end
+     from (values
+       ('https://docs.n8n.io/workflows/settings/', 'sim 0.70', 'timeout', 0.70),
+       ('https://docs.n8n.io/flow-logic/error-handling/', 'sim 0.95', 'retry', 0.95),
+       ('https://docs.n8n.io/flow-logic/error-handling/', 'not embedded', 'retry', null),
+       ('https://docs.n8n.io/workflows/settings/', 'sim 0.50', null, 0.50),
+       ('https://docs.n8n.io/flow-logic/error-handling/', 'sim 0.80', 'error-workflow', 0.80),
+       ('https://docs.n8n.io/workflows/settings/', 'sim 0.60', null, 0.60),
+       ('https://docs.n8n.io/flow-logic/error-handling/', 'sim 0.90', 'retry', 0.90)
+     ) as x(url, content, anchor, c)
+     join documents d on d.url = x.url;
+
+     \echo '== AC10: the 5 closest embedded chunks, best first'
+     select url, heading_anchor, content, round(similarity::numeric, 4) as similarity
+     from match_chunks(pg_temp.q(), 5);
+
+     do $$
+     declare got text;
+     begin
+       select string_agg(content, ', ') into got from match_chunks(pg_temp.q(), 5);
+       if got <> 'sim 0.95, sim 0.90, sim 0.80, sim 0.70, sim 0.60' then
+         raise exception 'FAIL AC10: got %', got;
+       end if;
+       raise notice 'ok AC10: top 5 in similarity order, the null chunk and the 6th left out';
+     end $$;
+
+     \echo '== AC10: privileges'
+     select r as role,
+            has_function_privilege(r, 'public.match_chunks(extensions.vector, integer)', 'execute') as call_match_chunks,
+            has_table_privilege(r, 'public.questions', 'insert') as insert_questions,
+            has_table_privilege(r, 'public.chunks', 'select') as select_chunks,
+            has_table_privilege(r, 'public.documents', 'select') as select_documents
+     from unnest(array['anon', 'authenticated', 'service_role']) as r;
+
+     do $$
+     declare n int;
+     begin
+       set local role service_role;
+       select count(*) into n from public.match_chunks(pg_temp.q(), 5);
+       insert into public.questions (question, answer, latency_ms, embedding_model)
+       values ('q', 'a', 10, 'gemini-embedding-2');
+       if n <> 5 then raise exception 'FAIL AC10: service_role got % rows', n; end if;
+       raise notice 'ok AC10: service_role calls match_chunks (% rows) and inserts a question', n;
+     end $$;
+     reset role;
+
+     do $$ begin
+       set local role anon;
+       perform public.match_chunks(pg_temp.q(), 5);
+       raise exception 'FAIL AC10: anon called match_chunks';
+     exception when insufficient_privilege then
+       raise notice 'ok AC10: anon cannot call match_chunks (%)', sqlerrm;
+     end $$;
+
+     do $$ begin
+       set local role authenticated;
+       perform public.match_chunks(pg_temp.q(), 5);
+       raise exception 'FAIL AC10: authenticated called match_chunks';
+     exception when insufficient_privilege then
+       raise notice 'ok AC10: authenticated cannot call match_chunks (%)', sqlerrm;
+     end $$;
+
+     do $$ begin
+       set local role anon;
+       insert into public.questions (question, answer, latency_ms, embedding_model)
+       values ('q', 'a', 10, 'gemini-embedding-2');
+       raise exception 'FAIL AC10: anon inserted a question';
+     exception when insufficient_privilege then
+       raise notice 'ok AC10: anon cannot insert into questions (%)', sqlerrm;
+     end $$;
+
+     \echo '== The function body can use the HNSW index (sequential scans off)'
+     set enable_seqscan = off;
+     prepare body(extensions.vector, integer) as
+       select d.url, c.heading_anchor, c.content,
+              1 - (c.embedding_v1 operator(extensions.<=>) $1) as similarity
+       from public.chunks c
+       join public.documents d on d.id = c.document_id
+       where c.embedding_v1 is not null
+       order by c.embedding_v1 operator(extensions.<=>) $1
+       limit $2;
+     explain (costs off) execute body(pg_temp.q(), 5);
+     reset enable_seqscan;
+
+     \echo '== all checks passed'
+     ```
+
+     </details>
    - Commit: `feat(db): add the match_chunks search function` / `Refs #12`
 
 7. **The core** (AC4, AC6). File: `web/lib/ask.ts`.
