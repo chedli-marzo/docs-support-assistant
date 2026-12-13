@@ -614,6 +614,7 @@ Decided with the plan on 2026-12-11:
 8. **Added beyond the spec:** `aria-live="polite"` on the answer area, an accessibility basic (plan step 13), and two tests (plan step 5): a failed save ends the stream with the `error` part, and a model that ends with no text gives `502`. The prompt and the texts the asker sees are as written in the plan.
 9. **Node 24.** `web/.nvmrc` says `24`, `@types/node` is `^24` (Vitest 5 needs 22 or 24 and up), and the developer moves from Node 24.13 to the latest 24 with `nvm install 24` (`jsdom` 31.2 needs 24.15 or later).
 10. **pnpm, not npm** (the developer, 2026-12-11, at plan step 1). `web/` installs with pnpm 10.33.0, the version on the developer's machine, pinned in `package.json`'s `packageManager`, with `pnpm-lock.yaml`. CI installs with `pnpm install --frozen-lockfile`, and Vercel picks pnpm from the lockfile (#19). pnpm 12.29.0 is the latest; moving to it is left for later.
+11. **Question tests run before that day's ingest run** (the developer, 2026-12-13). Until staging's first full index is complete (about 2026-12-26), each day's ingest run uses up the free embedding quota that questions share, so `/api/ask` gets `429` after it (ADR 0009). Steps 10 and 14 and other manual M3 tests are run each day before ingest. A separate key for `web/`, in its own Google Cloud project with its own free quota, was considered and not taken.
 
 ## Notes for other tickets
 
