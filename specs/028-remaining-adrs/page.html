@@ -177,15 +177,15 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
   <header class="spec-header">
     <div class="spec-eyebrow">
       <span class="spec-id">Spec 028</span>
-      <span class="status-pill status-draft">Plan approved · 2026-12-13</span>
+      <span class="status-pill status-draft">Verified, merge still open · 2026-12-14</span>
     </div>
     <h1 class="spec-title">Record four more technical decisions as ADRs</h1>
-    <p class="lead">The repo has nine decision records in <code>docs/adr/</code>: #6 added 0001 to 0007, and #10 added 0008 and 0009. Other decisions that shape the build are still only on a private Notion page that repo readers can't open. This ticket adds four records, 0010 to 0013: the branches and environments, the one-repo layout, the 768-size embeddings and the required answer-model setting. It also lists them in <code>docs/architecture.md</code>, so a reader of the repo can see why each choice was made without asking.</p>
+    <p class="lead">The repo had nine decision records in <code>docs/adr/</code>: #6 added 0001 to 0007, and #10 added 0008 and 0009. Other decisions that shape the build were only on a private Notion page that repo readers can't open. This ticket added four records, 0010 to 0013: the branches and environments, the one-repo layout, the 768-size embeddings and the required answer-model setting, and listed them in <code>docs/architecture.md</code>. A reader of the repo can now see why each choice was made, and what it costs, without asking.</p>
     <div class="meta-strip">
       <span><strong>Ticket:</strong> #28</span>
       <span><strong>Milestone:</strong> none</span>
       <span><strong>Files:</strong> <code>docs/adr/</code> and <code>docs/architecture.md</code></span>
-      <span><strong>Pull request:</strong> not opened yet</span>
+      <span><strong>Pull request:</strong> #41</span>
     </div>
   </header>
 
@@ -224,7 +224,7 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
             <tr><td data-l="File"><code>docs/adr/0010-develop-and-main-for-staging-and-production.md</code></td><td data-l="What it is">New. Why <code>develop</code> is staging and <code>main</code> is production, each with its own Supabase project, and why not one trunk branch.</td></tr>
             <tr><td data-l="File"><code>docs/adr/0011-one-repo-without-monorepo-tooling.md</code></td><td data-l="What it is">New. Why <code>api/</code>, <code>ingest/</code> and <code>web/</code> live in one repo, each self-contained, without Turborepo or Nx.</td></tr>
             <tr><td data-l="File"><code>docs/adr/0012-embedding-v1-at-768-dimensions.md</code></td><td data-l="What it is">New. Why <code>chunks.embedding_v1</code> holds 768 numbers per chunk, not the default 3,072 or 1,536.</td></tr>
-            <tr><td data-l="File"><code>docs/adr/0013-answer-model-required-with-no-default.md</code></td><td data-l="What it is">New. Why the app refuses to start when <code>GEMINI_MODEL</code> is missing, instead of using a model name written in the code.</td></tr>
+            <tr><td data-l="File"><code>docs/adr/0013-answer-model-required-with-no-default.md</code></td><td data-l="What it is">New. Why <code>GEMINI_MODEL</code> has no fallback in the code: without it, every question fails with an error that names it, instead of quietly using an old model.</td></tr>
             <tr><td data-l="File"><code>docs/architecture.md</code></td><td data-l="What it is">Edited. §10 lists and links the four new records, and the revision history gets an entry for #28.</td></tr>
           </tbody>
         </table>
@@ -235,7 +235,7 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
       <p>It unblocks no feature ticket. It finishes what #6 started: the reasons behind the build move from Notion into the repo, where reviewers and recruiters can read them.</p>
       <ul>
         <li><strong>#19, Deploy v1 to Vercel:</strong> records 0010 and 0013 say what a deploy must respect: merging to <code>develop</code> deploys staging, and every environment must set <code>GEMINI_MODEL</code>.</li>
-        <li><strong>#12, streamed answers:</strong> if it merges first, record 0013 names its <code>GEMINI_MODEL</code> check in <code>web/lib/edges.ts</code>.</li>
+        <li><strong>#12, streamed answers:</strong> its ask route is to follow record 0013. #12 hasn't merged yet, so the record names only the API's check in <code>api/app/settings.py</code>.</li>
       </ul>
     </div>
     <div class="grid-2">
@@ -245,6 +245,7 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
           <li>Added records 0010 to 0013 in <code>docs/adr/</code>, in the format #6 set, so each decision has its context, alternatives and costs in the repo.</li>
           <li>Picked one of the nine candidate decisions, <code>GEMINI_MODEL</code> required, as a fourth record, with a reason for each of the eight left out.</li>
           <li>Listed and linked the four records in <code>docs/architecture.md</code> §10 and added a revision history entry, so the architecture doc stays the index.</li>
+          <li>Reworded 0011 and 0013 after the first check, so they match the code and call unfinished deploys planned.</li>
         </ul>
       </div>
       <div class="card scope-card-out">
@@ -275,28 +276,35 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
   <section class="spec-page" data-page="2" id="sec-2">
     <div class="section-banner theme-plan"><span class="sec-tag">Section 3</span><h2>What we did, step by step</h2></div>
     <ol class="step-list">
-      <li class="step-card"><span class="step-marker">1</span><div class="card"><h3 class="card-title">The plan comes next</h3><p>Once this spec is approved, <code>/plan-from-spec 28</code> turns it into numbered steps, each tied to a criterion. When the work is done, <code>/spec-page</code> fills this section with what happened. <span class="who">Claude</span></p></div></li>
+      <li class="step-card"><span class="step-marker">1</span><div class="card"><h3 class="card-title">Approved the spec and the plan</h3><p>The developer approved the spec on 2026-12-13, kept 0013 as the fourth record, and approved the plan, which also counted as "Tests approved" for a docs-only ticket. Claude wrote both; the developer committed them as <code>docs(specs): add plan for spec 028</code>. <span class="who">Developer</span> <span class="who">Claude</span></p></div></li>
+      <li class="step-card"><span class="step-marker">2</span><div class="card"><h3 class="card-title">Recorded what failed before the work</h3><p>Read-only checks: no file matched <code>docs/adr/001*</code>, and <code>docs/architecture.md</code> had no link to records 0010 to 0013. Records 0001 to 0009 were unchanged, and nothing in <code>docs/</code> mentioned Notion. <span class="who">Claude</span></p></div></li>
+      <li class="step-card"><span class="step-marker">3</span><div class="card"><h3 class="card-title">Wrote records 0010 and 0011: how the repo is run</h3><p><code>0010-develop-and-main-for-staging-and-production.md</code> links the Git rules in <code>CLAUDE.md</code> instead of copying them, and cites the Supabase free plan's "Limit of 2 active projects". <code>0011-one-repo-without-monorepo-tooling.md</code> points to the <code>changes</code> job in <code>.github/workflows/ci.yml</code>. Claude wrote them; the developer committed. <span class="who">Claude</span> <span class="who">Developer</span></p></div></li>
+      <li class="step-card"><span class="step-marker">4</span><div class="card"><h3 class="card-title">Wrote records 0012 and 0013: the model settings</h3><p><code>0012-embedding-v1-at-768-dimensions.md</code> cites the issue #3 comment for the sizes and pgvector's 2,000 limit, spec 007 for the refused 3,072-value insert, and Supabase's pricing page (read 2026-12-13) for "500 MB database size per project". <code>0013-answer-model-required-with-no-default.md</code> names <code>api/app/settings.py</code> and <code>ingest/ingest/embed.py</code>. Claude wrote them; the developer committed. <span class="who">Claude</span> <span class="who">Developer</span></p></div></li>
+      <li class="step-card"><span class="step-marker">5</span><div class="card"><h3 class="card-title">Listed the records in the architecture doc</h3><p><code>docs/architecture.md</code> §10 got items 10 to 13, each linked with its title, and the revision history got "Dec 13, 2026: decision records 0010 to 0013 (#28)." <span class="who">Claude</span> <span class="who">Developer</span></p></div></li>
+      <li class="step-card"><span class="step-marker">6</span><div class="card"><h3 class="card-title">Opened pull request #41</h3><p>The developer pushed and opened #41 into <code>develop</code>. It first had a title made from the branch name and no description, so the <code>pr-title</code> check failed. Once the title <code>docs(adr): add decision records 0010 to 0013</code> and a description ending in <code>Closes #28</code> were set, it passed. <span class="who">Developer</span> <span class="who">Claude</span></p></div></li>
+      <li class="step-card"><span class="step-marker">7</span><div class="card"><h3 class="card-title">Checked everything, fixed two records, checked again</h3><p>The first <code>/verify-spec 28</code> found two records that said more than the code does (see Section 5). The developer approved new wording, Claude made it, and the developer committed it as <code>docs(adr): match records 0011 and 0013 to the code</code>. The second check passed 6 of 7 criteria; the seventh waits for the merge. <span class="who">Claude</span> <span class="who">Developer</span></p></div></li>
+      <li class="step-card"><span class="step-marker">8</span><div class="card"><h3 class="card-title">Still to do: the merge</h3><p>The developer squash-merges #41, checking the title in the merge dialog. Claude then reads the pull request and issue #28 to confirm both are closed. Nothing is committed after the merge. <span class="who">Developer</span> <span class="who">Claude</span></p></div></li>
     </ol>
   </section>
 
   <section class="spec-page" data-page="3" id="sec-3">
     <div class="section-banner theme-criteria"><span class="sec-tag">Section 4</span><h2>How we checked it</h2></div>
     <div class="card">
-      <div class="tally"><b>0 of 7</b><span>checks passed</span></div>
-      <div class="bar"><i style="width:0%"></i></div>
-      <p>This ticket is docs only, so each check is evidence rather than a test: a command's output, the reviewer's reading, or the merged pull request.</p>
+      <div class="tally"><b>6 of 7</b><span>checks passed</span></div>
+      <div class="bar"><i style="width:86%"></i></div>
+      <p>This ticket is docs only, so each check is evidence rather than a test: a command's output, the reviewer's reading, or the merged pull request. Claude ran every check on 2026-12-14; the last one waits for the merge.</p>
     </div>
     <div class="table-wrap">
       <table class="stack">
         <thead><tr><th>What we wanted</th><th>How we proved it</th><th>Result</th></tr></thead>
         <tbody>
-          <tr><td data-l="What we wanted"><span class="ac">AC1</span> Records 0001 to 0009 are untouched, and exactly four new ones, numbered from 0010, are added.</td><td data-l="How we proved it">Planned: <code>git diff --stat develop</code> on records 0001 to 0009 prints nothing, and <code>ls docs/adr</code> lists 0001 to 0013 with the four new names.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC2</span> Each new record has a title, "Accepted", its date, the four sections in order, and at least one cost in its Consequences.</td><td data-l="How we proved it">Planned: greps for the headings, the status and the date in each file; the reviewer checks the costs.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC3</span> Each record says what the spec's table says, contradicts neither the docs nor the code, calls planned work planned, and links what it touches.</td><td data-l="How we proved it">Planned: the reviewer reads each record against the table, <code>architecture.md</code>, the PRD and <code>CLAUDE.md</code>; greps check the code each record names and 0010's link to the Git rules.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC4</span> Each of the nine candidates gets a yes or no with a reason, and only the "yes" ones get a record.</td><td data-l="How we proved it">Planned: the "Candidates" table in the approved spec, and <code>ls docs/adr/001*</code> lists only 0010 to 0013.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC5</span> Every number in the new records cites a dated source, and a figure with no readable source is dropped.</td><td data-l="How we proved it">Planned: the pull request's description lists each number with its source id (S1 to S5), and the reviewer checks each.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC6</span> The architecture doc lists and links the four records and has a #28 history entry; every link works and none points to Notion.</td><td data-l="How we proved it">Planned: a grep finds the four links in §10, a one-off link and anchor check passes, <code>curl</code> returns 200 for new outside links, and a grep for "notion" in <code>docs/</code> finds nothing.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC7</span> The pull request is squash-merged into <code>develop</code> with a proper title and <code>Closes #28</code>, CI is green with the app jobs skipped, and #28 is closed.</td><td data-l="How we proved it">Planned: <code>gh pr view</code> and <code>gh issue view 28</code> after the merge, and the pull request's CI run.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC1</span> Records 0001 to 0009 are untouched, and exactly four new ones, numbered from 0010, are added.</td><td data-l="How we proved it"><code>git diff --stat develop</code> on records 0001 to 0009 printed nothing, and <code>ls docs/adr</code> listed 0001 to 0013, the four new ones with the planned names.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC2</span> Each new record has a title, "Accepted", its date, the four sections in order, and at least one cost in its Consequences.</td><td data-l="How we proved it">Each new record has its title line, "Accepted", the planned date, and Context, Decision, Alternatives considered and Consequences in that order. Each names a cost, such as the 2-project limit (0010) or a full re-embed to change size (0012).</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC3</span> Each record says what the spec's table says, contradicts neither the docs nor the code, calls planned work planned, and links what it touches.</td><td data-l="How we proved it">Each record was read against the spec's table, the docs and the code. The first check found two records saying more than the code does, and they were reworded. Running the API without <code>GEMINI_MODEL</code> confirmed the new wording: it starts, a question returns 500, and the error names <code>gemini_model</code> without the key.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC4</span> Each of the nine candidates gets a yes or no with a reason, and only the "yes" ones get a record.</td><td data-l="How we proved it">The spec's "Candidates" table gives all nine a verdict and a reason, and <code>ls docs/adr/001*</code> lists only 0010 to 0013.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC5</span> Every number in the new records cites a dated source, and a figure with no readable source is dropped.</td><td data-l="How we proved it">Every number cites its source inline. The sources were read again on 2026-12-14: the issue #3 comment, spec 007's Verification, and Supabase's pricing page. The list of numbers and sources is in the spec rather than the pull request description.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC6</span> The architecture doc lists and links the four records and has a #28 history entry; every link works and none points to Notion.</td><td data-l="How we proved it">§10 has the four links and the history has the #28 entry. 43 of 43 relative links and heading anchors work, both outside links return 200, and nothing in <code>docs/</code> mentions Notion.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC7</span> The pull request is squash-merged into <code>develop</code> with a proper title and <code>Closes #28</code>, CI is green with the app jobs skipped, and #28 is closed.</td><td data-l="How we proved it">So far: #41 targets <code>develop</code>, its title passed <code>pr-title</code>, its description has <code>Closes #28</code>, and CI is green with <code>api</code>, <code>ingest</code> and <code>web</code> skipped. The merge and #28 closing come next.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
         </tbody>
       </table>
     </div>
@@ -304,12 +312,17 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
 
   <section class="spec-page" data-page="4" id="sec-4">
     <div class="section-banner theme-decisions"><span class="sec-tag">Section 5</span><h2>Surprises and decisions</h2></div>
+    <div class="callout callout-warn">
+      <span class="callout-title">Surprise: the app doesn't stop when the model name is missing</span>
+      Record 0013 first said that without <code>GEMINI_MODEL</code> "the app fails at start". The first check ran the API without it and found otherwise: the API reads its settings on each request, so it starts normally and every question returns 500, with an error that names <code>gemini_model</code> and hides the key. A record that says more than the code does would mislead whoever deploys it, so 0013 was reworded to what the code does. The same check found that 0011 described deploys that don't exist yet as done; it now calls them planned.
+    </div>
     <div class="card">
-      <h3 class="card-title">Decisions made on 2026-12-13</h3>
+      <h3 class="card-title">Decisions</h3>
       <ol>
-        <li><strong>Four records, not three.</strong> <code>GEMINI_MODEL</code> required (0013) joins the issue's three, because it applies to every app that calls an answer model and its reason was only in spec 003.</li>
-        <li><strong>Each record is dated the day its decision was made.</strong> 0010 on 2026-12-04, 0011 on 2026-12-03, 0012 on 2026-12-09 and 0013 on 2026-12-05.</li>
-        <li><strong>Approving the plan also counts as "Tests approved".</strong> The ticket is docs only, so there are no tests to write first, as in #6.</li>
+        <li><strong>Four records, not three</strong> (2026-12-13). <code>GEMINI_MODEL</code> required (0013) joins the issue's three, because it applies to every app that calls an answer model and its reason was only in spec 003.</li>
+        <li><strong>Each record is dated the day its decision was made</strong> (2026-12-13). 0010 on 2026-12-04, 0011 on 2026-12-03, 0012 on 2026-12-09 and 0013 on 2026-12-05.</li>
+        <li><strong>Approving the plan also counts as "Tests approved"</strong> (2026-12-13). The ticket is docs only, so there are no tests to write first, as in #6.</li>
+        <li><strong>Reword 0011 and 0013 to match the code</strong> (2026-12-14). After the first check, the developer approved new wording: 0013 says a missing model name makes questions fail, and 0011 calls the deploys planned.</li>
       </ol>
     </div>
   </section>
@@ -317,7 +330,7 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
   <section class="spec-page" data-page="5" id="sec-5">
     <div class="section-banner theme-next"><span class="sec-tag">Section 6</span><h2>What comes next</h2></div>
     <div class="grid-2">
-      <div class="card"><h3 class="card-title">After this ticket</h3><p>The developer opens a pull request into <code>develop</code> with <code>Closes #28</code> and squash-merges it, which closes #28. The records reach <code>main</code> with the next release pull request at the end of a milestone.</p></div>
+      <div class="card"><h3 class="card-title">After this ticket</h3><p>The developer pushes the verification and page commits, waits for CI to pass, and squash-merges #41 into <code>develop</code>, checking the title in the merge dialog. That closes #28. Claude then confirms the merge and the closed issue. The records reach <code>main</code> with the next release pull request at the end of a milestone.</p></div>
       <div class="card"><h3 class="card-title">For later tickets</h3><ul><li><strong>v2 forwarding ticket (not created yet):</strong> it decides FastAPI's stream format, which is plain text on the spike's <code>/v1/ask/stream</code>, and maps the spike's <code>422</code> for an over-long question to the contract's <code>400</code>, or changes it.</li></ul></div>
     </div>
     <footer>A plain-language summary of spec 028, not word for word. The full spec, with every command and result, is <code>specs/028-remaining-adrs/spec.md</code> in the repo.</footer>
