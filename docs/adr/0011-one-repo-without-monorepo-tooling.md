@@ -5,7 +5,7 @@
 
 ## Context
 
-The project has two Python apps, the FastAPI service in `api/` and the ingest job in `ingest/`, and one TypeScript app, the Next.js site in `web/` ([architecture §9](../architecture.md#9-repo-layout)). They share no code: each runs somewhere else (Cloud Run, a GitHub Action, Vercel) and they meet only through the database and HTTP calls. One person works on all three, and one PR often touches more than one, for example when the API contract changes.
+The project has two Python apps, the FastAPI service in `api/` and the ingest job in `ingest/`, and one TypeScript app, the Next.js site in `web/` ([architecture §9](../architecture.md#9-repo-layout)). They share no code: each is to run somewhere else (Vercel for `web/`, a GitHub Action for `ingest/`, Cloud Run for `api/` in v2) and they meet only through the database and HTTP calls. One person works on all three, and one PR often touches more than one, for example when the API contract changes.
 
 ## Decision
 
