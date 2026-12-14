@@ -78,15 +78,15 @@ Response `200`: `text/event-stream` in the Vercel AI SDK UI message stream forma
 
 | Part | Example | Notes |
 | --- | --- | --- |
-| `start` | `{"type":"start","messageMetadata":{"question_id":"8f1c…"}}` | First part. The `questions.id` of this question, sent to `/api/feedback`. |
+| `start` | `{"type":"start","messageId":"8f1c…","messageMetadata":{"question_id":"8f1c…"}}` | First part. `question_id` is the `questions.id` of this question, sent to `/api/feedback`. `messageId` is the same id; `useChat` uses it as the message's id. |
 | `text-start`, `text-delta` (repeated), `text-end` | `{"type":"text-delta","id":"answer","delta":"Open the node's"}` | The answer text. |
-| `source-url` (0 to 3) | `{"type":"source-url","sourceId":"1","url":"https://docs.n8n.io/flow-logic/error-handling/#retry","title":"Error handling"}` | The page URL plus the heading anchor. May arrive anywhere before `finish`. |
+| `source-url` (0 to 3) | `{"type":"source-url","sourceId":"1","url":"https://docs.n8n.io/flow-logic/error-handling/#retry","title":"Error handling > Retry"}` | The page URL plus the heading anchor. The title is the chunk's `<page title> > <heading>` line. May arrive anywhere before `finish`. |
 | `finish` | `{"type":"finish"}` | Last part before `[DONE]`. |
 
 An answer, byte for byte as the client receives it (each event is one `data:` line followed by a blank line):
 
 ```text
-data: {"type":"start","messageMetadata":{"question_id":"8f1c2a4e-5b6d-4c3e-9f10-2a3b4c5d6e7f"}}
+data: {"type":"start","messageId":"8f1c2a4e-5b6d-4c3e-9f10-2a3b4c5d6e7f","messageMetadata":{"question_id":"8f1c2a4e-5b6d-4c3e-9f10-2a3b4c5d6e7f"}}
 
 data: {"type":"text-start","id":"answer"}
 
@@ -96,7 +96,7 @@ data: {"type":"text-delta","id":"answer","delta":"and turn on Retry On Fail."}
 
 data: {"type":"text-end","id":"answer"}
 
-data: {"type":"source-url","sourceId":"1","url":"https://docs.n8n.io/flow-logic/error-handling/#retry","title":"Error handling"}
+data: {"type":"source-url","sourceId":"1","url":"https://docs.n8n.io/flow-logic/error-handling/#retry","title":"Error handling > Retry"}
 
 data: {"type":"finish"}
 
@@ -108,7 +108,7 @@ data: [DONE]
 - **"I don't know":** the same stream, with a fixed reply as the only `text-delta` and **no** `source-url` part. Zero sources is the one signal the chat page, the admin "no source" filter and the eval use. Below the threshold, Gemini is not called.
 - **Failure after the stream started:** an error part, such as `data: {"type":"error","errorText":"The answer stopped early. Please try again."}`, replaces `finish`, and the stream ends.
 
-This is the AI SDK 5 UI message stream, the format `useChat` reads. It replaced AI SDK 4's data stream lines (`0:"Hello "`, `d:{…}`, `e:{…}`). Token usage is not sent to the browser; it is logged in `questions.input_tokens` and `output_tokens`.
+This is the AI SDK 5 UI message stream, unchanged in AI SDK 7 (checked with 7.1.4), the format `useChat` reads. It replaced AI SDK 4's data stream lines (`0:"Hello "`, `d:{…}`, `e:{…}`). Token usage is not sent to the browser; it is logged in `questions.input_tokens` and `output_tokens`.
 
 Errors before the stream starts:
 
@@ -116,7 +116,7 @@ Errors before the stream starts:
 | --- | --- |
 | `400` | Body is not JSON, or `question` is missing, blank or over 1,000 characters. |
 | `429` | The visitor is over the rate limit. `Retry-After` header in seconds. Gemini is not called. |
-| `502` | The answer model and the fallback both failed before the first token. |
+| `502` | The question embedding, or the answer model and the fallback, failed before the first token. |
 | `500` | Any other server error, for example the database is unreachable. |
 
 ### `POST /api/feedback` (public)
@@ -236,4 +236,4 @@ What follows:
 - Dec 9, 2026: HNSW index on `embedding_v1` and RLS on every table (#8).
 - Dec 10, 2026: ingest embeds with a paid Gemini key, since the free tier counts each text as a request (ADR 0008, #10).
 - Dec 11, 2026: ingest stays on the free key and fills a first full index over daily runs, since billing needed a minimum payment of 90 € (ADR 0009, superseding 0008, #10).
-- Dec 13, 2026: decision records 0010 to 0013 (#28).
+- Dec 13, 2026: `/api/ask` as built (#12): `start` carries `messageId`, the source title is the chunk's `<page title> > <heading>` line, a failed question embedding is a `502`, and the stream format is unchanged in AI SDK 7.

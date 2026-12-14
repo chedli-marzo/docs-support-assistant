@@ -1,0 +1,59 @@
+// The real edges: Gemini through the AI SDK, and Supabase with the secret key.
+import { createGoogleGenerativeAI } from "@ai-sdk/google";
+import { createClient } from "@supabase/supabase-js";
+import { embed } from "ai";
+import type { Edges } from "@/lib/answer";
+import { DIMENSIONS, EMBEDDING_MODEL, type Chunk } from "@/lib/ask";
+
+/** A missing or malformed env variable. The message names the variable, never its value. */
+export class SettingError extends Error {}
+
+function required(env: Record<string, string | undefined>, name: string): string {
+  const value = env[name];
+  if (!value) throw new SettingError(`${name} is not set`);
+  return value;
+}
+
+/** supabase-js returns errors rather than throwing. Keep the HTTP status and PostgREST's code for the log, not the server's text. */
+function supabaseError(what: string, statusCode: number, code: string | undefined) {
+  return Object.assign(new Error(`${what} failed`), { statusCode, code });
+}
+
+/** The edges from GEMINI_API_KEY, GEMINI_MODEL, NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY. */
+export function edgesFromEnv(
+  env: Record<string, string | undefined> = process.env,
+  fetchImpl?: typeof fetch,
+): Omit<Edges, "now"> {
+  // The key is passed explicitly: web/ reads GEMINI_API_KEY, not the SDK's default name (spec 004).
+  const google = createGoogleGenerativeAI({ apiKey: required(env, "GEMINI_API_KEY"), fetch: fetchImpl });
+  const url = required(env, "NEXT_PUBLIC_SUPABASE_URL");
+  // Checked here, so supabase-js never throws its own message about it.
+  if (!/^https?:\/\//.test(url) || !URL.canParse(url)) throw new SettingError("NEXT_PUBLIC_SUPABASE_URL is not a URL");
+  const supabase = createClient(url, required(env, "SUPABASE_SECRET_KEY"), {
+    auth: { persistSession: false, autoRefreshToken: false },
+    ...(fetchImpl && { global: { fetch: fetchImpl } }),
+  });
+  const modelName = required(env, "GEMINI_MODEL");
+
+  return {
+    embed: async (text) => {
+      const { embedding } = await embed({
+        model: google.embedding(EMBEDDING_MODEL),
+        value: text,
+        dimensions: DIMENSIONS, // sent as outputDimensionality, with no task type (spec 010, decision 4)
+      });
+      return embedding;
+    },
+    search: async (vector, count) => {
+      const { data, error, status } = await supabase.rpc("match_chunks", { query_embedding: vector, match_count: count });
+      if (error) throw supabaseError("match_chunks", status, error.code);
+      return data as Chunk[];
+    },
+    model: google(modelName),
+    modelName,
+    save: async (row) => {
+      const { error, status } = await supabase.from("questions").insert(row);
+      if (error) throw supabaseError("questions insert", status, error.code);
+    },
+  };
+}
