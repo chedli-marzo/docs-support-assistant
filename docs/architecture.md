@@ -199,6 +199,10 @@ Each decision has a record in [`adr/`](adr/), with its context, the alternatives
 7. [Functional core, imperative shell](adr/0007-functional-core-imperative-shell.md)
 8. [Paid Gemini key for ingest embeddings](adr/0008-paid-gemini-key-for-ingest.md) (superseded by 0009)
 9. [Free Gemini key for ingest, filled over daily runs](adr/0009-free-gemini-key-for-ingest.md)
+10. [`develop` and `main` for staging and production](adr/0010-develop-and-main-for-staging-and-production.md)
+11. [One repo with `api/`, `ingest/` and `web/`, without Turborepo or Nx](adr/0011-one-repo-without-monorepo-tooling.md)
+12. [`embedding_v1` at 768 dimensions](adr/0012-embedding-v1-at-768-dimensions.md)
+13. [Answer model required in `GEMINI_MODEL`, with no default](adr/0013-answer-model-required-with-no-default.md)
 
 ## Spike results (#3, 2026-12-07)
 
@@ -232,3 +236,4 @@ What follows:
 - Dec 9, 2026: HNSW index on `embedding_v1` and RLS on every table (#8).
 - Dec 10, 2026: ingest embeds with a paid Gemini key, since the free tier counts each text as a request (ADR 0008, #10).
 - Dec 11, 2026: ingest stays on the free key and fills a first full index over daily runs, since billing needed a minimum payment of 90 € (ADR 0009, superseding 0008, #10).
+- Dec 13, 2026: decision records 0010 to 0013 (#28).
