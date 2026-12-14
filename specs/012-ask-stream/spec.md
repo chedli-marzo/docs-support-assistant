@@ -1,6 +1,6 @@
 # Spec 012: `[Story] Asker gets a streamed answer with sources`
 
-**Issue:** #12 · **Milestone:** M3 · **Status:** Tests approved (PR 1 2026-12-11, PR 2 2026-12-11)
+**Issue:** #12 · **Milestone:** M3 · **Status:** Tests approved (PR 1 2026-12-11, PR 2 2026-12-11, PR 3 2026-12-14)
 
 ## Goal
 
@@ -589,7 +589,13 @@ prompt: Excerpts:
         - `chat page shows the error and lets the asker retry`: a `400` JSON body shows its `error` text; an `error` part shows its `errorText`; a second send makes a second request.
     - The smoke test stays unmarked and passes.
     - The spec's Status becomes `Tests approved (PR 1 <date>, PR 2 <date>, PR 3 <date>)` in this commit.
-    - Commit: `test(web): add failing tests for the chat page` / `Refs #12`
+    - Result (2026-12-14): lint and type check are clean, and `pnpm test` gives 42 passed (the smoke test and the route's 41) and 6 expected fails, the 6 tests above.
+    - Added in this step:
+      - The texts the tests look for, which the plan didn't name: the question box is labelled `Your question`, the button reads `Ask`, and the sources list is labelled `Sources`.
+      - `chat page sends only the question` sends two questions in one chat, so the second request shows that no message history goes with it.
+      - `chat page shows the error and lets the asker retry` sends three times: a `400` body, then an `error` part, then an answer, after which the error is gone.
+      - `send is disabled while streaming and for a blank question` types a second question while the answer streams: the button stays disabled until `finish`.
+      - The SDK behaviour the tests rely on was checked against the installed packages, with a throwaway `useChat` component and no page code. A delta shows while the status is `streaming`. The prepared body is sent as it is. A `400`'s error message is the raw JSON body, such as `{"error":"…"}`, so `errorText` parses it. An `error` part's message is its `errorText`.
 
 13. **The chat page** (AC1, AC2). Files: `web/app/page.tsx` (a client component), `web/lib/chat.ts`, `web/app/globals.css`.
     - `useChat` runs with a `DefaultChatTransport` on `/api/ask` whose `prepareSendMessagesRequest` sends `{ question }`.

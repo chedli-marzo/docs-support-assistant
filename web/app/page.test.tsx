@@ -1,11 +1,224 @@
 // @vitest-environment jsdom
-import { render, screen } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
+import { afterEach, expect, test, vi } from "vitest";
 import Home from "@/app/page";
+import { TEXTS } from "@/lib/ask";
+
+type Part = { type: string; [key: string]: unknown };
+
+const QUESTION = "How do I retry a failed node?";
+const ANSWER = "Turn on Retry On Fail in the node's settings.";
+const ID = "77d4dee0-6c11-4a64-83bd-01897b31c5e6";
+const SOURCES: Part[] = [
+  {
+    type: "source-url",
+    sourceId: "1",
+    url: "https://docs.n8n.io/flow-logic/error-handling/#retry",
+    title: "Error handling > Retry",
+  },
+  {
+    type: "source-url",
+    sourceId: "2",
+    url: "https://docs.n8n.io/workflows/settings/#retry-on-fail",
+    title: "Settings > Retry On Fail",
+  },
+];
+
+const encoder = new TextEncoder();
+const event = (data: string) => encoder.encode(`data: ${data}\n\n`);
+
+/** A /api/ask stream response that the test feeds one part at a time. */
+function openStream() {
+  let controller!: ReadableStreamDefaultController<Uint8Array>;
+  const body = new ReadableStream<Uint8Array>({ start: (c) => void (controller = c) });
+  return {
+    response: new Response(body, {
+      headers: { "content-type": "text/event-stream", "x-vercel-ai-ui-message-stream": "v1" },
+    }),
+    send: (part: Part) => controller.enqueue(event(JSON.stringify(part))),
+    end: () => {
+      controller.enqueue(event("[DONE]"));
+      controller.close();
+    },
+  };
+}
+
+/** A whole /api/ask stream response. */
+function streamOf(parts: Part[]) {
+  const stream = openStream();
+  parts.forEach(stream.send);
+  stream.end();
+  return stream.response;
+}
+
+/** The parts of a finished answer, as /api/ask streams them. */
+function answer(text: string, sources = SOURCES): Part[] {
+  return [
+    { type: "start", messageId: ID, messageMetadata: { question_id: ID } },
+    { type: "text-start", id: "answer" },
+    { type: "text-delta", id: "answer", delta: text },
+    { type: "text-end", id: "answer" },
+    ...sources,
+    { type: "finish" },
+  ];
+}
+
+/** Stubs fetch to answer each request with the next response. */
+function stubFetch(...responses: Response[]) {
+  const fetch = vi.fn<typeof globalThis.fetch>();
+  for (const response of responses) fetch.mockResolvedValueOnce(response);
+  vi.stubGlobal("fetch", fetch);
+  return fetch;
+}
+
+const box = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Your question" });
+const button = () => screen.getByRole<HTMLButtonElement>("button", { name: "Ask" });
+
+/** Types a question into the box, replacing what is there, and sends it. */
+async function send(user: UserEvent, question: string) {
+  await user.clear(box());
+  await user.type(box(), question);
+  await user.click(button());
+}
+
+/** Waits until the page can send again, which means the last answer has finished. */
+async function untilReady(user: UserEvent) {
+  await user.type(box(), "next");
+  await waitFor(() => expect(button().disabled).toBe(false));
+}
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 test("home page shows the assistant's name", () => {
   render(<Home />);
   expect(
     screen.getByRole("heading", { name: "n8n Docs Assistant" }),
   ).toBeDefined();
+});
+
+// AC1
+test.fails("chat page sends only the question", async () => {
+  const fetch = stubFetch(streamOf(answer(ANSWER)), streamOf(answer(ANSWER)));
+  const user = userEvent.setup();
+  render(<Home />);
+
+  await send(user, QUESTION);
+  await screen.findByText(ANSWER);
+  await untilReady(user);
+  await send(user, "How long between tries?");
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+
+  // No message history: the second request holds the second question alone.
+  const bodies = fetch.mock.calls.map(([url, init]) => {
+    expect(url).toBe("/api/ask");
+    expect(init?.method).toBe("POST");
+    return JSON.parse(String(init?.body));
+  });
+  expect(bodies).toEqual([{ question: QUESTION }, { question: "How long between tries?" }]);
+});
+
+test.fails("chat page streams the answer as it arrives", async () => {
+  const stream = openStream();
+  stubFetch(stream.response);
+  const user = userEvent.setup();
+  render(<Home />);
+
+  await send(user, QUESTION);
+  stream.send({ type: "start", messageId: ID, messageMetadata: { question_id: ID } });
+  stream.send({ type: "text-start", id: "answer" });
+  stream.send({ type: "text-delta", id: "answer", delta: "Turn on Retry On Fail" });
+
+  // The stream is still open.
+  expect(await screen.findByText("Turn on Retry On Fail")).toBeDefined();
+
+  stream.send({ type: "text-delta", id: "answer", delta: " in the node's settings." });
+  stream.send({ type: "text-end", id: "answer" });
+  stream.send({ type: "finish" });
+  stream.end();
+  expect(await screen.findByText(ANSWER)).toBeDefined();
+});
+
+test.fails("send is disabled while streaming and for a blank question", async () => {
+  const stream = openStream();
+  stubFetch(stream.response);
+  const user = userEvent.setup();
+  render(<Home />);
+
+  expect(box().maxLength).toBe(1000);
+  expect(button().disabled).toBe(true);
+  await user.type(box(), "   ");
+  expect(button().disabled).toBe(true);
+
+  await send(user, QUESTION);
+  stream.send({ type: "start", messageId: ID, messageMetadata: { question_id: ID } });
+  // A question typed while the answer streams still can't be sent.
+  await user.type(box(), "How long between tries?");
+  expect(button().disabled).toBe(true);
+
+  for (const part of answer(ANSWER).slice(1)) stream.send(part);
+  stream.end();
+  await waitFor(() => expect(button().disabled).toBe(false));
+});
+
+// AC2
+test.fails("chat page shows each source as a link to its heading", async () => {
+  stubFetch(streamOf(answer(ANSWER)));
+  const user = userEvent.setup();
+  render(<Home />);
+
+  await send(user, QUESTION);
+  const list = await screen.findByRole("list", { name: "Sources" });
+  const links = within(list)
+    .getAllByRole("link")
+    .map((link) => [link.textContent, link.getAttribute("href")]);
+  expect(links).toEqual([
+    ["Error handling > Retry", "https://docs.n8n.io/flow-logic/error-handling/#retry"],
+    ["Settings > Retry On Fail", "https://docs.n8n.io/workflows/settings/#retry-on-fail"],
+  ]);
+});
+
+test.fails("chat page shows no sources list without sources", async () => {
+  stubFetch(streamOf(answer(ANSWER, [])));
+  const user = userEvent.setup();
+  render(<Home />);
+
+  await send(user, QUESTION);
+  await screen.findByText(ANSWER);
+  await untilReady(user);
+  expect(screen.queryByRole("list", { name: "Sources" })).toBeNull();
+});
+
+test.fails("chat page shows the error and lets the asker retry", async () => {
+  const fetch = stubFetch(
+    Response.json({ error: TEXTS.badRequest }, { status: 400 }),
+    streamOf([
+      { type: "start", messageId: ID, messageMetadata: { question_id: ID } },
+      { type: "text-start", id: "answer" },
+      { type: "text-delta", id: "answer", delta: "Turn on" },
+      { type: "error", errorText: TEXTS.stoppedEarly },
+    ]),
+    streamOf(answer(ANSWER)),
+  );
+  const user = userEvent.setup();
+  render(<Home />);
+
+  // A JSON error body shows its `error` text.
+  await send(user, QUESTION);
+  expect((await screen.findByRole("alert")).textContent).toBe(TEXTS.badRequest);
+
+  // An `error` part shows its `errorText`.
+  await send(user, QUESTION);
+  await waitFor(() =>
+    expect(screen.getByRole("alert").textContent).toBe(TEXTS.stoppedEarly),
+  );
+
+  // A third send works, and the error goes away.
+  await send(user, QUESTION);
+  expect(await screen.findByText(ANSWER)).toBeDefined();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(fetch).toHaveBeenCalledTimes(3);
 });
