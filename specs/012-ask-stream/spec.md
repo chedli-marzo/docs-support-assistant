@@ -559,7 +559,9 @@ prompt: Excerpts:
       - Seen: the model wrote `[1]`, the number of an excerpt in the prompt, although the prompt doesn't ask for citations. Excerpt 1 is always source 1, so this `[1]` is right. A `[4]` or `[5]` would point at no link, and after two excerpts from one section are merged, `[3]` would point at the wrong one.
     - Fix, tests first (decided by the developer on 2026-12-14): the system prompt gets one more line, "Do not mention the excerpts or their numbers, such as [1], in the answer: the sources are shown separately." New test: `prompt tells the model not to cite excerpt numbers`. It and the exact-prompt test `prompt tells the model to answer only from the chunks` failed before the change and pass after it. The run gives 42 passed, and lint and type check are clean.
       - Commit: `fix(web): stop the answer citing excerpt numbers` / `Refs #12`
-    - 6th try (2026-12-14), after the fix, before that day's ingest run: not run yet.
+    - 6th try (2026-12-14), after the fix, before that day's ingest run: the same question, and the stream arrived whole, with `question_id` `f11823cd-ebbc-4e2b-8287-b5eb20adafc7`, the same 3 sources in the same order, `finish` and `[DONE]`.
+      - The answer has no excerpt number: "To retry a failed node, you can use the "Retry On Fail" setting located under the node's Settings tab. When this is enabled, the node will automatically rerun until it succeeds if an execution fails."
+      - `finish` comes only after the row is saved (Interface), so the row exists. One run can't prove the prompt line always works; the M4 eval measures answers over the whole test set.
 
 11. **Update architecture §5** (decision 5, and the `messageId` finding). File: `docs/architecture.md`.
     - The `502` row: "The question embedding, or the answer model and the fallback, failed before the first token."
