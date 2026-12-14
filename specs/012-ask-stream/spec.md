@@ -616,6 +616,13 @@ prompt: Excerpts:
     - Claude picks 3 of spec 010's sample questions whose expected pages have embedded chunks on staging. A read-only `select` per page, run by the developer, confirms it.
     - The developer runs `pnpm dev`, asks each question in the browser and clicks each link. Claude then reads the 3 rows with one `select` that the developer runs.
     - This uses 3 embeddings and 3 Flash answers, before that day's ingest run.
+    - The pick (2026-12-14): one `select` over the 5 expected pages counted their embedded chunks on staging. Questions 1 (`handle-rate-limits`) and 3 (`scheduletrigger/common-issues`) have 0, so they're left out. The 3 asked:
+
+      | # (spec 010) | Question | Expected page | Embedded chunks |
+      | --- | --- | --- | --- |
+      | 2 | How can I get alerted when one of my workflows fails? | `build/flow-logic/handle-errors-gracefully` | 7 |
+      | 4 | How do I repeat some nodes until every item has been processed? | `build/flow-logic/loop` | 8 |
+      | 5 | Can I import an npm package in the Code node on my self-hosted n8n? | `deploy/host-n8n/configure-n8n/basic-configuration/configuration-examples/enable-modules-in-code-node` | 3 |
 
 15. **Open PR 3 and verify** (all criteria).
     - The developer pushes and runs `gh pr create --base develop --title "feat(web): add the chat page" --body "Closes #12"`.
