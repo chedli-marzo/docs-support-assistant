@@ -604,6 +604,12 @@ prompt: Excerpts:
     - Errors show in a `role="alert"` paragraph with `errorText(error)`: the `error` field of a JSON body, otherwise the message itself.
     - The answer area has `aria-live="polite"`, so screen readers hear it (added: an accessibility basic, not in the spec).
     - Remove the markers.
+    - Result (2026-12-14): `pnpm test` gives 48 passed, with no `test.fails` left; lint and type check are clean. A local `next build` also passes, with `/` static and `/api/ask` dynamic.
+    - Added in this step:
+      - The box's limit is `MAX_QUESTION` from `lib/ask.ts`, the same constant the route checks. `lib/ask.ts` imports nothing, so no server code reaches the browser.
+      - Source links open in a new tab (`target="_blank" rel="noreferrer"`). The chat is kept only in the page, so leaving it would lose the answer.
+      - The error text uses `light-dark()`, so it stays readable in dark mode.
+      - A failed request whose body isn't JSON (a platform error page, say) shows that body as it is, as the plan says. Our route always answers JSON.
     - Commit: `feat(web): add the chat page with streamed answers and source links` / `Refs #12`
 
 14. **Three real questions on staging** (AC12). No commit; the results go into Verification at step 15.

@@ -101,7 +101,7 @@ test("home page shows the assistant's name", () => {
 });
 
 // AC1
-test.fails("chat page sends only the question", async () => {
+test("chat page sends only the question", async () => {
   const fetch = stubFetch(streamOf(answer(ANSWER)), streamOf(answer(ANSWER)));
   const user = userEvent.setup();
   render(<Home />);
@@ -121,7 +121,7 @@ test.fails("chat page sends only the question", async () => {
   expect(bodies).toEqual([{ question: QUESTION }, { question: "How long between tries?" }]);
 });
 
-test.fails("chat page streams the answer as it arrives", async () => {
+test("chat page streams the answer as it arrives", async () => {
   const stream = openStream();
   stubFetch(stream.response);
   const user = userEvent.setup();
@@ -142,7 +142,7 @@ test.fails("chat page streams the answer as it arrives", async () => {
   expect(await screen.findByText(ANSWER)).toBeDefined();
 });
 
-test.fails("send is disabled while streaming and for a blank question", async () => {
+test("send is disabled while streaming and for a blank question", async () => {
   const stream = openStream();
   stubFetch(stream.response);
   const user = userEvent.setup();
@@ -165,7 +165,7 @@ test.fails("send is disabled while streaming and for a blank question", async ()
 });
 
 // AC2
-test.fails("chat page shows each source as a link to its heading", async () => {
+test("chat page shows each source as a link to its heading", async () => {
   stubFetch(streamOf(answer(ANSWER)));
   const user = userEvent.setup();
   render(<Home />);
@@ -181,7 +181,7 @@ test.fails("chat page shows each source as a link to its heading", async () => {
   ]);
 });
 
-test.fails("chat page shows no sources list without sources", async () => {
+test("chat page shows no sources list without sources", async () => {
   stubFetch(streamOf(answer(ANSWER, [])));
   const user = userEvent.setup();
   render(<Home />);
@@ -192,7 +192,7 @@ test.fails("chat page shows no sources list without sources", async () => {
   expect(screen.queryByRole("list", { name: "Sources" })).toBeNull();
 });
 
-test.fails("chat page shows the error and lets the asker retry", async () => {
+test("chat page shows the error and lets the asker retry", async () => {
   const fetch = stubFetch(
     Response.json({ error: TEXTS.badRequest }, { status: 400 }),
     streamOf([
