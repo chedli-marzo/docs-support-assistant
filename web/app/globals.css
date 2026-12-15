@@ -9,3 +9,33 @@ body {
   font-family: system-ui, sans-serif;
   line-height: 1.5;
 }
+
+.question {
+  font-weight: 600;
+  margin-top: 2rem;
+}
+
+.answer {
+  white-space: pre-wrap;
+}
+
+[role="alert"] {
+  color: light-dark(#b42318, #ff8a80);
+}
+
+form {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 2rem;
+}
+
+textarea {
+  font: inherit;
+  padding: 0.5rem;
+}
+
+button {
+  justify-self: start;
+  font: inherit;
+  padding: 0.4rem 1.2rem;
+}

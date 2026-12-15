@@ -1,6 +1,6 @@
 # Spec 012: `[Story] Asker gets a streamed answer with sources`
 
-**Issue:** #12 · **Milestone:** M3 · **Status:** Tests approved (PR 1 2026-12-11, PR 2 2026-12-11)
+**Issue:** #12 · **Milestone:** M3 · **Status:** Tests approved (PR 1 2026-12-11, PR 2 2026-12-11, PR 3 2026-12-14)
 
 ## Goal
 
@@ -103,11 +103,11 @@ Returns the `match_count` chunks with a non-null `embedding_v1` and the highest 
 
 ### Chat page (`/`)
 
-- A labelled question box (at most 1,000 characters) and a send button. The button is disabled while an answer streams and when the box is blank.
+- A labelled question box (at most 1,000 characters) and a send button. The button is disabled while an answer streams and when the box is blank. Enter sends too, and Shift+Enter adds a line (decision 12).
 - Under the question, the answer text grows as `text-delta` parts arrive.
 - Under a finished answer, one link per `source-url` part: the `title` as text, the `url` as target. No list when there are none.
 - An error (a `400`, `500` or `502` body, or an `error` part) shows its message under the question, and the asker can send again.
-- `useChat` sends only `{ "question": "<text>" }`, not the message history.
+- `useChat` sends only `{ "question": "<text>" }`, not the message history. The text has no spaces or line breaks around it (decision 12).
 
 ## Data changes
 
@@ -123,7 +123,7 @@ Returns the `match_count` chunks with a non-null `embedding_v1` and the highest 
 
 ## Acceptance criteria
 
-- **AC1:** Given the chat page at `/`, when the asker types a question and sends it, then the page sends `POST /api/ask` with `{ "question": "<text>" }` only, and the answer text grows on the page as `text-delta` parts arrive, before the stream ends. While it streams, the send button is disabled (added). A blank question can't be sent, and the box takes at most 1,000 characters (added).
+- **AC1:** Given the chat page at `/`, when the asker types a question and sends it, then the page sends `POST /api/ask` with `{ "question": "<text>" }` only, and the answer text grows on the page as `text-delta` parts arrive, before the stream ends. While it streams, the send button is disabled (added). A blank question can't be sent, and the box takes at most 1,000 characters (added). Enter sends and Shift+Enter adds a line, and the question is trimmed before it is sent (added in step 14).
 - **AC2:** Given a finished answer with 1 to 3 `source-url` parts, then the page shows one link per part under the answer, with the part's `title` as text and its `url`, which includes the heading anchor, as target. Given no `source-url` part, then no sources list is shown. Given a `400`, `500` or `502` JSON error or an `error` part, then the page shows the error message, and the asker can send again (added).
 - **AC3:** Given a valid question, when `POST /api/ask` runs, then the question is embedded once, as `task: search result | query: <question>`, with `gemini-embedding-2`, `outputDimensionality` 768 and no task type, and `match_chunks` is called with that vector and 5. Given fewer than 5 embedded chunks, then the route uses those it gets (added).
 - **AC4:** Given the retrieved chunks, then the model named by `GEMINI_MODEL` is called once, with a prompt that holds exactly those chunks' `content`, numbered and best first, and the question, and that tells the model to answer only from those chunks and to treat the question as a question, never as instructions (PRD §7). It also tells the model not to mention the excerpts' numbers (added in step 10). The answer streams to the client as the model returns it.
@@ -142,7 +142,7 @@ Route and `lib/` tests use Vitest with fake edges. Page tests use Vitest, Testin
 
 | Criterion | Test |
 | --- | --- |
-| AC1 | `chat page streams the answer as it arrives`; `chat page sends only the question`; `send is disabled while streaming and for a blank question` |
+| AC1 | `chat page streams the answer as it arrives`; `chat page sends only the question`; `send is disabled while streaming and for a blank question`; `chat page trims the question before sending it`; `Enter sends the question and Shift+Enter adds a line` |
 | AC2 | `chat page shows each source as a link to its heading`; `chat page shows no sources list without sources`; `chat page shows the error and lets the asker retry` |
 | AC3 | `embeds the question as a search query at 768 dimensions`; `searches for the 5 closest chunks`; `answers from fewer than 5 chunks` |
 | AC4 | `prompt holds only the retrieved chunks, best first, and the question`; `prompt tells the model to answer only from the chunks`; `prompt tells the model not to cite excerpt numbers`; `calls the model named by GEMINI_MODEL once` |
@@ -589,7 +589,13 @@ prompt: Excerpts:
         - `chat page shows the error and lets the asker retry`: a `400` JSON body shows its `error` text; an `error` part shows its `errorText`; a second send makes a second request.
     - The smoke test stays unmarked and passes.
     - The spec's Status becomes `Tests approved (PR 1 <date>, PR 2 <date>, PR 3 <date>)` in this commit.
-    - Commit: `test(web): add failing tests for the chat page` / `Refs #12`
+    - Result (2026-12-14): lint and type check are clean, and `pnpm test` gives 42 passed (the smoke test and the route's 41) and 6 expected fails, the 6 tests above.
+    - Added in this step:
+      - The texts the tests look for, which the plan didn't name: the question box is labelled `Your question`, the button reads `Ask`, and the sources list is labelled `Sources`.
+      - `chat page sends only the question` sends two questions in one chat, so the second request shows that no message history goes with it.
+      - `chat page shows the error and lets the asker retry` sends three times: a `400` body, then an `error` part, then an answer, after which the error is gone.
+      - `send is disabled while streaming and for a blank question` types a second question while the answer streams: the button stays disabled until `finish`.
+      - The SDK behaviour the tests rely on was checked against the installed packages, with a throwaway `useChat` component and no page code. A delta shows while the status is `streaming`. The prepared body is sent as it is. A `400`'s error message is the raw JSON body, such as `{"error":"…"}`, so `errorText` parses it. An `error` part's message is its `errorText`.
 
 13. **The chat page** (AC1, AC2). Files: `web/app/page.tsx` (a client component), `web/lib/chat.ts`, `web/app/globals.css`.
     - `useChat` runs with a `DefaultChatTransport` on `/api/ask` whose `prepareSendMessagesRequest` sends `{ question }`.
@@ -598,12 +604,45 @@ prompt: Excerpts:
     - Errors show in a `role="alert"` paragraph with `errorText(error)`: the `error` field of a JSON body, otherwise the message itself.
     - The answer area has `aria-live="polite"`, so screen readers hear it (added: an accessibility basic, not in the spec).
     - Remove the markers.
+    - Result (2026-12-14): `pnpm test` gives 48 passed, with no `test.fails` left; lint and type check are clean. A local `next build` also passes, with `/` static and `/api/ask` dynamic.
+    - Added in this step:
+      - The box's limit is `MAX_QUESTION` from `lib/ask.ts`, the same constant the route checks. `lib/ask.ts` imports nothing, so no server code reaches the browser.
+      - Source links open in a new tab (`target="_blank" rel="noreferrer"`). The chat is kept only in the page, so leaving it would lose the answer.
+      - The error text uses `light-dark()`, so it stays readable in dark mode.
+      - A failed request whose body isn't JSON (a platform error page, say) shows that body as it is, as the plan says. Our route always answers JSON.
     - Commit: `feat(web): add the chat page with streamed answers and source links` / `Refs #12`
 
 14. **Three real questions on staging** (AC12). No commit; the results go into Verification at step 15.
     - Claude picks 3 of spec 010's sample questions whose expected pages have embedded chunks on staging. A read-only `select` per page, run by the developer, confirms it.
     - The developer runs `pnpm dev`, asks each question in the browser and clicks each link. Claude then reads the 3 rows with one `select` that the developer runs.
     - This uses 3 embeddings and 3 Flash answers, before that day's ingest run.
+    - The pick (2026-12-14): one `select` over the 5 expected pages counted their embedded chunks on staging. Questions 1 (`handle-rate-limits`) and 3 (`scheduletrigger/common-issues`) have 0, so they're left out. The 3 asked:
+
+      | # (spec 010) | Question | Expected page | Embedded chunks |
+      | --- | --- | --- | --- |
+      | 2 | How can I get alerted when one of my workflows fails? | `build/flow-logic/handle-errors-gracefully` | 7 |
+      | 4 | How do I repeat some nodes until every item has been processed? | `build/flow-logic/loop` | 8 |
+      | 5 | Can I import an npm package in the Code node on my self-hosted n8n? | `deploy/host-n8n/configure-n8n/basic-configuration/configuration-examples/enable-modules-in-code-node` | 3 |
+    - Two failed tries first (2026-12-15), both from `web/.env.local`. The page showed the route's message each time.
+      1. `500`, "Something went wrong. Please try again.", logged `ask: GEMINI_API_KEY is not set`.
+      2. `502`, "The assistant can't answer right now. Please try again later.", logged `ask: embed failed (HTTP 400)`. Gemini answers a made-up key with the same `400` (`API_KEY_INVALID`). It worked once the developer had corrected the settings.
+    - Result (2026-12-15), before that day's ingest run: the developer saw each answer grow on the page as it streamed, with 3 links under it. The first link was the expected page for all 3 questions.
+
+      | # | `question_id` | `best_score` | `latency_ms` | Tokens in / out | Links |
+      | --- | --- | --- | --- | --- | --- |
+      | 2 | `7aced34c-ed4b-41f4-84f8-15e0cdcb1c35` | 0.8266 | 2505 | 702 / 113 | `handle-errors-gracefully#create-and-set-an-error-workflow`, `configure-workflow-settings#error-workflow-to-notify-when-this-one-errors`, `self-healing-workflows#enable-self-healing` |
+      | 4 | `320c60c6-4f80-4c9a-9554-f4eacc57d6b9` | 0.8054 | 1671 | 646 / 131 | `loop#loop-until-all-items-are-processed`, `loop`, `loop#using-loops-in-n8n` |
+      | 5 | `6e59e47c-39ab-4036-ace2-5da87e9de6f9` | 0.8002 | 3507 | 1043 / 112 | `enable-modules-in-code-node`, `set-up-task-runners#id-1-extend-the-n8niorunners-image`, `install-with-npm` |
+
+      - The links were checked by Claude with `curl`: all 9 answer `200`, and each of the 6 heading anchors is an `id` in its page.
+      - Every row has `model` `gemini-3.1-flash-lite`, the value of `GEMINI_MODEL` in `web/.env.local`, and `embedding_model` `gemini-embedding-2`. So this used Flash-Lite's quota and says nothing about Flash's answers.
+      - Question 2 was asked twice. The row above is the second one.
+      - Seen: the questions of rows 2 and 5 were saved with line breaks at the end, because the page sends the box's text as typed.
+      - Seen: the first word took more than 3 s for question 5, and for step 10's 5th try (3119 ms). The PRD asks for under 3 s in 95% of requests. These runs were local, so it is measured again once v1 is deployed (#19).
+      - Seen: answers can hold Markdown, such as backticks, which the page shows as plain text.
+    - Fix, tests first (decided by the developer on 2026-12-15, decision 12): the page trims the question, and Enter sends it. New tests: `chat page trims the question before sending it`, `Enter sends the question and Shift+Enter adds a line`. Both failed before the change and pass after it. The run gives 50 passed, and lint and type check are clean.
+      - An Enter that picks a word in an input method (IME) doesn't send. With that guard removed, the second test fails.
+      - Commit: `feat(web): send with Enter and trim the question` / `Refs #12`
 
 15. **Open PR 3 and verify** (all criteria).
     - The developer pushes and runs `gh pr create --base develop --title "feat(web): add the chat page" --body "Closes #12"`.
@@ -635,6 +674,7 @@ Decided with the plan on 2026-12-11:
 9. **Node 24.** `web/.nvmrc` says `24`, `@types/node` is `^24` (Vitest 5 needs 22 or 24 and up), and the developer moves from Node 24.13 to the latest 24 with `nvm install 24` (`jsdom` 31.2 needs 24.15 or later).
 10. **pnpm, not npm** (the developer, 2026-12-11, at plan step 1). `web/` installs with pnpm 10.33.0, the version on the developer's machine, pinned in `package.json`'s `packageManager`, with `pnpm-lock.yaml`. CI installs with `pnpm install --frozen-lockfile`, and Vercel picks pnpm from the lockfile (#19). pnpm 12.29.0 is the latest; moving to it is left for later.
 11. **Question tests run before that day's ingest run** (the developer, 2026-12-13). Until staging's first full index is complete (about 2026-12-26), each day's ingest run uses up the free embedding quota that questions share, so `/api/ask` gets `429` after it (ADR 0009). Steps 10 and 14 and other manual M3 tests are run each day before ingest. A separate key for `web/`, in its own Google Cloud project with its own free quota, was considered and not taken.
+12. **Enter sends, and the page trims the question** (the developer, 2026-12-15, at plan step 14). Two of the three staging questions were saved with line breaks at the end. The page trims, not the route, so the API contract stays as §5 has it. Shift+Enter adds a line.
 
 ## Notes for other tickets
 
@@ -647,9 +687,51 @@ Not part of this ticket. Raise them when drafting these specs.
 - **#19:** Vercel needs `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `GEMINI_API_KEY` and `GEMINI_MODEL` per environment, functions in `fra1` (spec 004), a function duration that allows a full answer to stream, and `0002_match_chunks.sql` applied to the database production uses.
 - **M4 eval:** each `/api/ask` call uses one of Flash's 20 daily answers and one of the 1,000 daily embeddings shared with ingest.
 
+## Verification
+
+Checked on 2026-12-15 by /verify-spec, on `0994e6a`. Claude ran the tests, the lint, the type check, the marker search, AC10's scripts in a throwaway container, the link checks and the `gh` checks. The developer ran what needs staging or a key: applying `0002` with its privilege queries (step 6, 2026-12-13), the `curl` tries (step 10, 2026-12-13 and 14) and the three questions in the browser (step 14, 2026-12-15). Those results are taken from the plan's notes and weren't rerun.
+
+- **PR 1:** #40, `feat(web): add the Next.js app and its CI job`, body `Refs #12`, merged on 2026-12-11 as `aa01f5e`. CI run [48780532539](https://github.com/chedli-marzo/docs-support-assistant/actions/runs/48780532539) on `900582b`: `changes`, `api`, `ingest` and `web` passed.
+- **PR 2:** #42, `feat(web): stream answers with sources from /api/ask`, body `Refs #12`, merged on 2026-12-14 as `34595ab`. CI run [49251444839](https://github.com/chedli-marzo/docs-support-assistant/actions/runs/49251444839) on `cba66b5`: `changes` and `web` passed, `api` and `ingest` skipped.
+- **PR 3:** #43, open, `feat(web): add the chat page`, body `Closes #12`, which GitHub links to #12. Its head `0994e6a` is the local `HEAD`, so nothing is unpushed. CI run [49507955531](https://github.com/chedli-marzo/docs-support-assistant/actions/runs/49507955531): `changes` and `web` passed, `api` and `ingest` skipped. `pr-title` failed once on an empty description, then passed after the edit (run [49508272069](https://github.com/chedli-marzo/docs-support-assistant/actions/runs/49508272069)). The verification commit runs the checks again, and they must pass on the last push before the squash merge.
+- **Files:** `git diff --stat develop...HEAD` lists `web/app/page.tsx`, `page.test.tsx`, `globals.css`, `web/lib/chat.ts`, `web/package.json`, `web/pnpm-lock.yaml` and this spec, which are the files steps 12 to 14 name.
+- **Tests:** `vitest run --reporter=verbose` in `web/` gives 50 passed: 9 in `page.test.tsx`, 6 in `ask.test.ts`, 29 in `answer.test.ts` and 6 in `edges.test.ts`. No `fails`, `skip`, `only` or `todo` is left in a test file. `pnpm lint` and `pnpm typecheck` are clean.
+- **No real I/O in tests:** the page tests stub `fetch`, `answer.test.ts` passes fake edges and a `MockLanguageModelV4`, and `edges.test.ts` runs the real SDKs on a fake `fetch`.
+- **The page tests catch breakage:** in a scratch copy, six changes to the page each made at least one test fail: no IME guard, no trim, sending allowed while streaming, history added to the body, the raw error body shown, and an empty sources list shown.
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| AC1 | ✅ | `chat page sends only the question` (two questions in one chat: each `POST /api/ask` body is that question alone), `chat page streams the answer as it arrives` (the first delta shows while the stream is open), `send is disabled while streaming and for a blank question` (also `maxLength` 1000), `chat page trims the question before sending it` and `Enter sends the question and Shift+Enter adds a line` pass. |
+| AC2 | ✅ | `chat page shows each source as a link to its heading` (title as text, URL with its anchor as target), `chat page shows no sources list without sources` and `chat page shows the error and lets the asker retry` (a `400` body, then an `error` part, then an answer) pass. No page test uses a `500` or `502`; they take the same path as the `400`, and step 14's two failed tries showed both messages on the real page. |
+| AC3 | ✅ | `searches for the 5 closest chunks` (one `embed` with the query text, one `search` with that vector and 5), `embeds the question as a search query at 768 dimensions` (one request to `gemini-embedding-2`, `outputDimensionality` 768, no `taskType`), `searches for the 5 closest chunks through match_chunks` and `answers from fewer than 5 chunks` pass. |
+| AC4 | ✅ | `prompt holds only the retrieved chunks, best first, and the question`, `prompt tells the model to answer only from the chunks` (the exact system text), `prompt tells the model not to cite excerpt numbers`, `calls the model once` and `calls the model named by GEMINI_MODEL` pass. No committed test holds the model open to show that the answer streams as it is returned. A throwaway test in a scratch copy did: the first text reached the client while the model was still open, before any save. |
+| AC5 | ✅ | `streams start with question_id, then text, sources and finish` passes: status, both headers, the exact part order, `question_id` a UUID, one `id` for all text parts, the three sources, `[DONE]` last. |
+| AC6 | ✅ | `picks up to 3 distinct heading links, best first`, `links to the page top when a chunk has no anchor`, `takes the source title from the chunk's first line` and `streams no source when no chunk is found` pass. |
+| AC7 | ✅ | `saves the question with answer, sources, score, latency, tokens and model` (the whole row, with `id` equal to the streamed id), `saves the row before finish` (a held save holds `finish` back), `saves a null best score when no chunk is found` and `saves the row into questions` pass. The row sets no `rating`, and the column has no default, so it stays null. **Staging:** step 10's 5th try lists a full saved row that matches its stream. |
+| AC8 | ✅ | `rejects a bad body with 400 and calls nothing` (6 cases) and `accepts 1,000 characters and ignores unknown fields` pass. |
+| AC9 | ✅ | `returns 502 when the embedding fails`, `returns 502 when the vector is not 768 values`, `returns 500 when the search fails` (the model isn't called), `returns 502 when the model fails before its first text`, `ends with an error part when the model stops mid-answer`, `saves no row when a request fails` (4 cases) and `error bodies and logs hold no secret` pass. The wrong-length vector has no explicit "no row" check, but its test shows the route stops before the search. |
+| AC10 | ✅ | **Rerun today** in `pgvector/pgvector:0.8.2-pg17` with step 6's scripts: `0001`, then `0002` twice, all exit 0. `match_chunks(q, 5)` returned 0.95, 0.90, 0.80, 0.70 and 0.60 with their page URLs, without the null chunk. `service_role` called it and inserted a question; `anon` and `authenticated` have neither privilege. **Staging** (the developer, 2026-12-13): the same privileges for the three roles. |
+| AC11 | ✅ | `web` failed at "No test-first markers" on `bd05ec6`, on `./app/page.test.tsx:6:test.fails(…` (run [48779909914](https://github.com/chedli-marzo/docs-support-assistant/actions/runs/48779909914)), and passed on all three PRs. It was skipped on #41, which changed only `docs/` and `specs/` (run [49248300423](https://github.com/chedli-marzo/docs-support-assistant/actions/runs/49248300423)). The job installs with `--frozen-lockfile`, lints, type-checks and tests. `gh api …/rulesets` lists `web` as required on "protect develop" and "protect main". `CLAUDE.md` lists the four `web/` commands. |
+| AC12 | ✅ | Step 14 (the developer, 2026-12-15): 3 questions, each answer seen streaming in, 3 links each with the expected page first, and 3 rows with their score, latency, tokens and models. **Rerun today:** all 9 links answer `200`, and the 6 anchors are `h2` or `h3` ids in their pages. The notes don't quote each row's `answer` and `sources`. The run came before `0994e6a`, which changes only the trim and the Enter key, both covered by AC1's tests. |
+
+**Gaps:** None.
+
+**Deviations from the plan:**
+
+- **The real runs used Flash-Lite.** `GEMINI_MODEL` in `web/.env.local` is `gemini-3.1-flash-lite`, where the test plan expected 3 Flash answers. AC12 names no model, but no recorded run shows `gemini-3.8-flash` answering through this route.
+- **Two extra behaviours on the page:** Enter sends and the question is trimmed (decision 12, step 14). Source links open in a new tab (step 13).
+- **The prompt has one more line,** against citing excerpt numbers (step 10).
+- **Failure logs carry the HTTP status and a short error code,** and a malformed `NEXT_PUBLIC_SUPABASE_URL` is refused by name (step 10).
+- **Tests beyond the test plan:** `returns 502 when the model ends with no text`, `ends with an error part when the save fails` (decision 8), `search and save reject when Supabase answers with an error` (step 5), `logs the HTTP status of a failure the SDK retried`, `logs Supabase's status and error code when the search fails` and `refuses a missing or malformed setting by name` (step 10). The test plan's `calls the model named by GEMINI_MODEL once` is two tests.
+- **`toRow` was dropped** (step 5): `handleAsk` builds the row.
+- **Step 6's scripts stay in step 6,** not here as the plan says.
+- **PR #40 also carried spec 011's draft** (`specs/011-ingest-workflow/`), which the plan doesn't name.
+- **Local Node is still 24.13.0,** not the latest 24 (decision 9). `jsdom` asks for 24.15 or later; the tests pass on both, since CI uses the latest 24.
+- **Commits:** `b76fb38`, `11613ae` and `d062142` have no `Refs #12` line. The squash commit takes the PR description, as it did for #40 and #42, so `develop` gets `Closes #12`.
+
 ## Done when
 
-- [ ] All criteria have passing tests or recorded evidence
-- [ ] Lint and type check pass
-- [ ] `/verify-spec` shows no gaps
-- [ ] PR 1 and PR 2 into `develop` with `Refs #12`; PR 3 with `Closes #12`
+- [x] All criteria have passing tests or recorded evidence
+- [x] Lint and type check pass
+- [x] `/verify-spec` shows no gaps
+- [x] PR 1 and PR 2 into `develop` with `Refs #12`; PR 3 with `Closes #12`
