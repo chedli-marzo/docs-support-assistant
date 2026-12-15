@@ -4,6 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import { embed } from "ai";
 import type { Edges } from "@/lib/answer";
 import { DIMENSIONS, EMBEDDING_MODEL, type Chunk } from "@/lib/ask";
+import type { Rate } from "@/lib/feedback";
 
 /** A missing or malformed env variable. The message names the variable, never its value. */
 export class SettingError extends Error {}
@@ -62,3 +63,8 @@ export function edgesFromEnv(
     },
   };
 }
+
+/** Saves a rating. It needs no Gemini variable. */
+export const rateFromEnv: (env?: Record<string, string | undefined>, fetchImpl?: typeof fetch) => Rate = () => {
+  throw new Error("not implemented");
+};

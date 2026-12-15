@@ -469,3 +469,206 @@ test('an answer that stopped early is not shown as "I don\'t know"', async () =>
   await untilReady(user);
   expect(warning("Turn on")).toBeNull();
 });
+
+// Spec 014: the thumbs under each answer.
+
+const GOOD = "Good answer";
+const BAD = "Bad answer";
+const NOT_SAVED = "Your rating wasn't saved. Please try again.";
+
+/** The nth answer's thumb with this name. It waits for it, since thumbs show once the answer has finished. */
+async function thumb(name: string, nth = 0) {
+  await waitFor(() => expect(screen.queryAllByRole("button", { name }).length).toBeGreaterThan(nth));
+  return screen.getAllByRole("button", { name })[nth];
+}
+
+/** Which of the nth answer's thumbs are pressed, up first. */
+const pressed = (nth = 0) =>
+  [GOOD, BAD].map((name) => screen.getAllByRole("button", { name })[nth].getAttribute("aria-pressed") === "true");
+
+/** Every rating sent, in order. */
+const ratings = (fetch: ReturnType<typeof stubFetch>) =>
+  fetch.mock.calls
+    .filter(([url]) => url === "/api/feedback")
+    .map(([, init]) => {
+      expect(init?.method).toBe("POST");
+      return JSON.parse(String(init?.body));
+    });
+
+const saved = () => new Response(null, { status: 204 });
+
+// Spec 014, AC1
+test.fails("thumbs show under a finished answer", async () => {
+  stubFetch(streamOf(answer(ANSWER)));
+  const user = userEvent.setup();
+  render(<Home />);
+  expect(screen.queryByRole("button", { name: GOOD })).toBeNull();
+
+  await send(user, QUESTION);
+  const up = await thumb(GOOD);
+  expect(pressed()).toEqual([false, false]);
+  // Under the answer, not above it.
+  expect(screen.getByText(ANSWER).compareDocumentPosition(up)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+});
+
+test.fails('thumbs show under an "I don\'t know"', async () => {
+  const fetch = stubFetch(streamOf(answer(REPLY, [])), saved());
+  const user = userEvent.setup();
+  render(<Home />);
+
+  await send(user, QUESTION);
+  await user.click(await thumb(BAD));
+  await waitFor(() => expect(pressed()).toEqual([false, true]));
+  expect(warning(REPLY)).not.toBeNull();
+  expect(ratings(fetch)).toEqual([{ question_id: ID, rating: -1 }]);
+});
+
+test.fails("no thumbs while an answer streams or after it stopped early", async () => {
+  const stream = openStream();
+  stubFetch(stream.response, streamOf(answer(ANSWER, SOURCES, NEXT_ID)));
+  const user = userEvent.setup();
+  render(<Home />);
+
+  await send(user, QUESTION);
+  // The whole text and its sources are there, but the row isn't saved yet.
+  for (const part of answer("Turn on").slice(0, -1)) stream.send(part);
+  await screen.findByRole("list", { name: "Sources" });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(screen.queryByRole("button", { name: GOOD })).toBeNull();
+
+  // Saving the row failed, so there is nothing to rate.
+  stream.send({ type: "error", errorText: TEXTS.stoppedEarly });
+  await screen.findByRole("alert");
+  expect(screen.queryByRole("button", { name: GOOD })).toBeNull();
+
+  // The next answer gets thumbs, and the stopped one still has none.
+  await send(user, "How long between tries?");
+  await thumb(GOOD);
+  expect(screen.getAllByRole("button", { name: GOOD })).toHaveLength(1);
+});
+
+// Spec 014, AC4
+test.fails("a thumb sends the rating and shows as pressed once saved", async () => {
+  const fetch = stubFetch(streamOf(answer(ANSWER)));
+  let save!: (response: Response) => void;
+  fetch.mockReturnValueOnce(new Promise((resolve) => (save = resolve)));
+  const user = userEvent.setup();
+  render(<Home />);
+
+  await send(user, QUESTION);
+  const up = await thumb(GOOD);
+  await user.click(up);
+  expect(ratings(fetch)).toEqual([{ question_id: ID, rating: 1 }]);
+  // Not saved yet, so not pressed yet. The keyboard's focus stays on the thumb.
+  expect(pressed()).toEqual([false, false]);
+  expect(document.activeElement).toBe(up);
+
+  save(saved());
+  await waitFor(() => expect(pressed()).toEqual([true, false]));
+  expect(document.activeElement).toBe(up);
+});
+
+test.fails("the other thumb changes the rating", async () => {
+  const fetch = stubFetch(streamOf(answer(ANSWER)), saved(), saved());
+  const user = userEvent.setup();
+  render(<Home />);
+
+  await send(user, QUESTION);
+  await user.click(await thumb(GOOD));
+  await waitFor(() => expect(pressed()).toEqual([true, false]));
+  await user.click(await thumb(BAD));
+  await waitFor(() => expect(pressed()).toEqual([false, true]));
+  expect(ratings(fetch)).toEqual([
+    { question_id: ID, rating: 1 },
+    { question_id: ID, rating: -1 },
+  ]);
+});
+
+test.fails("a pressed thumb sends nothing", async () => {
+  const fetch = stubFetch(streamOf(answer(ANSWER)), saved());
+  const user = userEvent.setup();
+  render(<Home />);
+
+  await send(user, QUESTION);
+  await user.click(await thumb(GOOD));
+  await waitFor(() => expect(pressed()).toEqual([true, false]));
+  await user.click(await thumb(GOOD));
+  expect(pressed()).toEqual([true, false]);
+  expect(ratings(fetch)).toHaveLength(1);
+});
+
+test.fails("clicks are ignored while a rating is being saved", async () => {
+  const fetch = stubFetch(streamOf(answer(ANSWER)));
+  let save!: (response: Response) => void;
+  fetch.mockReturnValueOnce(new Promise((resolve) => (save = resolve)));
+  const user = userEvent.setup();
+  render(<Home />);
+
+  await send(user, QUESTION);
+  await user.click(await thumb(GOOD));
+  await user.click(await thumb(GOOD));
+  await user.click(await thumb(BAD));
+  save(saved());
+  await waitFor(() => expect(pressed()).toEqual([true, false]));
+  expect(ratings(fetch)).toEqual([{ question_id: ID, rating: 1 }]);
+});
+
+test.fails("each answer keeps its own rating", async () => {
+  const stream = openStream();
+  const fetch = stubFetch(streamOf(answer(ANSWER)), stream.response, saved(), saved());
+  const user = userEvent.setup();
+  render(<Home />);
+
+  await send(user, QUESTION);
+  await thumb(GOOD);
+  await send(user, "How long between tries?");
+  // The first answer is rated while the second one streams.
+  const parts = answer("Five seconds.", SOURCES, NEXT_ID);
+  for (const part of parts.slice(0, 3)) stream.send(part);
+  await screen.findByText("Five seconds.");
+  await user.click(await thumb(GOOD));
+  await waitFor(() => expect(pressed()).toEqual([true, false]));
+
+  for (const part of parts.slice(3)) stream.send(part);
+  stream.end();
+  await user.click(await thumb(BAD, 1));
+  await waitFor(() => expect(pressed(1)).toEqual([false, true]));
+  expect(pressed(0)).toEqual([true, false]);
+  expect(ratings(fetch)).toEqual([
+    { question_id: ID, rating: 1 },
+    { question_id: NEXT_ID, rating: -1 },
+  ]);
+});
+
+// Spec 014, AC5
+test.fails("a failed rating shows an error and keeps the earlier rating", async () => {
+  const fetch = stubFetch(
+    streamOf(answer(ANSWER)),
+    saved(),
+    Response.json({ error: TEXTS.serverError }, { status: 500 }),
+  );
+  const user = userEvent.setup();
+  render(<Home />);
+
+  await send(user, QUESTION);
+  await user.click(await thumb(GOOD));
+  await waitFor(() => expect(pressed()).toEqual([true, false]));
+
+  // An error status, then no network.
+  await user.click(await thumb(BAD));
+  expect(await screen.findByText(NOT_SAVED)).toBeDefined();
+  expect(pressed()).toEqual([true, false]);
+  fetch.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  await user.click(await thumb(BAD));
+  expect(await screen.findByText(NOT_SAVED)).toBeDefined();
+  expect(pressed()).toEqual([true, false]);
+  // The question box isn't affected: no page error, and the asker can send.
+  expect(screen.queryByRole("alert")).toBeNull();
+  await untilReady(user);
+
+  fetch.mockResolvedValueOnce(saved());
+  await user.click(await thumb(BAD));
+  await waitFor(() => expect(pressed()).toEqual([false, true]));
+  expect(screen.queryByText(NOT_SAVED)).toBeNull();
+  expect(ratings(fetch)).toHaveLength(4);
+});

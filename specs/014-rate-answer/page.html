@@ -177,7 +177,7 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
   <header class="spec-header">
     <div class="spec-eyebrow">
       <span class="spec-id">Spec 014</span>
-      <span class="status-pill status-draft">Plan approved · 2026-12-15</span>
+      <span class="status-pill status-draft">Tests approved · 2026-12-15</span>
     </div>
     <h1 class="spec-title">Let the asker rate an answer, thumbs up or down</h1>
     <p class="lead">Today the chat page (built in #12) shows an answer and its sources, but the asker can't say whether it helped. The <code>questions</code> table has had an empty <code>rating</code> column since #7. This ticket adds a thumbs up and a thumbs down under each answer, and <code>POST /api/feedback</code>, which saves the choice in that column. The admin can then find the answers that failed.</p>
@@ -279,7 +279,7 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
   <section class="spec-page" data-page="2" id="sec-2">
     <div class="section-banner theme-plan"><span class="sec-tag">Section 3</span><h2>What we did, step by step</h2></div>
     <ol class="step-list">
-      <li class="step-card"><span class="step-marker">1</span><div class="card"><h3 class="card-title">Nothing yet: the failing tests come next</h3><p>The spec and the plan are approved. The steps are in the Plan section of <code>spec.md</code>. <code>/spec-page 14</code> fills this section when the work is done.</p></div></li>
+      <li class="step-card"><span class="step-marker">1</span><div class="card"><h3 class="card-title">Only the tests so far: the code comes next</h3><p>26 tests describe what the route and the page should do, and fail as expected. The steps are in the Plan section of <code>spec.md</code>. <code>/spec-page 14</code> fills this section when the work is done.</p></div></li>
     </ol>
   </section>
 
@@ -329,7 +329,7 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
   <section class="spec-page" data-page="5" id="sec-5">
     <div class="section-banner theme-next"><span class="sec-tag">Section 6</span><h2>What comes next</h2></div>
     <div class="grid-2">
-      <div class="card"><h3 class="card-title">To finish this ticket</h3><p>The spec and the plan are approved. Next come the failing tests, the code, and one pull request into <code>develop</code> that closes #14.</p><p><strong>On staging:</strong> the developer applies <code>0004_rate_questions.sql</code> before the new code runs there. Without it, every rating fails.</p></div>
+      <div class="card"><h3 class="card-title">To finish this ticket</h3><p>The spec, the plan and the failing tests are ready. Next come the code and one pull request into <code>develop</code> that closes #14.</p><p><strong>On staging:</strong> the developer applies <code>0004_rate_questions.sql</code> before the new code runs there. Without it, every rating fails.</p></div>
       <div class="card"><h3 class="card-title">For later tickets</h3><ul>
         <li><strong>#16, recent questions:</strong> let the server read the columns it shows. After this ticket it can read only the <code>id</code>.</li>
         <li><strong>#18, limit per visitor:</strong> ratings have no limit. Each one is a small database write and uses no Gemini quota.</li>

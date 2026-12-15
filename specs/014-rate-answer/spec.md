@@ -1,6 +1,6 @@
 # Spec 014: `[Story] Asker rates an answer`
 
-**Issue:** #14 · **Milestone:** M3 · **Status:** Plan approved (2026-12-15)
+**Issue:** #14 · **Milestone:** M3 · **Status:** Tests approved (2026-12-15)
 
 ## Goal
 
@@ -165,6 +165,7 @@ web/lib/feedback.test.ts (new), web/lib/edges.test.ts, web/app/page.test.tsx    
    - **One test beyond the test plan:** `returns 500 when a setting is missing`. The Interface lists that case.
    - No new test passes already, and no existing test is edited. AC6's two tests exist since spec 045 and stay as they are.
    - Expected: `pnpm test` gives 77 passed and 26 expected fails. Lint and type check are clean.
+   - Result (2026-12-15): as expected, 77 passed and 26 expected fails. Lint and type check are clean. With the scratch copy's implementation, all 103 tests pass.
    - The spec's Status becomes `Tests approved (<date>)` in this commit.
    - Commit: `test(web): add failing tests for rating an answer` / `Refs #14`
 

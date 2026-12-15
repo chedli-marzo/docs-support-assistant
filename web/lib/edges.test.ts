@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 import type { QuestionRow } from "@/lib/ask";
-import { edgesFromEnv } from "@/lib/edges";
+import { edgesFromEnv, rateFromEnv } from "@/lib/edges";
 
 const ENV = {
   GEMINI_API_KEY: "AIza-fake-key",
@@ -128,6 +128,32 @@ test("reads threshold_v1 from settings", async () => {
 
   const denied = fakeFetch(403, { code: "42501", message: "permission denied for table settings" });
   const error = await edgesFromEnv(ENV, denied.fetchImpl).threshold().then(
+    () => expect.unreachable("should reject"),
+    (reason: unknown) => reason as Error,
+  );
+  expect(error).toMatchObject({ statusCode: 403, code: "42501" });
+  expect(error.message).not.toContain("permission denied");
+});
+
+// Spec 014, AC2 and AC3
+test.fails("writes only the rating, on the question with that id", async () => {
+  // No Gemini variable: a rating doesn't need one.
+  const env = { NEXT_PUBLIC_SUPABASE_URL: ENV.NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SECRET_KEY: ENV.SUPABASE_SECRET_KEY };
+  const feedback = { question_id: ROW.id, rating: -1 } as const;
+  const { fetchImpl, calls } = fakeFetch(200, [{ id: ROW.id }]);
+  expect(await rateFromEnv(env, fetchImpl)(feedback)).toBe(true);
+  expect(calls).toHaveLength(1);
+  // Only the id is read back: service_role can't read the other columns (0004).
+  expect(calls[0].url).toBe(`https://project-ref.supabase.co/rest/v1/questions?id=eq.${ROW.id}&select=id`);
+  expect(calls[0].init.method).toBe("PATCH");
+  expect(new Headers(calls[0].init.headers).get("apikey")).toBe("sb_secret_fake");
+  expect(jsonBody(calls[0].init)).toEqual({ rating: -1 });
+
+  // No row came back: no question has that id.
+  expect(await rateFromEnv(env, fakeFetch(200, []).fetchImpl)(feedback)).toBe(false);
+
+  const denied = fakeFetch(403, { code: "42501", message: "permission denied for table questions" });
+  const error = await rateFromEnv(env, denied.fetchImpl)(feedback).then(
     () => expect.unreachable("should reject"),
     (reason: unknown) => reason as Error,
   );
