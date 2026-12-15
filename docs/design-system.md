@@ -76,7 +76,7 @@ Answers add `leading-answer`, a line height of 1.65.
 
 | Component | Use it for | What it offers |
 | --- | --- | --- |
-| [Button](../web/components/ui/button.tsx) | Any action | `default` for the main action, `outline`, `ghost` for icon buttons; icon sizes `icon-xs` to `icon-lg` |
+| [Button](../web/components/ui/button.tsx) | Any action | `default` for the main action, `outline`, `ghost` for icon buttons; icon sizes `icon-xs` to `icon-lg`. The mouse shows a hand over it, unless it is disabled. |
 | [Textarea](../web/components/ui/textarea.tsx) | Long text, such as the question box | Grows with its text |
 | [Label](../web/components/ui/label.tsx) | The name of every input | Tied to the input with `htmlFor` |
 | [Card](../web/components/ui/card.tsx) | One answer, or one panel | `CardContent` holds the body |

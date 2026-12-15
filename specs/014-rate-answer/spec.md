@@ -213,6 +213,16 @@ web/lib/feedback.test.ts (new), web/lib/edges.test.ts, web/app/page.test.tsx    
      2. ask "What is the capital of Australia?", then rate the "I don't know" down;
      3. send a rating for an id that doesn't exist, with the `curl` command Claude gives, and expect `404`;
      4. run the `select` Claude gives, and expect `-1` on both rows.
+   - Result of `rate_on_staging` (2026-12-15, the developer), on step 4's code. The unknown id got `{"error":"This answer wasn't found, so it can't be rated."}` with `404`. The two newest rows:
+
+     | Question | `rating` | Sources | `model` |
+     | --- | --- | --- | --- |
+     | How do I copy a workflow from one n8n to another? | -1 | 3 | `gemini-3.1-flash-lite` |
+     | What is the capital of Australia? | -1 | 0 | null |
+
+   - **Added on 2026-12-15, after the staging check** (decision 7): `cursor-pointer` on Button, in `web/components/ui/button.tsx`, and a note in the design guide. Tailwind v4 leaves buttons with the arrow cursor.
+     - Result (2026-12-15, Claude): in Chrome 159, the cursor is now a hand over Ask and over both thumbs. A disabled Ask (empty question box) keeps the arrow. The hover colours are unchanged. `pnpm test` gives 103 passed; lint and type check are clean.
+     - Commit: `feat(web): show the hand cursor over buttons` / `Refs #14`
 
 6. **Verify and open the PR** (all criteria).
    - `/verify-spec 14` fills Verification, then `/spec-page 14` updates the page. Both are committed and pushed before the merge.
@@ -248,6 +258,10 @@ Decided with the plan on 2026-12-15:
 
 5. **The icon package is `lucide-react` 1.90.0,** not the 1.92.0 that came out the same day: a version that has been out for a few days is safer.
 6. **The two limits at the end of the plan are accepted:** thumbs may show under an answer whose stream was cut off without an error, and a rating request that never gets a reply blocks that answer's thumbs until the browser gives up.
+
+Asked by the developer on 2026-12-15, after the staging check:
+
+7. **The mouse shows a hand over every button,** Ask and the thumbs included. It goes in the shared Button, so the admin pages get it too.
 
 ## Notes for other tickets
 
