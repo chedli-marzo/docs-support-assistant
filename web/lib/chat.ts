@@ -10,6 +10,18 @@ export function questionText(messages: UIMessage[]): string {
   return messageText(messages.findLast((message) => message.role === "user"));
 }
 
+/**
+ * Whether an answer is an "I don't know": its text is complete and no source came with it (architecture §5).
+ * Ask only once its stream has ended, since sources may come after the text.
+ * An answer that stopped early never completed its text, so it isn't one.
+ */
+export function isUnanswered(message: UIMessage): boolean {
+  return (
+    message.parts.some((part) => part.type === "text" && part.state === "done") &&
+    !message.parts.some((part) => part.type === "source-url")
+  );
+}
+
 /** The message to show for a failed request (its JSON body's `error`) or an `error` part. */
 export function errorText(error: Error): string {
   // A failed request's message is its raw response body, such as {"error":"…"}.

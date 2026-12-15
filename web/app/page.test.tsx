@@ -402,7 +402,7 @@ const NEXT_ID = "f11823cd-ebbc-4e2b-8287-b5eb20adafc7";
 const warning = (text: string) => screen.getByText(text).closest<HTMLElement>('[data-slot="alert"].bg-warning-bg');
 
 // Spec 013, AC6
-test.fails('chat page shows "I don\'t know" as a warning without sources', async () => {
+test('chat page shows "I don\'t know" as a warning without sources', async () => {
   const stream = openStream();
   const fetch = stubFetch(stream.response, streamOf(answer(ANSWER, SOURCES, NEXT_ID)));
   const user = userEvent.setup();

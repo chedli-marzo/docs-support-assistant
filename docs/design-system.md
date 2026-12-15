@@ -29,7 +29,7 @@ Use a colour only through its class: `bg-primary`, `text-muted-foreground`, `bor
 | `--success`, `--success-bg` | `#166534`, `#dcfce7` | Index run "done", thumbs up |
 | `--warning`, `--warning-bg` | `#92400e`, `#fef3c7` | "I don't know", "try again later" |
 
-Some of these wait for their first screen: the success and warning colours, for example, come into use with #13 to #16.
+Some of these wait for their first screen: the success colours, for example, come into use with #14 to #16.
 
 There is one theme, the light one. The page stays light on a device in dark mode.
 
@@ -81,7 +81,7 @@ Answers add `leading-answer`, a line height of 1.65.
 | [Label](../web/components/ui/label.tsx) | The name of every input | Tied to the input with `htmlFor` |
 | [Card](../web/components/ui/card.tsx) | One answer, or one panel | `CardContent` holds the body |
 | [Badge](../web/components/ui/badge.tsx) | Source links | One look. `asChild` turns a link into a badge. |
-| [Alert](../web/components/ui/alert.tsx) | Messages about the page, such as an error | `default`, `destructive`. Screen readers announce it. |
+| [Alert](../web/components/ui/alert.tsx) | Messages about the page, such as an error, and the "I don't know" reply | `default`, `destructive`, `warning`. Screen readers announce it at once. Where a live region already reads it out, as in the conversation, pass `role={undefined}`. |
 | [Skeleton](../web/components/ui/skeleton.tsx) | The place of content that is loading | Set its size with classes, and add `sr-only` text that says what is loading |
 
 Every control gets the same focus ring from `globals.css`, so a component needs no focus classes of its own.

@@ -287,10 +287,13 @@ docs/design-system.md (Alert)                                                   
    - Alert gets `warning`: `bg-warning-bg` with `text-warning`. The reply is 16px like any answer, and the box has no `role="alert"`.
    - The guide lists the variant, and says `warning` is in use.
    - Removes the last marker. CI's marker search finds nothing.
+   - Result (2026-12-15): `pnpm test` gives 77 passed and no expected fail, and the marker search finds nothing. Lint and type check are clean.
+   - Added in this step: the guide's Alert row says when to pass `role={undefined}`, since the next use of `warning` (#18) is a real alert and keeps its role.
    - Commit: `feat(web): show "I don't know" as a warning on the chat page` / `Refs #13`
 
 7. **Check in a browser and on staging** (AC6, AC9). No commit: results go into Verification at step 8.
    - `i_dont_know_in_browser` (Claude): the built page in Chrome, with `/api/ask` answered inside the browser, at 320px and 1024px. It checks the amber look, the wrapping and the contrast as shown.
+     - Result (2026-12-15, Claude), in Chrome 159 on step 6's files, in a scratch copy without an env file, at 1024x700 and 320x568: the reply is `rgb(146, 64, 14)` on `rgb(254, 243, 199)`, the token pair tested at 6.37:1, at 16px with 10px corners. At 320px it wraps on two lines, nothing is cut, and the page is 320px wide. It has no `role="alert"` and sits in the polite live region. A second question then got a normal white answer with its 3 sources, and the first reply stayed amber. No console error.
    - `real_questions_on_staging` (the developer, before that day's ingest run): `pnpm dev`, then one off-topic, one close but uncovered and one covered question. Claude picks them from step 2's scores and gives the `select` that shows the three rows.
 
 8. **Verify and open the PR** (all criteria).
