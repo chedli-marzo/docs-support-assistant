@@ -1,0 +1,284 @@
+# Spec 045: `Set up the design system and restyle the chat page`
+
+**Issue:** #45 · **Milestone:** M3 · **Status:** Plan approved (2026-12-15)
+
+## Goal
+
+Give `web/` one set of colours, type, spacing and components, built on Tailwind CSS v4 and shadcn/ui, and restyle the chat page with it. The screens that come next (#13, #14 and the admin pages) then reuse it instead of each adding its own CSS.
+
+## Context
+
+- **PRD:** §5 in scope (chat page, admin page), §7 v1 stack (Next.js frontend). Neither the PRD nor the architecture names a CSS framework or a component library, so this ticket records the choice in an ADR.
+- **Architecture:** §5 `POST /api/ask` (`question` is 1 to 1,000 characters; the stream's `start`, `text-delta` and `source-url` parts), §9 repo layout, §10 decisions.
+- **Invariants that apply:**
+  - The API contract doesn't change: this ticket touches only what the browser shows.
+  - In `web/`, pure logic lives in `lib/`. Tests never call Gemini or Supabase.
+  - Unimplemented tests use Vitest's `test.fails`, and CI refuses any that are left.
+- **Depends on:** #12 (merged): `web/`, the chat page `web/app/page.tsx`, its 9 tests in `web/app/page.test.tsx`, and the `web` CI job. Tailwind was left out when `web/` was created.
+- **Used by:** #13 (the "I don't know" state), #14 (thumbs up and down), #15 to #17 (admin pages). Doing this first means their screens are styled once.
+- **Source of the values:** the developer's design draft (2026-12-15), whose colours come from the spec pages (`specs/_template/page.html`).
+
+## Scope
+
+**In:**
+
+- Tailwind CSS v4 and shadcn/ui set up in `web/`, with the design tokens in `web/app/globals.css`.
+- The seven components the chat page uses, in `web/components/ui/`: Button, Textarea, Label, Card, Badge, Alert, Skeleton.
+- The chat page restyled with them, at the same URL and with the same behaviour, plus two new things: a character counter, and a skeleton until the answer's first word.
+- Light theme only. Today the page follows the device's dark mode (`color-scheme: light dark`); that goes away.
+- `docs/design-system.md`, ADR 0014 for Tailwind and shadcn/ui, and the UI rules in `CLAUDE.md`.
+- Architecture §10 lists ADR 0014, as it does every other ADR (added).
+
+**Out:**
+
+- Dark theme: later, if wanted.
+- Markdown in answers: the board's "Later" column. Answers stay plain text with their line breaks.
+- `Input` and `Table`, which the draft lists for the admin pages: they come with #15 to #17. The issue allows no component beyond the seven.
+- The `warning` look of Alert, for "I don't know" and the rate limit: #13, the first screen that needs it. Its tokens are added now.
+- The thumbs up and down buttons, and any icon: #14.
+- shadcn's tokens for things v1 doesn't show (`chart-*`, `sidebar-*`).
+- A component gallery (Storybook) and visual regression tests.
+
+## Interface
+
+### Colour tokens
+
+CSS variables on `:root` in `web/app/globals.css`, mapped to Tailwind colours, so `--primary` gives `bg-primary`, `text-primary` and so on. Values marked † differ from the draft or are new; decisions 1 to 3 say why.
+
+| Token | Value | Used for |
+| --- | --- | --- |
+| `--background` | `#f8fafc` | Page background |
+| `--foreground` | `#0f172a` | Main text |
+| `--card`, `--popover` | `#ffffff` | Answer cards, panels |
+| `--card-foreground` | `#0f172a` | Text on cards |
+| `--primary` | `#2563eb` | Ask button, links, focus |
+| `--primary-hover` † | `#1d4ed8` (new) | Ask button under the pointer |
+| `--primary-foreground` | `#ffffff` | Text on primary |
+| `--secondary`, `--muted` | `#f1f5f9` | Subtle backgrounds, table header |
+| `--secondary-foreground` | `#334155` | Secondary text |
+| `--muted-foreground` † | `#475569` (draft: `#64748b`) | Hints, counter, timestamps |
+| `--accent` | `#eff6ff` | Hover on ghost buttons, source chips |
+| `--accent-foreground` | `#1e40af` | Text on accent |
+| `--destructive` | `#dc2626` | Errors, thumbs-down count |
+| `--border` | `#e2e8f0` | Card and table borders |
+| `--input` † | `#64748b` (draft: `#cbd5e1`) | Input borders |
+| `--ring` | `#2563eb` | Focus ring |
+| `--success`, `--success-bg` | `#166534`, `#dcfce7` | Index run "done", thumbs up |
+| `--warning`, `--warning-bg` | `#92400e`, `#fef3c7` | "I don't know", "try again later" |
+
+### Type, spacing, shape
+
+- **Fonts:** the system sans stack and the system mono stack from the draft. No web font to load.
+- **Sizes:** `text-sm` 14px (hints, counter, source chips), `text-base` 16px (body, answers, question box), `text-lg` 18px (card titles), `text-2xl` 24px (page title). Answers have a line height of 1.65.
+- **Spacing:** Tailwind's 4px scale, only steps 1, 2, 3, 4, 6, 8 and 12. The rule covers page code; the inner sizes of shadcn's components stay as they ship.
+- **Radius:** `--radius: 10px`. `rounded-sm` 6px (badges, inputs), `rounded-md` 10px (buttons, cards), `rounded-lg` 14px (chat panel), `rounded-full` (pills). See decision 4.
+- **Shadow:** `shadow-sm`, on cards only.
+- **Width:** the chat column is at most 768px (`max-w-3xl`). The admin pages will use 1152px (`max-w-6xl`).
+
+### Components
+
+shadcn/ui copies each component's source into `web/components/ui/`, so the files are ours. They change only where they break a rule of this spec:
+
+| Component | On the chat page | Change from shadcn's source (read on 2026-12-15) |
+| --- | --- | --- |
+| Button | Ask | Keeps the draft's variants (`default`, `outline`, `ghost`), the default size and the icon sizes. `destructive`, `secondary`, `link` and the `xs`, `sm` and `lg` sizes go: no v1 screen uses them, and `destructive` uses `text-white`, which isn't a token. Hover uses `--primary-hover` instead of `bg-primary/90`. No shadow. |
+| Textarea | Question box | 6px corners, 16px text at every width, no shadow |
+| Label | "Your question" | None |
+| Card | Each answer, with its sources | 10px corners |
+| Badge | Each source link | One look: accent colours, 14px text, 6px corners. shadcn's variants go (decision 10). A long title wraps instead of being cut. |
+| Alert | Error messages | The error text is full `text-destructive`, not 90%. 10px corners. |
+| Skeleton | Until the answer's first word | `--border` grey, not `--accent` (decision 11). No pulse when the device asks for reduced motion. |
+
+The focus ring is the full `--ring` colour, not shadcn's 50%, with a 2px gap so it shows around a filled button. It is set once in `globals.css` for every control, and shadcn's own ring classes go.
+
+### Chat page behaviour
+
+- **Counter:** under the question box, `<count> / 1,000`, for example `29 / 1,000`. It counts the box's content the way the browser's `maxLength` does, spaces included, so it reads `1,000 / 1,000` exactly when the box is full. It goes back to `0 / 1,000` when the question is sent. Screen readers get it as the box's description, not as an announcement on every key.
+- **Skeleton:** shown in the answer's place from the moment the question is sent until the first non-empty answer text, including while only the stream's `start` part has arrived. It is named "Loading the answer" for screen readers. An error removes it.
+- **Unchanged:** sending, trimming, Enter and Shift+Enter, streaming, source links in a new tab, and error texts, as in spec 012.
+
+## Data changes
+
+None: no table, migration, setting or env variable.
+
+**New packages in `web/package.json`**, with versions pinned in the plan: `tailwindcss` and its PostCSS plugin, and what the seven components import (today `class-variance-authority`, `cn` and `radix-ui`). Nothing else: no icon or animation package until a screen uses one. shadcn's command runs with `pnpm dlx`.
+
+**New files:** `web/postcss.config.mjs`, `web/components.json`, `web/components/ui/` (seven files), `docs/design-system.md`, `docs/adr/0014-tailwind-and-shadcn-ui.md`.
+
+## Acceptance criteria
+
+- **AC1:** Given `web/`, when `pnpm build` runs, then Tailwind v4 compiles `app/globals.css`, which holds every token of the Interface table with its value. Given a device in dark mode, then the page keeps its light colours (added).
+- **AC2:** Given the chat page, then it is built with Button, Textarea, Label, Card, Badge, Alert and Skeleton, and `web/components/ui/` holds no other component. Given a source title longer than the screen on a 320px-wide phone, then the title wraps and the page doesn't scroll sideways (added).
+- **AC3:** Given the question box, when the asker types or pastes, then the counter shows the number of characters out of 1,000, and never more than `1,000 / 1,000`. When the question is sent, then it shows `0 / 1,000` (added).
+- **AC4:** Given a question just sent, then a skeleton shows until the answer's first word, and then the text takes its place. Given an error before the first word, then the skeleton goes, the error shows, and no empty answer card is left (added).
+- **AC5:** Given every `.tsx` file in `web/app/` and `web/components/`, then colours come only from token classes such as `bg-primary`: no raw hex, no Tailwind palette class such as `bg-blue-600`, and no `text-white` (the last two added).
+- **AC6:** Given every text and button colour pair the tokens are meant for, then its contrast is at least 4.5:1, the Ask button's hover included. Disabled buttons are exempt, as in WCAG. Given keyboard use, then the focused control shows a ring of at least 3:1 (added).
+- **AC7:** Given the 9 tests in `web/app/page.test.tsx`, when the page is restyled, then they pass without being edited. An answer's line breaks still show (added).
+- **AC8:** Given the repo, then `docs/design-system.md` lists the tokens, type, spacing, shape and components with their use; ADR 0014 records why Tailwind and shadcn/ui were chosen, with the alternatives and the consequences; `CLAUDE.md` has the UI rules; and architecture §10 links the ADR (added).
+
+## Test plan
+
+Page tests use Vitest, Testing Library and jsdom, with `fetch` stubbed as in spec 012. jsdom doesn't apply stylesheets, so the token tests read `globals.css` and the `.tsx` files as text, and what only a browser can show is checked there, with `/api/ask` stubbed so no Gemini quota is used. Evidence is recorded in Verification.
+
+| Criterion | Test |
+| --- | --- |
+| AC1 | `globals.css holds the design tokens`; `globals.css has no dark colours`. Evidence: `tailwind_build` (`pnpm build` passes and the built CSS holds the token classes) and `light_in_dark_mode` (the page in a browser set to dark mode) |
+| AC2 | `only the seven chat page components exist`; `chat page is built from the design system's components`. Evidence: `long_source_at_320px` |
+| AC3 | `counter shows the characters typed out of 1,000`; `counter stops at 1,000 when a longer text is pasted`; `counter goes back to 0 after sending` |
+| AC4 | `skeleton shows until the answer's first word`; `an error replaces the skeleton and leaves no empty answer` |
+| AC5 | `components use token classes only` |
+| AC6 | `text and button colours meet 4.5:1` (computed from `globals.css`); `text and button fills are never see-through` (no `/90` on them). Evidence: `focus_ring_with_keyboard` |
+| AC7 | The 9 existing tests, unedited. Evidence: `answer_line_breaks` |
+| AC8 | Evidence: `docs_recorded`. Each value in `docs/design-system.md` is compared with `globals.css`, and the links are opened. |
+
+## Plan
+
+One PR into `develop`, with `Closes #45`. No split: the trial below already built every part.
+
+**Checked on 2026-12-15**, in a scratch copy of `web/` (without its env file). Nothing from it is committed.
+
+- **It builds.** `tailwindcss@4.3.5` with `@tailwindcss/postcss@4.3.5` works with Next 16.5.1. Tests, lint, type check and `next build` pass on the restyled page, and the 9 existing tests pass unedited.
+- **shadcn's command.** `pnpm dlx shadcn@4.24.1 add …` works from a hand-written `components.json` and leaves `globals.css` alone, so `shadcn init` isn't needed. `init` would bring icon and animation packages that nothing here uses.
+- **A package it forgets.** It adds `cn` and `radix-ui`, but not `class-variance-authority`, which Button, Badge and Alert import. Without it the type check fails, so step 3 adds it by hand. `cn` is shadcn's own package and replaces `clsx` with `tailwind-merge`.
+- **Style.** `components.json` uses shadcn's `new-york` style, built on Radix. The files it gives are the ones the Interface table was written from.
+- **The tests can fail.** All 5 new counter and skeleton tests fail on today's page. The two class tests fail on shadcn's unedited files.
+- **In Chrome, with a made-up `/api/ask`:** the page stays light in dark mode, doesn't scroll sideways at 320px with a long source title, and shows the focus ring on Ask at 2px, `#2563eb`, with a 2px gap.
+
+**Files.**
+
+```text
+web/package.json, pnpm-lock.yaml     the five packages                              steps 2, 3
+web/postcss.config.mjs               new: the Tailwind plugin                       step 2
+web/app/globals.css                  tokens, fonts, radius, focus ring              steps 2, 4
+web/components.json                  new: where shadcn puts components              step 3
+web/components/ui/*.tsx              new: the seven components                      step 3
+web/app/page.tsx                     the chat page                                  steps 4, 5, 6
+web/lib/chat.ts                      messageText                                    step 6
+web/app/design-system.test.ts        new: 6 tests on tokens, classes and files      step 1
+web/app/page.test.tsx                6 tests added, the 9 existing ones unedited    step 1
+docs/design-system.md                new                                            step 7
+docs/adr/0014-tailwind-and-shadcn-ui.md   new                                       step 7
+docs/architecture.md (§10), CLAUDE.md                                               step 7
+```
+
+**New dependencies in `web/`**, exact versions:
+
+- dev: `tailwindcss@4.3.5`, `@tailwindcss/postcss@4.3.5`
+- runtime: `class-variance-authority@0.7.1`, `cn@0.5.2`, `radix-ui@1.8.4`
+
+**Env variables:** none new.
+
+### Steps
+
+0. **Commit the spec, the page and this plan.** No code.
+   - Commit: `docs(specs): add spec 045 for the design system` / `Refs #45`
+
+1. **Failing tests** (AC1 to AC6). Stop for approval.
+   - New `web/app/design-system.test.ts` reads `globals.css` and the `.tsx` files as text. Six tests, each marked `test.fails`:
+     - AC1: `globals.css holds the design tokens` (every value, and its Tailwind colour); `globals.css has no dark colours`.
+     - AC2: `only the seven chat page components exist`.
+     - AC5: `components use token classes only`.
+     - AC6: `text and button colours meet 4.5:1` (also 3:1 for `--ring` and `--input` on the page); `text and button fills are never see-through`.
+   - Added to `web/app/page.test.tsx`, after the 9 existing tests, which stay as they are. Six tests, each marked `test.fails`:
+     - AC2: `chat page is built from the design system's components`, which looks for each component's `data-slot`.
+     - AC3: `counter shows the characters typed out of 1,000`; `counter stops at 1,000 when a longer text is pasted`; `counter goes back to 0 after sending`.
+     - AC4: `skeleton shows until the answer's first word`, also once only `start` has arrived; `an error replaces the skeleton and leaves no empty answer`.
+   - No stubs: the tests import nothing that doesn't exist yet. No new test passes before implementation.
+   - The spec's Status becomes `Tests approved (<date>)` in this commit.
+   - Commit: `test(web): add failing tests for the design system` / `Refs #45`
+
+2. **Tailwind and the tokens** (AC1, AC6). Files: `web/package.json`, `web/pnpm-lock.yaml`, `web/postcss.config.mjs`, `web/app/globals.css`.
+   - `globals.css` gets the Interface table's tokens, the fonts, the three radius sizes, the 1.65 answer line height, `color-scheme: light` and the focus ring.
+   - shadcn's `dark:` classes are tied to a `.dark` class that nothing sets. Without that line, Tailwind would apply them on a device in dark mode.
+   - The page's old rules stay until step 4, except the two that follow dark mode.
+   - Removes 3 markers: the two AC1 tests and `text and button colours meet 4.5:1`.
+   - Commit: `feat(web): add Tailwind and the design tokens` / `Refs #45`
+
+3. **The seven components** (AC2, AC5, AC6). Files: `web/components.json`, `web/components/ui/` (seven files), `web/package.json`, `web/pnpm-lock.yaml`.
+   - Run shadcn's command, add `class-variance-authority`, pin the three versions, then make the changes in the Interface table.
+   - Removes 3 markers: `only the seven chat page components exist`, `components use token classes only`, `text and button fills are never see-through`.
+   - Commit: `feat(web): add the chat page's shadcn/ui components` / `Refs #45`
+
+4. **Restyle the chat page** (AC2, AC7). Files: `web/app/page.tsx`, `web/app/globals.css`.
+   - Button, Textarea, Label, Card, Badge and Alert replace the plain elements. Long words and titles wrap, and answers keep their line breaks.
+   - The old page rules leave `globals.css`.
+   - Alert holds only the error text, with no title, because an existing test compares its whole text.
+   - Removes 1 marker: `chat page is built from the design system's components`. The 9 existing tests pass unedited.
+   - Commit: `feat(web): restyle the chat page with the design system` / `Refs #45`
+
+5. **The character counter** (AC3). File: `web/app/page.tsx`.
+   - It shows the length of the box's text and the existing `MAX_QUESTION`, tied to the box with `aria-describedby`.
+   - Removes 3 markers.
+   - Commit: `feat(web): show a character counter under the question box` / `Refs #45`
+
+6. **The skeleton** (AC4). Files: `web/app/page.tsx`, `web/lib/chat.ts`.
+   - It shows while a request runs and the last message isn't an answer with text. An answer with no text shows no card.
+   - `messageText` in `lib/chat.ts` gives a message's text. `questionText` and the page share it, in place of two copies of the same line.
+   - Removes the last 2 markers. No `test.fails` is left.
+   - Commit: `feat(web): show a skeleton until the answer's first word` / `Refs #45`
+
+7. **The documents** (AC8). Files: `docs/design-system.md`, `docs/adr/0014-tailwind-and-shadcn-ui.md`, `docs/architecture.md`, `CLAUDE.md`.
+   - `design-system.md`: the tokens, type, spacing, shape and components, each with its use, and what to check when adding a component.
+   - ADR 0014: context, decision, alternatives (plain CSS or CSS Modules; a packaged library such as MUI) and consequences, such as owning the copied files and updating them by hand.
+   - Architecture §10 gets item 14.
+   - `CLAUDE.md` gets a short "UI rules" section: token classes only, components only from `web/components/ui/` and added when a screen needs them, the spacing and text steps, light theme only, and a new colour pair goes into the contrast test.
+   - Commit: `docs(web): add the design system guide, ADR 0014 and the UI rules` / `Refs #45`
+
+8. **Check in a browser** (AC1, AC2, AC6, AC7). No commit: it changes no file, and the results go into Verification at step 9.
+   - Claude runs `pnpm build`, looks for the token classes in the built CSS, starts the app, and opens it in Chrome with `/api/ask` answered inside the browser. No Gemini quota or database is used. The script stays outside the repo.
+   - Evidence: `tailwind_build`, `light_in_dark_mode`, `long_source_at_320px`, `focus_ring_with_keyboard`, `answer_line_breaks`.
+   - The developer looks at the page too: whether it looks right is their call.
+
+9. **Verify and open the PR** (all criteria).
+   - `/verify-spec 45` fills Verification, and `/spec-page 45` updates the page.
+   - Commit: `docs(specs): record verification for spec 045` / `Refs #45`
+   - The developer pushes and opens the PR into `develop`: title `feat(web): add the design system and restyle the chat page`, description with `Closes #45`.
+
+| Criterion | Steps |
+| --- | --- |
+| AC1 | 1, 2, 8 |
+| AC2 | 1, 3, 4, 8 |
+| AC3 | 1, 5 |
+| AC4 | 1, 6 |
+| AC5 | 1, 3 |
+| AC6 | 1, 2, 3, 8 |
+| AC7 | 4, 8 |
+| AC8 | 7 |
+
+## Open questions
+
+None open. The developer decided the following on 2026-12-15, taking each recommendation, and the spec above uses each decision.
+
+1. **`--muted-foreground` is `#475569`,** not the draft's `#64748b`, which gives 4.34:1 on `--muted` and 4.37:1 on `--accent`, under AC6's 4.5:1. The new value gives 6.9:1 or more on the page, cards, `--muted` and `--accent`. Keeping `#64748b` would have needed a rule against using it on those two backgrounds.
+2. **One more token, `--primary-hover` `#1d4ed8`** (6.70:1 with white text). shadcn fades the button to 90% on hover, which drops its text from 5.17:1 to about 4.3:1.
+3. **`--input` is `#64748b`,** not the draft's `#cbd5e1`, which gives 1.4:1 against the page. The issue asks for contrast on text and buttons only, but WCAG AA also asks for 3:1 on an input's edge. The new value gives 4.55:1, so `docs/design-system.md` can say AA without an exception.
+4. **The draft's radius names stay:** `sm` 6px, `md` 10px, `lg` 14px, as in the spec pages. With `--radius: 10px`, shadcn's own scale would give `md` 8px, `lg` 10px and `xl` 14px, so `globals.css` sets the three sizes. A component added later must have its corner classes checked; `docs/design-system.md` says so.
+5. **No "chat panel".** The draft gives it a 14px radius but doesn't describe it. Answers are cards on the page background, with the question box under them. `rounded-lg` is defined and stays unused for now.
+
+Decided by the developer earlier on 2026-12-15, before this spec:
+
+6. **Light theme only,** for now.
+7. **The counter and the skeleton are criteria** of this ticket (AC3, AC4).
+8. **Markdown in answers goes to the board's "Later" column.**
+9. **The choice of Tailwind and shadcn/ui gets an ADR.**
+
+Decided with the plan on 2026-12-15:
+
+10. **Badge has one look.** Of shadcn's variants, `destructive` uses `text-white` and three fade on hover, which AC5 and AC6 refuse, and the chat page needs only source chips. #15 and #16 add the status looks they need.
+11. **The skeleton is `--border` grey.** shadcn's `--accent` gives 1.09:1 on a white card, which hardly shows. `--border` gives 1.23:1. Screen readers get the text "Loading the answer" either way.
+
+## Notes for other tickets
+
+Not part of this ticket. Raise them when drafting these specs.
+
+- **#13:** adds the `warning` variant to Alert, with `--warning` text on `--warning-bg` (6.37:1).
+- **#14:** uses Button's `ghost` variant and an icon size, and adds the icon package.
+- **#15 to #17:** add `Input` and `Table`, and use the 1152px width. #15 and #16 add Badge's status looks.
+- **Any ticket that adds a component:** adds its name to the test `only the seven chat page components exist`, and checks the copied file's corners, focus classes, see-through fills and imports (`docs/design-system.md`).
+
+## Done when
+
+- [ ] All criteria have passing tests or recorded evidence
+- [ ] Lint and type check pass
+- [ ] `/verify-spec` shows no gaps
+- [ ] PR into `develop` with `Closes #45`
