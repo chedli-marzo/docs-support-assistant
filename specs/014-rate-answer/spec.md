@@ -1,6 +1,6 @@
 # Spec 014: `[Story] Asker rates an answer`
 
-**Issue:** #14 · **Milestone:** M3 · **Status:** Spec approved (2026-12-15)
+**Issue:** #14 · **Milestone:** M3 · **Status:** Plan approved (2026-12-15)
 
 ## Goal
 
@@ -122,7 +122,101 @@ Route and `lib/` tests use Vitest with a fake database edge, or a fake `fetch` u
 
 ## Plan
 
-<Filled by /plan-from-spec once the spec is approved: numbered steps, each with the files it touches and the criteria it covers.>
+About half a day, in one PR into `develop` with `Closes #14`. No split is needed.
+
+**Checked on 2026-12-15,** in a scratch copy of `web/` (without its env files) and throwaway containers. Nothing from it is committed.
+
+- **It works end to end with fakes.** With every step below applied, 103 tests pass (77 today, 26 new), and lint, type check and `next build` are clean. The steps were applied in order, and each one turned exactly the tests it names green.
+- **The tests can fail.** 14 deliberate breaks, such as `"1"` accepted as a rating, thumbs under an answer that stopped early, or a thumb pressed before the rating is saved, each made at least one test fail.
+- **The migration's two privileges are enough.** Supabase's API is PostgREST, so the real `supabase-js` call was run against PostgREST 16.8 as `service_role`, after `0004`. A rating was saved and then replaced, an unknown id was reported as not found, and the other row didn't change.
+- **The page can tell a finished answer from a stopped one.** `useChat` calls `onFinish` with `isError` when the stream held an `error` part or the network failed, so the stream's format doesn't change.
+- **It looks right in Chrome 159** at 1024px and 320px. At 320px the error text wraps under the thumbs, and nothing scrolls sideways.
+
+**Files.**
+
+```text
+db/migrations/0004_rate_questions.sql    the two privileges                             step 2
+web/lib/feedback.ts                      the request check and the handler              steps 1, 3
+web/lib/edges.ts                         rateFromEnv, the database write                steps 1, 3
+web/app/api/feedback/route.ts            the route                                      steps 1, 3
+web/lib/log.ts                           the failure log, moved out of answer.ts        step 3
+web/lib/answer.ts                        uses lib/log.ts                                step 3
+web/components/rating.tsx                the two thumbs                                 step 4
+web/app/page.tsx                         shows them under each finished answer          step 4
+web/package.json, web/pnpm-lock.yaml     lucide-react                                   step 4
+docs/design-system.md                    icons, the pressed look                        step 4
+web/lib/feedback.test.ts (new), web/lib/edges.test.ts, web/app/page.test.tsx            step 1
+```
+
+**New dependency:** `lucide-react` `1.90.0` (ISC, no dependency of its own besides React). It isn't the newest: 1.92.0 came out today, and a version that has been out for a few days is safer. **Env variables:** none.
+
+### Steps
+
+0. **Commit this plan.** No code. The spec and its page are committed already. The Status becomes `Plan approved (<date>)`.
+   - Create the ticket branch first: the two commits made so far are on local `develop`.
+   - Commit: `docs(specs): add the plan for spec 014` / `Refs #14`
+
+1. **Failing tests** (AC1 to AC5). Stop for approval.
+   - Typed stubs that throw `not implemented`: `handleFeedback` in `lib/feedback.ts` (with the `Feedback` and `Rate` types), `rateFromEnv` in `lib/edges.ts`, and `POST` in `app/api/feedback/route.ts`. The page needs none.
+   - **26 tests marked `test.fails`:**
+     - `feedback.test.ts`, 16 tests: AC2 `saves the rating and returns 204`; AC3 `rejects a bad rating with 400 and saves nothing` (11 cases: not JSON, `null`, a list, no id, an id that isn't a UUID, an id with text after it, no rating, `0`, `2`, `"1"`, `true`), `ignores unknown fields in a rating`, `returns 404 when no question has that id`, `returns 500 when the rating can't be saved`, and `returns 500 when a setting is missing`.
+     - `edges.test.ts`, 1 test: AC2 and AC3 `writes only the rating, on the question with that id`. It checks the exact request, that only the `id` is read back, that no Gemini variable is needed, and that a refusal keeps the status and code, not the database's text.
+     - `page.test.tsx`, 9 tests: the 3 of AC1, the 5 of AC4 and the 1 of AC5, named as in the test plan.
+   - **One test beyond the test plan:** `returns 500 when a setting is missing`. The Interface lists that case.
+   - No new test passes already, and no existing test is edited. AC6's two tests exist since spec 045 and stay as they are.
+   - Expected: `pnpm test` gives 77 passed and 26 expected fails. Lint and type check are clean.
+   - The spec's Status becomes `Tests approved (<date>)` in this commit.
+   - Commit: `test(web): add failing tests for rating an answer` / `Refs #14`
+
+2. **The migration** (AC7). File: `db/migrations/0004_rate_questions.sql`.
+   - One transaction: `grant select (id), update (rating) on public.questions to service_role`, where the role exists.
+   - Claude runs it twice in a throwaway container after `0001` to `0003`, with Supabase's three roles, and checks what each role can and can't do.
+   - The developer applies it to staging, then runs the privilege query. This must come before step 5, or every rating gets `500`.
+   - Commit: `feat(db): let the server save a rating` / `Refs #14`
+
+3. **The route** (AC2, AC3). Files: `web/lib/feedback.ts`, `web/lib/edges.ts`, `web/app/api/feedback/route.ts`, `web/lib/log.ts`, `web/lib/answer.ts`.
+   - `parseFeedback(body)` is the pure part: it returns the rating, or null for a `400`. `handleFeedback(request, rate)` turns the outcome into `204`, `400`, `404` or `500`.
+   - `rateFromEnv()` updates `rating` where `id` matches and reads the `id` back. No row means `404`. It needs only the two Supabase variables, so a Gemini setting can't break ratings. `edgesFromEnv` shares the code that makes the Supabase client.
+   - The failure log moves from `answer.ts` to `lib/log.ts`, so both routes hide secrets with the same code. `/api/ask`'s log lines stay the same, and spec 012's tests check them.
+   - Removes 17 markers: 16 in `feedback.test.ts`, 1 in `edges.test.ts`. Expected: 94 passed and 9 expected fails.
+   - Commit: `feat(web): add POST /api/feedback` / `Refs #14`
+
+4. **The thumbs** (AC1, AC4, AC5, AC6). Files: `web/components/rating.tsx`, `web/app/page.tsx`, `web/package.json`, `web/pnpm-lock.yaml`, `docs/design-system.md`.
+   - `pnpm add -E lucide-react@1.90.0`.
+   - `Rating` holds one answer's two buttons (`ghost`, `size="icon"`, 36px), its rating and its error. The buttons are never disabled while saving, because that would take the keyboard's focus away: extra clicks are ignored instead.
+   - The page keeps the ids of the answers that ended well, from `onFinish`, and shows `Rating` under those only. It takes `question_id` from the message's metadata, as the contract says.
+   - The guide gets a short "Icons" part (the package, the sizes, a name for every icon button, filled when pressed), and says that the success colours are in use.
+   - Removes the last 9 markers. Expected: 103 passed, and CI's marker search finds nothing.
+   - Commit: `feat(web): let the asker rate an answer with thumbs` / `Refs #14`
+
+5. **Check in a browser and on staging** (AC6, AC8). No commit: results go into Verification at step 6.
+   - `thumbs_in_browser` (Claude): the built page in Chrome, with both routes answered inside the browser, at 1024px and 320px. It checks the keyboard, the focus ring, the names, the pressed look, the error text and sideways scroll.
+   - `rate_on_staging` (the developer, before that day's ingest run), with `pnpm dev`:
+     1. ask "How do I copy a workflow from one n8n to another?", then rate the answer up and then down;
+     2. ask "What is the capital of Australia?", then rate the "I don't know" down;
+     3. send a rating for an id that doesn't exist, with the `curl` command Claude gives, and expect `404`;
+     4. run the `select` Claude gives, and expect `-1` on both rows.
+
+6. **Verify and open the PR** (all criteria).
+   - `/verify-spec 14` fills Verification, then `/spec-page 14` updates the page. Both are committed and pushed before the merge.
+   - Commit: `docs(specs): record verification for spec 014` / `Refs #14`
+   - PR into `develop`: title `feat(web): let the asker rate an answer`, description with `Closes #14`. It also mentions the `/spec` skill change, which is in the branch's first commit.
+
+| Criterion | Steps |
+| --- | --- |
+| AC1 | 1, 4 |
+| AC2 | 1, 3, 5 |
+| AC3 | 1, 3 |
+| AC4 | 1, 4 |
+| AC5 | 1, 4 |
+| AC6 | 4, 5 |
+| AC7 | 2 |
+| AC8 | 5 |
+
+### Two limits (decision 6)
+
+- **A stream that ends without `finish` and without an error** would still get thumbs, because the AI SDK doesn't report it. Our route always sends one or the other, so this needs the server to be cut off and the connection to close cleanly. A rating may then get a `404`, and the page shows the error text.
+- **If a rating request never gets a reply,** that answer's thumbs ignore clicks until the browser gives up on it. The rest of the page isn't affected.
 
 ## Open questions
 
@@ -132,6 +226,11 @@ None open. The developer decided the following on 2026-12-15, taking each recomm
 2. **A click on the pressed thumb does nothing.** Many sites use it to take the rating back, but the contract has no "not rated" value. Adding one would change architecture §5 for v1 and v2.
 3. **A thumb shows as pressed once the rating is saved,** so the page never shows a rating that was lost. The other way was at the click, undone if the save fails. It feels faster, but needs the extra undo step.
 4. **The wording:** "Good answer" and "Bad answer" as the buttons' names, and "Your rating wasn't saved. Please try again." when it fails.
+
+Decided with the plan on 2026-12-15:
+
+5. **The icon package is `lucide-react` 1.90.0,** not the 1.92.0 that came out the same day: a version that has been out for a few days is safer.
+6. **The two limits at the end of the plan are accepted:** thumbs may show under an answer whose stream was cut off without an error, and a rating request that never gets a reply blocks that answer's thumbs until the browser gives up.
 
 ## Notes for other tickets
 
