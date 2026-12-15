@@ -58,6 +58,8 @@ Rules:
 
 If the spec has more than about 8 criteria, or looks like more than 1 to 2 days of work, propose how to split it into smaller tickets.
 
-## 6. Stop
+## 6. Open the page and stop
 
-Show a short summary: the folder and its two files, the criteria count, what you added, and the open questions. Ask the developer to approve or change the spec and the page. Do not write code. Do not run any git command that changes the repo; the developer does all git work.
+Once both files are written and the `grep` in step 4 prints nothing, run `open specs/NNN-slug/page.html`, so the developer can read the page in the browser. If it fails, give the path instead.
+
+Then show a short summary: the folder and its two files, the criteria count, what you added, and the open questions. Ask the developer to approve or change the spec and the page. Do not write code. Do not run any git command that changes the repo; the developer does all git work.
