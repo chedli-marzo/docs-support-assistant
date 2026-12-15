@@ -3,7 +3,10 @@ import { createUIMessageStream, createUIMessageStreamResponse, streamText, type 
 import {
   buildPrompt,
   DIMENSIONS,
+  DONT_KNOW,
   EMBEDDING_MODEL,
+  isCovered,
+  isDontKnow,
   parseQuestion,
   pickSources,
   queryText,
@@ -17,6 +20,8 @@ import {
 export type Edges = {
   embed: (text: string) => Promise<number[]>;
   search: (vector: number[], count: number) => Promise<Chunk[]>;
+  /** The lowest best similarity that gets an answer, for EMBEDDING_MODEL. */
+  threshold: () => Promise<number>;
   model: LanguageModel;
   modelName: string;
   save: (row: QuestionRow) => Promise<void>;
@@ -76,28 +81,38 @@ export async function handleAsk(request: Request, edges: Edges): Promise<Respons
     return errorResponse(502, TEXTS.upstream);
   }
 
+  // Both read the database, so they run together and either failure is a 500. Each logs its own.
+  const failed = (stage: string) => (error: unknown) => {
+    logFailure(stage, error);
+    throw error;
+  };
   let chunks: Chunk[];
+  let threshold: number;
   try {
-    chunks = await edges.search(vector, TOP_K);
-  } catch (error) {
-    logFailure("search", error);
+    [chunks, threshold] = await Promise.all([
+      edges.search(vector, TOP_K).catch(failed("search")),
+      edges.threshold().catch(failed("threshold")),
+    ]);
+  } catch {
     return errorResponse(500, TEXTS.serverError);
   }
 
-  // Sources come from the search, before the model answers (decision 4).
-  const sources = pickSources(chunks);
-  const { system, prompt } = buildPrompt(question, chunks);
+  // When the docs don't cover the question, the model isn't called: the fixed reply is the whole answer (spec 013).
   // onError replaces the default, which logs the upstream error's text; failures are handled below.
-  const result = streamText({ model: edges.model, system, prompt, onError: () => {} });
-  const parts: ModelParts = result.fullStream[Symbol.asyncIterator]();
+  const result = isCovered(chunks, threshold)
+    ? streamText({ model: edges.model, ...buildPrompt(question, chunks), onError: () => {} })
+    : null;
+  const parts: ModelParts | undefined = result?.fullStream[Symbol.asyncIterator]();
 
   // Nothing is sent until the first text: a failure before it is still a 502.
-  let answer: string;
-  try {
-    answer = await firstText(parts);
-  } catch (error) {
-    logFailure("model", error);
-    return errorResponse(502, TEXTS.upstream);
+  let answer = DONT_KNOW;
+  if (parts) {
+    try {
+      answer = await firstText(parts);
+    } catch (error) {
+      logFailure("model", error);
+      return errorResponse(502, TEXTS.upstream);
+    }
   }
   const latency = Math.round(now() - received);
 
@@ -108,7 +123,7 @@ export async function handleAsk(request: Request, edges: Edges): Promise<Respons
       writer.write({ type: "text-delta", id: "answer", delta: answer });
       let stage = "model";
       try {
-        for (;;) {
+        while (parts) {
           const { done, value } = await parts.next();
           if (done) break;
           if (value.type === "error") throw value.error;
@@ -118,9 +133,11 @@ export async function handleAsk(request: Request, edges: Edges): Promise<Respons
           }
         }
         writer.write({ type: "text-end", id: "answer" });
+        // No source is the one sign of an "I don't know" for the page, the admin filter and the eval (architecture §5).
+        const sources = isDontKnow(answer) ? [] : pickSources(chunks);
         sources.forEach((source, i) => writer.write({ type: "source-url", sourceId: String(i + 1), ...source }));
 
-        const usage = await result.usage;
+        const usage = await result?.usage;
         stage = "save";
         // Saved before finish, so a client that got finish can rate this question_id (#14).
         await edges.save({
@@ -130,9 +147,9 @@ export async function handleAsk(request: Request, edges: Edges): Promise<Respons
           sources,
           best_score: chunks[0]?.similarity ?? null,
           latency_ms: latency,
-          input_tokens: usage.inputTokens ?? null,
-          output_tokens: usage.outputTokens ?? null,
-          model: edges.modelName,
+          input_tokens: usage?.inputTokens ?? null,
+          output_tokens: usage?.outputTokens ?? null,
+          model: result ? edges.modelName : null,
           embedding_model: EMBEDDING_MODEL,
         });
       } catch (error) {

@@ -49,6 +49,11 @@ export function edgesFromEnv(
       if (error) throw supabaseError("match_chunks", status, error.code);
       return data as Chunk[];
     },
+    threshold: async () => {
+      const { data, error, status } = await supabase.from("settings").select("threshold_v1").single();
+      if (error) throw supabaseError("settings", status, error.code);
+      return data.threshold_v1 as number;
+    },
     model: google(modelName),
     modelName,
     save: async (row) => {

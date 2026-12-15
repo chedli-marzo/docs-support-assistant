@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { MAX_QUESTION } from "@/lib/ask";
-import { errorText, messageText, questionText } from "@/lib/chat";
+import { errorText, isUnanswered, messageText, questionText } from "@/lib/chat";
 
 // /api/ask takes only { question }, never the message history.
 const transport = new DefaultChatTransport({
@@ -62,7 +62,7 @@ export default function Home() {
           <h1 className="text-2xl font-semibold">n8n Docs Assistant</h1>
           <div aria-live="polite" className="flex flex-col gap-4">
             {messages.map((message) => (
-              <Message key={message.id} message={message} />
+              <Message key={message.id} message={message} streaming={streaming && message === last} />
             ))}
             {waiting && <Waiting />}
           </div>
@@ -116,11 +116,19 @@ function Waiting() {
   );
 }
 
-/** A question, or an answer with its source links under it. An answer with no text yet shows nothing. */
-function Message({ message }: { message: UIMessage }) {
+/** A question, an answer with its source links under it, or an "I don't know". An answer with no text yet shows nothing. */
+function Message({ message, streaming }: { message: UIMessage; streaming: boolean }) {
   const text = messageText(message);
   if (message.role === "user") return <p className="font-semibold">{text}</p>;
   if (text === "") return null;
+  if (!streaming && isUnanswered(message)) {
+    return (
+      // No role="alert": the live region around it reads it out like any answer.
+      <Alert variant="warning" role={undefined}>
+        <AlertDescription className="text-base">{text}</AlertDescription>
+      </Alert>
+    );
+  }
 
   const sources = message.parts.filter((part) => part.type === "source-url");
   return (

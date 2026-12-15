@@ -105,7 +105,9 @@ data: [DONE]
 ```
 
 - **Answer:** 1 to 3 `source-url` parts.
-- **"I don't know":** the same stream, with a fixed reply as the only `text-delta` and **no** `source-url` part. Zero sources is the one signal the chat page, the admin "no source" filter and the eval use. Below the threshold, Gemini is not called.
+- **"I don't know":** the same stream, with the fixed reply "I don't know. I couldn't find an answer to this in the docs." as its text and **no** `source-url` part. Zero sources is the one signal the chat page, the admin "no source" filter and the eval use. It comes from one of two guards:
+  - **The threshold:** when the best similarity is below it, or no chunk is found, the answer model is not called. The reply is the only `text-delta`, and the `questions` row has a null `model`.
+  - **The prompt rule:** the model is told to give the same reply when the chunks don't answer the question. The reply may then take several `text-delta` parts. It counts only when it is the whole answer: an answer in other words keeps its sources.
 - **Failure after the stream started:** an error part, such as `data: {"type":"error","errorText":"The answer stopped early. Please try again."}`, replaces `finish`, and the stream ends.
 
 This is the AI SDK 5 UI message stream, unchanged in AI SDK 7 (checked with 7.1.4), the format `useChat` reads. It replaced AI SDK 4's data stream lines (`0:"Hello "`, `d:{…}`, `e:{…}`). Token usage is not sent to the browser; it is logged in `questions.input_tokens` and `output_tokens`.
@@ -238,3 +240,4 @@ What follows:
 - Dec 10, 2026: ingest embeds with a paid Gemini key, since the free tier counts each text as a request (ADR 0008, #10).
 - Dec 11, 2026: ingest stays on the free key and fills a first full index over daily runs, since billing needed a minimum payment of 90 € (ADR 0009, superseding 0008, #10).
 - Dec 13, 2026: `/api/ask` as built (#12): `start` carries `messageId`, the source title is the chunk's `<page title> > <heading>` line, a failed question embedding is a `502`, and the stream format is unchanged in AI SDK 7.
+- Dec 15, 2026: "I don't know" as built (#13): the reply's text, and the two guards that give it.
