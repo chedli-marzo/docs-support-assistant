@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import Home from "@/app/page";
@@ -162,6 +162,49 @@ test("send is disabled while streaming and for a blank question", async () => {
   for (const part of answer(ANSWER).slice(1)) stream.send(part);
   stream.end();
   await waitFor(() => expect(button().disabled).toBe(false));
+});
+
+test("chat page trims the question before sending it", async () => {
+  const fetch = stubFetch(streamOf(answer(ANSWER)));
+  const user = userEvent.setup();
+  render(<Home />);
+
+  await user.click(box());
+  await user.paste(`\n ${QUESTION}\n\n`);
+  await user.click(button());
+  await screen.findByText(ANSWER);
+
+  expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual({ question: QUESTION });
+});
+
+test("Enter sends the question and Shift+Enter adds a line", async () => {
+  const stream = openStream();
+  const fetch = stubFetch(stream.response);
+  const user = userEvent.setup();
+  render(<Home />);
+
+  // A blank question can't be sent with Enter either.
+  await user.type(box(), "{Enter}");
+  expect(box().value).toBe("");
+  expect(fetch).not.toHaveBeenCalled();
+
+  await user.type(box(), "My node fails.{Shift>}{Enter}{/Shift}How do I retry it?");
+  expect(box().value).toBe("My node fails.\nHow do I retry it?");
+  // Enter that picks a word in an input method (IME) is not a send.
+  fireEvent.keyDown(box(), { key: "Enter", isComposing: true });
+  expect(box().value).toBe("My node fails.\nHow do I retry it?");
+  expect(fetch).not.toHaveBeenCalled();
+
+  await user.type(box(), "{Enter}");
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+  expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual({
+    question: "My node fails.\nHow do I retry it?",
+  });
+
+  // While the answer streams, Enter sends nothing and keeps the text.
+  await user.type(box(), "And then?{Enter}");
+  expect(box().value).toBe("And then?");
+  expect(fetch).toHaveBeenCalledTimes(1);
 });
 
 // AC2

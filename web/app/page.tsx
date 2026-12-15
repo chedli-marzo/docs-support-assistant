@@ -2,7 +2,7 @@
 
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type UIMessage } from "ai";
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type KeyboardEvent } from "react";
 import { MAX_QUESTION } from "@/lib/ask";
 import { errorText, questionText } from "@/lib/chat";
 
@@ -16,13 +16,21 @@ export default function Home() {
   const { messages, sendMessage, status, error } = useChat({ transport });
   const [input, setInput] = useState("");
   const streaming = status === "submitted" || status === "streaming";
-  const canSend = !streaming && input.trim() !== "";
+  const question = input.trim();
+  const canSend = !streaming && question !== "";
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canSend) return;
-    sendMessage({ text: input });
+    sendMessage({ text: question });
     setInput("");
+  }
+
+  /** Enter sends and Shift+Enter adds a line. An Enter that picks a word in an input method (IME) does neither. */
+  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    event.currentTarget.form?.requestSubmit();
   }
 
   return (
@@ -42,6 +50,7 @@ export default function Home() {
           maxLength={MAX_QUESTION}
           value={input}
           onChange={(event) => setInput(event.target.value)}
+          onKeyDown={onKeyDown}
         />
         <button type="submit" disabled={!canSend}>
           Ask
