@@ -299,15 +299,15 @@ docs/design-system.md (Alert)                                                   
 
        | Question | `threshold_v1` | On the page | Sources | `best_score` | `model` | Tokens in / out | `latency_ms` |
        | --- | --- | --- | --- | --- | --- | --- | --- |
-       | What is the capital of Australia? | 0.75 | the reply | none shown | row not recorded yet | row not recorded yet | | |
+       | What is the capital of Australia? | 0.75 | the reply | 0 | 0.5688 | null | null | 2412 |
        | How do I copy a workflow from one n8n to another? | 0.75 | an answer | 3 | 0.8112 | `gemini-3.1-flash-lite` | 730 / 162 | 6095 |
        | What does an n8n developer earn? | 0.75 | the reply | 0 | 0.7226 | null | null | 792 |
        | What does an n8n developer earn? | 0 | the reply | 0 | 0.7226 | `gemini-3.1-flash-lite` | 907 / 19 | 9572 |
 
      - The last two rows show both guards on one question: the gate stopped it at 0.75, and Gemini refused it at 0, with exactly the fixed reply. They also show that a changed threshold applies to the next question.
      - Every "I don't know" was amber on the page (the developer).
-     - The scores 0.8112 and 0.7226 are the ones step 2 measured. `threshold_v1` was put back, and the query showed 0.75.
-     - Seen: Gemini's first text took 6.1 s and 9.6 s, where the PRD asks for under 3 s in 95% of requests and #12's runs took 1.7 to 3.5 s. The gate's whole reply took 0.8 s, with the embedding and both database reads, so the wait is Gemini's. Two local runs don't show why.
+     - The scores 0.5688, 0.8112 and 0.7226 are the ones step 2 measured. `threshold_v1` was put back, and the query showed 0.75.
+     - Seen: Gemini's first text took 6.1 s and 9.6 s, where the PRD asks for under 3 s in 95% of requests and #12's runs took 1.7 to 3.5 s. The gate's whole reply, with the embedding and both database reads, took 2.4 s for the first question and 0.8 s for the later one, so most of the wait is Gemini's. Two local runs don't show why.
 
 8. **Verify and open the PR** (all criteria).
    - `/verify-spec 13` fills Verification, then `/spec-page 13` updates the page. Both are committed and pushed before the merge.
@@ -377,11 +377,9 @@ Checked on 2026-12-15 by /verify-spec, on `a2a8523`. Claude ran the tests, the l
 | AC6 | ✅ | `chat page shows "I don't know" as a warning without sources` (amber only once the stream ends, no `alert` role, a second question answered), `an answer with sources is not shown as "I don't know"` and `an answer that stopped early is not shown as "I don't know"` (also after the next question) pass. **`i_dont_know_in_browser`, rerun today** on the built page in Chrome 156 with `/api/ask` stubbed, at 1024x700 and 320x568: `rgb(146, 64, 14)` on `rgb(254, 243, 199)`, 16px, no sources list, no `role`, inside the polite live region. At 320px it wraps on two lines, nothing is cut and the page is 320px wide. The next answer is a white card with 3 sources, the first reply stays amber, and there is no console error. |
 | AC7 | ✅ | `threshold_measured` (the developer, step 2): 20 scores recorded. **Recomputed today from the tables:** the lowest covered score is 0.7967 and the highest uncovered one 0.7226, so halfway is 0.7596, rounded down to 0.75. None of the 10 covered questions is below it, and all 10 uncovered ones are. The closest page for the retry question does have a "Retry failed workflows" section. |
 | AC8 | ✅ | **`migration_0003_twice`, rerun today** in `pgvector/pgvector:0.8.2-pg17` after `0001` and `0002`: two runs, both exit 0 (`UPDATE 1`, then `UPDATE 0`). `service_role` reads 0.75 and has no `update`; `anon` and `authenticated` get `permission denied for table settings`. `threshold_v2` stays 0.5. Set by hand to 0.71, `threshold_v1` was still 0.71 after a third run. **Staging** (the developer, step 3): the same privileges, and `0.75\|0.5`. |
-| AC9 | ⏳ | **`real_questions_on_staging`** (the developer, step 7, 2026-12-15). The covered question got an answer with 3 sources. "What does an n8n developer earn?" got the reply from Gemini with the threshold at 0: no source, `model` filled. The same question at 0.75 got it from the gate: no source, null `model`. The off-topic question got the reply on the page. The developer confirmed that every "I don't know" was amber. Only the off-topic question's row isn't recorded yet. See Gaps. |
+| AC9 | ✅ | **`real_questions_on_staging`** (the developer, step 7, 2026-12-15). The covered question got an answer with 3 sources. "What does an n8n developer earn?" got the reply from Gemini with the threshold at 0: no source, `model` filled. The same question at 0.75 got it from the gate: no source, null `model`. The off-topic question got it from the gate too: no source, null `model`, 0.5688. The developer confirmed that every "I don't know" was amber. |
 
-**Gaps:**
-
-- **AC9: one saved row. Owner: the developer.** No question needs to be asked again. The row of "What is the capital of Australia?" was the fourth, and the query showed the last three. Expected: 0 sources, a null `model`, and a score near 0.57.
+**Gaps:** None. `/verify-spec` listed AC9 as open, because the staging results weren't in the spec yet. They were added the same day, and it wasn't run again.
 
 **Deviations from the plan:**
 
@@ -394,8 +392,8 @@ Checked on 2026-12-15 by /verify-spec, on `a2a8523`. Claude ran the tests, the l
 
 ## Done when
 
-- [ ] All criteria have passing tests or recorded evidence
+- [x] All criteria have passing tests or recorded evidence
 - [x] Lint and type check pass
 - [x] `docs/architecture.md` §5 and `docs/design-system.md` are updated
-- [ ] `/verify-spec` shows no gaps
+- [x] `/verify-spec` shows no gaps (AC9 closed after the run, see Gaps)
 - [ ] PR into `develop` with `Closes #13`

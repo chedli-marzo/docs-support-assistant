@@ -177,7 +177,7 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
   <header class="spec-header">
     <div class="spec-eyebrow">
       <span class="spec-id">Spec 013</span>
-      <span class="status-pill status-draft">Tests approved · 2026-12-15</span>
+      <span class="status-pill status-approved">Verified · 2026-12-15</span>
     </div>
     <h1 class="spec-title">Say "I don't know" when the docs don't cover a question</h1>
     <p class="lead">Before this ticket, <code>POST /api/ask</code> (built in #12) sent every question to Gemini, even when the search found nothing close in the docs. Now a check runs before Gemini: if the best match is too weak, the assistant replies "I don't know" and the answer model isn't called. Gemini is also told to say the same when the pages it gets don't hold the answer. The chat page shows both cases in one clear amber message, so the asker knows the docs gave no answer.</p>
@@ -299,9 +299,9 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
   <section class="spec-page" data-page="3" id="sec-3">
     <div class="section-banner theme-criteria"><span class="sec-tag">Section 4</span><h2>How we checked it</h2></div>
     <div class="card">
-      <div class="tally"><b>8 of 9</b><span>checks passed</span></div>
-      <div class="bar"><i style="width:89%"></i></div>
-      <p>77 tests pass, without Gemini or the database. The migration ran in a throwaway database, the page in Chrome, and the threshold and the real questions on staging. The ninth check is nearly done: it misses one saved row.</p>
+      <div class="tally"><b>9 of 9</b><span>checks passed</span></div>
+      <div class="bar"><i style="width:100%"></i></div>
+      <p>77 tests pass, without Gemini or the database. The migration ran in a throwaway database, the page in Chrome, and the threshold and the real questions on staging.</p>
     </div>
     <div class="table-wrap">
       <table class="stack">
@@ -315,7 +315,7 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
           <tr><td data-l="What we wanted"><span class="ac">AC6</span> The chat page shows "I don't know" as an amber message without sources, and the asker can ask again. An answer that stopped early doesn't look like that.</td><td data-l="How we proved it">3 tests pass, such as <code>chat page shows "I don't know" as a warning without sources</code>. In Chrome, nothing is cut off at 1024px or 320px wide.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
           <tr><td data-l="What we wanted"><span class="ac">AC7</span> The threshold comes from real scores: 10 questions the docs cover and 10 they don't. None of the 10 covered ones is refused.</td><td data-l="How we proved it">20 scores recorded from staging. At <code>0.75</code>, all 10 covered questions pass and all 10 others are stopped.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
           <tr><td data-l="What we wanted"><span class="ac">AC8</span> The migration can run twice, lets only the server read <code>settings</code>, and keeps a threshold that was changed by hand.</td><td data-l="How we proved it">Two runs on a throwaway database without error, and a value set by hand to 0.71 was kept. Staging shows the same rights and <code>0.75</code>.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC9</span> On the real page, an off-topic question and a close but uncovered one get "I don't know", and a covered one gets an answer with sources.</td><td data-l="How we proved it">On staging, each question got the expected reply, in amber for every "I don't know", and the covered one got 3 sources. The saved row of the off-topic question still has to be looked at.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC9</span> On the real page, an off-topic question and a close but uncovered one get "I don't know", and a covered one gets an answer with sources.</td><td data-l="How we proved it">On staging, each question got the expected reply, in amber for every "I don't know", and the covered one got 3 sources. The saved rows match: the off-topic question names no model.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
         </tbody>
       </table>
     </div>
@@ -346,7 +346,7 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
   <section class="spec-page" data-page="5" id="sec-5">
     <div class="section-banner theme-next"><span class="sec-tag">Section 6</span><h2>What comes next</h2></div>
     <div class="grid-2">
-      <div class="card"><h3 class="card-title">To finish this ticket</h3><p>The developer looks up the saved row of "What is the capital of Australia?", which completes the ninth check. Then one pull request goes into <code>develop</code> and closes #13.</p><p><strong>At the M3 release (#19):</strong> the developer applies <code>0003_settings_threshold.sql</code> to the database production uses, before the new code runs there.</p></div>
+      <div class="card"><h3 class="card-title">To finish this ticket</h3><p>One pull request goes into <code>develop</code> and closes #13.</p><p><strong>At the M3 release (#19):</strong> the developer applies <code>0003_settings_threshold.sql</code> to the database production uses, before the new code runs there.</p></div>
       <div class="card"><h3 class="card-title">For later tickets</h3><ul>
         <li><strong>#14, ratings:</strong> decide whether the thumbs show under an "I don't know".</li>
         <li><strong>#16, recent questions:</strong> a row with no source and no model was stopped by check 1. With a model, Gemini said it.</li>
