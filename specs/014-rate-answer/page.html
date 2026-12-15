@@ -177,10 +177,10 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
   <header class="spec-header">
     <div class="spec-eyebrow">
       <span class="spec-id">Spec 014</span>
-      <span class="status-pill status-draft">Tests approved · 2026-12-15</span>
+      <span class="status-pill status-approved">Verified · 2026-12-15</span>
     </div>
     <h1 class="spec-title">Let the asker rate an answer, thumbs up or down</h1>
-    <p class="lead">Today the chat page (built in #12) shows an answer and its sources, but the asker can't say whether it helped. The <code>questions</code> table has had an empty <code>rating</code> column since #7. This ticket adds a thumbs up and a thumbs down under each answer, and <code>POST /api/feedback</code>, which saves the choice in that column. The admin can then find the answers that failed.</p>
+    <p class="lead">Before this ticket, the chat page (built in #12) showed an answer and its sources, but the asker couldn't say whether it helped. The <code>questions</code> table had a <code>rating</code> column since #7, and nothing filled it. Now each finished answer has a thumbs up and a thumbs down under it, and <code>POST /api/feedback</code> saves the choice in that column. The admin page (#16) can then list the answers that failed.</p>
     <div class="meta-strip">
       <span><strong>Ticket:</strong> #14</span>
       <span><strong>Milestone:</strong> M3</span>
@@ -192,7 +192,7 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
   <section class="spec-page active" data-page="0" id="sec-0">
     <div class="section-banner theme-overview"><span class="sec-tag">Section 1</span><h2>The big picture: a comment card at a restaurant</h2></div>
     <div class="card">
-      <p>Every answer is already saved, but nothing tells us whether it helped the person who asked. Picture a restaurant's comment card: the guest ticks good or bad, the desk checks the order number, and the card goes into that order's file.</p>
+      <p>Every answer was already saved, but nothing told us whether it helped the person who asked. Picture a restaurant's comment card: the guest ticks good or bad, the desk checks the order number, and the card goes into that order's file.</p>
       <div class="stations">
         <div class="station data">
           <svg viewBox="0 0 120 140" aria-hidden="true"><rect x="20" y="14" width="80" height="62" rx="6" fill="var(--bg-surface)" stroke="var(--sec-overview)" stroke-width="4"/><rect x="32" y="28" width="56" height="5" rx="2.5" fill="var(--sec-overview)"/><rect x="32" y="40" width="48" height="5" rx="2.5" fill="var(--border-strong)"/><rect x="32" y="52" width="34" height="5" rx="2.5" fill="var(--border-strong)"/><g transform="translate(26 92) scale(1.2)"><path d="M7 10v12M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z" fill="var(--sec-overview-bg)" stroke="var(--sec-overview)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></g><g transform="translate(66 92) scale(1.2) rotate(180 12 12)"><path d="M7 10v12M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z" fill="none" stroke="var(--sec-overview)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></g><rect x="14" y="130" width="92" height="5" rx="2.5" fill="var(--border-strong)"/></svg>
@@ -213,7 +213,7 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
           <p>The rating is written in the <code>rating</code> column, next to the question and its answer. Like stapling the card to the right order.</p>
         </div>
       </div>
-      <p class="staff">The desk needs a key to that file first: migration <code>0004</code> lets the server write the rating, and no other part of the row.</p>
+      <p class="staff">The desk needed a key to that file first: migration <code>0004</code> lets the server change the rating, and no other part of the row.</p>
     </div>
     <div class="card">
       <h3 class="card-title">What this ticket touches</h3>
@@ -221,12 +221,16 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
         <table class="stack">
           <thead><tr><th>Name</th><th>What it is</th></tr></thead>
           <tbody>
-            <tr><td data-l="Name"><code>POST /api/feedback</code></td><td data-l="What it is">New. The address the page sends a rating to. Architecture §5 already describes it, and that description doesn't change.</td></tr>
-            <tr><td data-l="Name"><code>web/app/page.tsx</code></td><td data-l="What it is">Changes. The chat page gets the two thumbs under each finished answer.</td></tr>
-            <tr><td data-l="Name"><code>questions.rating</code></td><td data-l="What it is">Exists since #7, empty until now. It holds <code>1</code> for thumbs up and <code>-1</code> for thumbs down.</td></tr>
-            <tr><td data-l="Name"><code>db/migrations/0004_rate_questions.sql</code></td><td data-l="What it is">New. Lets the server write the <code>rating</code> column of <code>questions</code>, and read its <code>id</code>.</td></tr>
+            <tr><td data-l="Name"><code>POST /api/feedback</code></td><td data-l="What it is">New, in <code>web/lib/feedback.ts</code> and its <code>route.ts</code>. The address the page sends a rating to. Architecture §5 already described it, and that description didn't change.</td></tr>
+            <tr><td data-l="Name"><code>web/components/rating.tsx</code></td><td data-l="What it is">New. The two thumbs of one answer.</td></tr>
+            <tr><td data-l="Name"><code>web/app/page.tsx</code></td><td data-l="What it is">Changed. The chat page shows the thumbs under each finished answer.</td></tr>
+            <tr><td data-l="Name"><code>web/lib/edges.ts</code></td><td data-l="What it is">Changed. Writes the rating to the database.</td></tr>
+            <tr><td data-l="Name"><code>web/lib/log.ts</code></td><td data-l="What it is">New file, moved out of <code>web/lib/answer.ts</code>. Both routes log their failures with it, without any secret.</td></tr>
+            <tr><td data-l="Name"><code>questions.rating</code></td><td data-l="What it is">Exists since #7, filled from now on. It holds <code>1</code> for thumbs up and <code>-1</code> for thumbs down.</td></tr>
+            <tr><td data-l="Name"><code>db/migrations/0004_rate_questions.sql</code></td><td data-l="What it is">New. Lets the server change the <code>rating</code> column of <code>questions</code>, and read its <code>id</code>.</td></tr>
+            <tr><td data-l="Name"><code>web/components/ui/button.tsx</code></td><td data-l="What it is">Changed. The mouse shows a hand over every button.</td></tr>
             <tr><td data-l="Name"><code>lucide-react</code></td><td data-l="What it is">New package in <code>web/package.json</code>. It holds the thumb icons.</td></tr>
-            <tr><td data-l="Name"><code>docs/design-system.md</code></td><td data-l="What it is">Changes. Describes the icons and the look of a pressed thumb.</td></tr>
+            <tr><td data-l="Name"><code>docs/design-system.md</code></td><td data-l="What it is">Changed. Describes the icons and the look of a pressed thumb.</td></tr>
             <tr><td data-l="Name">Env variables</td><td data-l="What it is">None added.</td></tr>
           </tbody>
         </table>
@@ -241,13 +245,14 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
     </div>
     <div class="grid-2">
       <div class="card scope-card-in">
-        <h3 class="card-title">In this ticket</h3>
+        <h3 class="card-title">Done in this ticket</h3>
         <ul>
-          <li><code>POST /api/feedback</code>, which checks a rating and saves it.</li>
-          <li>Thumbs up and down under each finished answer, and what they show once clicked.</li>
-          <li>Migration <code>0004_rate_questions.sql</code>, so the server may save a rating.</li>
-          <li>The icon package, <code>lucide-react</code>.</li>
-          <li>The icons and the pressed look, described in <code>docs/design-system.md</code>.</li>
+          <li>Added <code>POST /api/feedback</code>, which checks a rating and saves it.</li>
+          <li>Added thumbs up and down under each finished answer, "I don't know" included. A thumb looks pressed once its rating is saved.</li>
+          <li>Let the server save a rating, and nothing else on the row, with <code>0004_rate_questions.sql</code>.</li>
+          <li>Added the icon package, <code>lucide-react</code>.</li>
+          <li>Made the mouse show a hand over every button.</li>
+          <li>Described the icons and the pressed look in <code>docs/design-system.md</code>.</li>
         </ul>
       </div>
       <div class="card scope-card-out">
@@ -271,7 +276,7 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
       <div class="term"><b><code>question_id</code></b><p>The id of the answer's row in <code>questions</code>. The page gets it at the start of each answer and sends it back with the rating. It is long and random, so nobody can guess one.</p><span class="like">Like the order number printed on a receipt.</span></div>
       <div class="term"><b><code>POST /api/feedback</code></b><p>The address on our own server that receives a rating. It checks the request, then saves the rating.</p><span class="like">Like the desk where you hand in the card.</span></div>
       <div class="term"><b>Status code</b><p>The number the server replies with. Here <code>204</code> means saved, <code>400</code> a bad request, <code>404</code> no such answer, and <code>500</code> a failure on our side.</p><span class="like">Like a stamp on the card: accepted, incomplete, unknown order.</span></div>
-      <div class="term"><b><code>service_role</code></b><p>The database role our server uses. It can do only what a migration allows. Today it can add a row to <code>questions</code>, but not change one.</p><span class="like">Like a staff badge that opens only some doors.</span></div>
+      <div class="term"><b><code>service_role</code></b><p>The database role our server uses. It can do only what a migration allows. It could already add a row to <code>questions</code>. Now it can also change a row's rating.</p><span class="like">Like a staff badge that opens only some doors.</span></div>
       <div class="term"><b>Migration</b><p>A numbered SQL file in <code>db/migrations/</code> that changes the database. This one is <code>0004</code>, and running it twice does no harm.</p><span class="like">Like a numbered work order for the building, kept on file.</span></div>
     </div>
   </section>
@@ -279,29 +284,35 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
   <section class="spec-page" data-page="2" id="sec-2">
     <div class="section-banner theme-plan"><span class="sec-tag">Section 3</span><h2>What we did, step by step</h2></div>
     <ol class="step-list">
-      <li class="step-card"><span class="step-marker">1</span><div class="card"><h3 class="card-title">Only the tests so far: the code comes next</h3><p>26 tests describe what the route and the page should do, and fail as expected. The steps are in the Plan section of <code>spec.md</code>. <code>/spec-page 14</code> fills this section when the work is done.</p></div></li>
+      <li class="step-card"><span class="step-marker">1</span><div class="card"><h3 class="card-title">Wrote the failing tests first</h3><p>26 tests describe what the route and the page should do. They all failed as expected, because the code wasn't there yet. <span class="who">Claude</span> <span class="who">Approved by the developer</span></p></div></li>
+      <li class="step-card"><span class="step-marker">2</span><div class="card"><h3 class="card-title">Let the server save a rating</h3><p><code>0004_rate_questions.sql</code> gives the server's role, <code>service_role</code>, two rights on <code>questions</code>: change <code>rating</code>, and read <code>id</code>. It ran twice on a throwaway database, then once on staging. <span class="who">Claude tested it</span> <span class="who">Developer applied it</span></p></div></li>
+      <li class="step-card"><span class="step-marker">3</span><div class="card"><h3 class="card-title">Built <code>POST /api/feedback</code></h3><p>The route checks the request, saves the rating and replies with a status code. The code that logs failures moved to <code>web/lib/log.ts</code>, so both routes keep secrets out of the log the same way. <span class="who">Claude</span></p></div></li>
+      <li class="step-card"><span class="step-marker">4</span><div class="card"><h3 class="card-title">Put the thumbs on the chat page</h3><p><code>web/components/rating.tsx</code> holds the two buttons. They show only under an answer that finished, because one that stopped early has no saved row to rate. <span class="who">Claude</span></p></div></li>
+      <li class="step-card"><span class="step-marker">5</span><div class="card"><h3 class="card-title">Tried it for real</h3><p>The page was checked in Chrome at two widths. Then, on staging, an answer was rated up and then down, and an "I don't know" was rated down. Both rows hold <code>-1</code>. <span class="who">Claude: Chrome</span> <span class="who">Developer: staging</span></p></div></li>
+      <li class="step-card"><span class="step-marker">6</span><div class="card"><h3 class="card-title">Changed the mouse pointer</h3><p>After trying the page, the developer asked for a hand over the buttons. One class in <code>button.tsx</code> does it for every button. <span class="who">Developer asked</span> <span class="who">Claude</span></p></div></li>
+      <li class="step-card"><span class="step-marker">7</span><div class="card"><h3 class="card-title">Checked every criterion</h3><p><code>/verify-spec 14</code> ran the tests, the migration and the browser check again, and called the built route with a throwaway database behind it. It also broke the code on purpose in 26 ways, and the tests caught each one. <span class="who">Claude</span></p></div></li>
     </ol>
   </section>
 
   <section class="spec-page" data-page="3" id="sec-3">
     <div class="section-banner theme-criteria"><span class="sec-tag">Section 4</span><h2>How we checked it</h2></div>
     <div class="card">
-      <div class="tally"><b>0 of 8</b><span>checks passed</span></div>
-      <div class="bar"><i style="width:0%"></i></div>
-      <p>Nothing is checked yet. The plan is to use automatic tests that never call Gemini or the database, a throwaway database for the migration, a real browser for the look, and a real try on staging.</p>
+      <div class="tally"><b>8 of 8</b><span>checks passed</span></div>
+      <div class="bar"><i style="width:100%"></i></div>
+      <p>103 tests pass, 26 of them new, without Gemini or the database. The migration and the route ran with a throwaway database, the page in Chrome, and the real ratings on staging.</p>
     </div>
     <div class="table-wrap">
       <table class="stack">
         <thead><tr><th>What we wanted</th><th>How we proved it</th><th>Result</th></tr></thead>
         <tbody>
-          <tr><td data-l="What we wanted"><span class="ac">AC1</span> Both thumbs show under a finished answer, and under an "I don't know". They don't show while an answer streams, or under one that stopped early.</td><td data-l="How we proved it">Planned: 3 tests, such as <code>thumbs show under a finished answer</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC2</span> A rating is saved on the right row and changes nothing else. Rating again replaces the earlier rating.</td><td data-l="How we proved it">Planned: <code>saves the rating and returns 204</code> and <code>writes only the rating, on the question with that id</code>. On staging, a second rating replaces the first.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC3</span> A bad request is refused before the database is called. An unknown answer gets "not found". Any other failure gets a general error that gives away no secret.</td><td data-l="How we proved it">Planned: 4 tests, such as <code>rejects a bad rating with 400 and saves nothing</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC4</span> A click sends one rating, and the thumb looks pressed once it is saved. The other thumb changes it. Extra clicks send nothing, and each answer keeps its own rating.</td><td data-l="How we proved it">Planned: 5 tests, such as <code>a thumb sends the rating and shows as pressed once saved</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC5</span> If a rating can't be saved, the page says so, the thumbs stay as they were, and the asker can try again.</td><td data-l="How we proved it">Planned: <code>a failed rating shows an error and keeps the earlier rating</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC6</span> The thumbs work with the keyboard and have names for screen readers. A pressed thumb differs by more than its colour. Nothing is cut off on a 320px screen.</td><td data-l="How we proved it">Planned: 2 design system tests, then a look in a real browser at 320px and at full width.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC7</span> The migration can run twice. It lets only the server write a rating, and the server can't change any other column of <code>questions</code>.</td><td data-l="How we proved it">Planned: Two runs on a throwaway database, then the same rights checked on staging.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC8</span> On the real page, an answer rated up then down ends as thumbs down, an "I don't know" can be rated, and an id that doesn't exist gets <code>404</code>.</td><td data-l="How we proved it">Planned: The developer tries it against staging and reads the saved rows.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC1</span> Both thumbs show under a finished answer, and under an "I don't know". They don't show while an answer streams, or under one that stopped early.</td><td data-l="How we proved it">3 tests pass, such as <code>no thumbs while an answer streams or after it stopped early</code>.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC2</span> A rating is saved on the right row and changes nothing else. Rating again replaces the earlier rating.</td><td data-l="How we proved it"><code>saves the rating and returns 204</code> and <code>writes only the rating, on the question with that id</code> pass. In a throwaway database, a rating went from empty to <code>1</code> to <code>-1</code>, and the other row didn't change.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC3</span> A bad request is refused before the database is called. An unknown answer gets "not found". Any other failure gets a general error that gives away no secret.</td><td data-l="How we proved it">15 tests pass, 11 of them for bad requests. Called for real, the route gave <code>400</code>, <code>404</code> and <code>500</code> where expected, and no reply or log line held the key or the database's text.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC4</span> A click sends one rating, and the thumb looks pressed once it is saved. The other thumb changes it. Extra clicks send nothing, and each answer keeps its own rating.</td><td data-l="How we proved it">5 tests pass, such as <code>a thumb sends the rating and shows as pressed once saved</code>.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC5</span> If a rating can't be saved, the page says so, the thumbs stay as they were, and the asker can try again.</td><td data-l="How we proved it"><code>a failed rating shows an error and keeps the earlier rating</code> passes: an error, then no network, then a retry that works.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC6</span> The thumbs work with the keyboard and have names for screen readers. A pressed thumb differs by more than its colour. Nothing is cut off on a 320px screen.</td><td data-l="How we proved it">2 design system tests pass. In Chrome, at 1024px and 320px wide, the thumbs work with the keyboard, say their name and state to screen readers, and have a filled icon when pressed. Nothing scrolls sideways.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC7</span> The migration can run twice. It lets only the server write a rating, and the server can't change any other column of <code>questions</code>.</td><td data-l="How we proved it">Two runs on a throwaway database without error. The server's role is refused when it tries to change an answer or read a question, and the public roles are refused everything. Staging shows the same rights.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC8</span> On the real page, an answer rated up then down ends as thumbs down, an "I don't know" can be rated, and an id that doesn't exist gets <code>404</code>.</td><td data-l="How we proved it">The developer rated an answer up then down, and an "I don't know" down: both rows hold <code>-1</code>. An id that doesn't exist got <code>404</code>.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
         </tbody>
       </table>
     </div>
@@ -309,6 +320,10 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
 
   <section class="spec-page" data-page="4" id="sec-4">
     <div class="section-banner theme-decisions"><span class="sec-tag">Section 5</span><h2>Surprises and decisions</h2></div>
+    <div class="callout callout-warn">
+      <span class="callout-title">The surprise: the server wasn't allowed to save a rating</span>
+      <p>The <code>rating</code> column had been there since #7, so this looked like a ticket with a route and two buttons. But the server's role could only add rows to <code>questions</code>, not change them: every rating would have failed. Migration <code>0004</code> gives it the two rights it needs and no more, so this route can never change a question or an answer.</p>
+    </div>
     <div class="card">
       <h3 class="card-title">Decisions made on 2026-12-15</h3>
       <ol>
@@ -318,6 +333,7 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
         <li><strong>The wording:</strong> "Good answer" and "Bad answer" are the buttons' names for screen readers, and "Your rating wasn't saved. Please try again." shows when it fails.</li>
         <li><strong>The icons come from <code>lucide-react</code> 1.90.0.</strong> A newer version came out the same day, and one that has been out for a few days is safer.</li>
         <li><strong>Two small limits are accepted.</strong> Thumbs may show under an answer that was cut off without an error. A rating that never gets a reply blocks that answer's thumbs until the browser gives up.</li>
+        <li><strong>The mouse shows a hand over every button.</strong> The developer asked for it after trying the page. It sits in the shared Button, so the admin pages get it too.</li>
       </ol>
     </div>
     <div class="card">
@@ -329,15 +345,15 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
   <section class="spec-page" data-page="5" id="sec-5">
     <div class="section-banner theme-next"><span class="sec-tag">Section 6</span><h2>What comes next</h2></div>
     <div class="grid-2">
-      <div class="card"><h3 class="card-title">To finish this ticket</h3><p>The spec, the plan and the failing tests are ready. Next come the code and one pull request into <code>develop</code> that closes #14.</p><p><strong>On staging:</strong> the developer applies <code>0004_rate_questions.sql</code> before the new code runs there. Without it, every rating fails.</p></div>
+      <div class="card"><h3 class="card-title">To finish this ticket</h3><p>One pull request goes into <code>develop</code> and closes #14.</p><p><strong>At the M3 release (#19):</strong> the developer applies <code>0004_rate_questions.sql</code> to the database production uses, before the new code runs there. Without it, every rating fails.</p></div>
       <div class="card"><h3 class="card-title">For later tickets</h3><ul>
-        <li><strong>#16, recent questions:</strong> let the server read the columns it shows. After this ticket it can read only the <code>id</code>.</li>
+        <li><strong>#16, recent questions:</strong> let the server read the columns it shows. For now it can read only the <code>id</code>. A thumbs down on a row with no source means the asker disagrees with an "I don't know".</li>
         <li><strong>#18, limit per visitor:</strong> ratings have no limit. Each one is a small database write and uses no Gemini quota.</li>
         <li><strong>#19, going live:</strong> apply <code>0004_rate_questions.sql</code> to the database production uses, before the new code runs there.</li>
         <li><strong>v2:</strong> FastAPI's <code>/v1/feedback</code> makes the same checks and gives the same replies.</li>
       </ul></div>
     </div>
-    <footer>A plain-language summary of spec 014, not word for word. The full spec is <code>specs/014-rate-answer/spec.md</code> in the repo.</footer>
+    <footer>A plain-language summary of spec 014, not word for word. The full spec, with every command and result, is <code>specs/014-rate-answer/spec.md</code> in the repo.</footer>
   </section>
 
   <nav class="page-nav-bar" aria-label="Pages">
