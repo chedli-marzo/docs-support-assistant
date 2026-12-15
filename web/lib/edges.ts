@@ -4,6 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import { embed } from "ai";
 import type { Edges } from "@/lib/answer";
 import { DIMENSIONS, EMBEDDING_MODEL, type Chunk } from "@/lib/ask";
+import type { Rate } from "@/lib/feedback";
 
 /** A missing or malformed env variable. The message names the variable, never its value. */
 export class SettingError extends Error {}
@@ -19,6 +20,17 @@ function supabaseError(what: string, statusCode: number, code: string | undefine
   return Object.assign(new Error(`${what} failed`), { statusCode, code });
 }
 
+/** The Supabase client with the secret key, from NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY. */
+function supabaseFromEnv(env: Record<string, string | undefined>, fetchImpl?: typeof fetch) {
+  const url = required(env, "NEXT_PUBLIC_SUPABASE_URL");
+  // Checked here, so supabase-js never throws its own message about it.
+  if (!/^https?:\/\//.test(url) || !URL.canParse(url)) throw new SettingError("NEXT_PUBLIC_SUPABASE_URL is not a URL");
+  return createClient(url, required(env, "SUPABASE_SECRET_KEY"), {
+    auth: { persistSession: false, autoRefreshToken: false },
+    ...(fetchImpl && { global: { fetch: fetchImpl } }),
+  });
+}
+
 /** The edges from GEMINI_API_KEY, GEMINI_MODEL, NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY. */
 export function edgesFromEnv(
   env: Record<string, string | undefined> = process.env,
@@ -26,13 +38,7 @@ export function edgesFromEnv(
 ): Omit<Edges, "now"> {
   // The key is passed explicitly: web/ reads GEMINI_API_KEY, not the SDK's default name (spec 004).
   const google = createGoogleGenerativeAI({ apiKey: required(env, "GEMINI_API_KEY"), fetch: fetchImpl });
-  const url = required(env, "NEXT_PUBLIC_SUPABASE_URL");
-  // Checked here, so supabase-js never throws its own message about it.
-  if (!/^https?:\/\//.test(url) || !URL.canParse(url)) throw new SettingError("NEXT_PUBLIC_SUPABASE_URL is not a URL");
-  const supabase = createClient(url, required(env, "SUPABASE_SECRET_KEY"), {
-    auth: { persistSession: false, autoRefreshToken: false },
-    ...(fetchImpl && { global: { fetch: fetchImpl } }),
-  });
+  const supabase = supabaseFromEnv(env, fetchImpl);
   const modelName = required(env, "GEMINI_MODEL");
 
   return {
@@ -60,5 +66,20 @@ export function edgesFromEnv(
       const { error, status } = await supabase.from("questions").insert(row);
       if (error) throw supabaseError("questions insert", status, error.code);
     },
+  };
+}
+
+/** Saves a rating. It needs no Gemini variable. */
+export function rateFromEnv(env: Record<string, string | undefined> = process.env, fetchImpl?: typeof fetch): Rate {
+  const supabase = supabaseFromEnv(env, fetchImpl);
+  return async ({ question_id, rating }) => {
+    // The updated row's id comes back, so no row means no such question.
+    const { data, error, status } = await supabase
+      .from("questions")
+      .update({ rating })
+      .eq("id", question_id)
+      .select("id");
+    if (error) throw supabaseError("questions update", status, error.code);
+    return data.length > 0;
   };
 }

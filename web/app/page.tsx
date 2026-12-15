@@ -3,6 +3,7 @@
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type UIMessage } from "ai";
 import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { Rating } from "@/components/rating";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -13,6 +14,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { MAX_QUESTION } from "@/lib/ask";
 import { errorText, isUnanswered, messageText, questionText } from "@/lib/chat";
 
+/** A message of the conversation. An answer's question_id comes in its stream's first part (architecture §5). */
+type ChatMessage = UIMessage<{ question_id: string }>;
+
 // /api/ask takes only { question }, never the message history.
 const transport = new DefaultChatTransport({
   api: "/api/ask",
@@ -20,7 +24,14 @@ const transport = new DefaultChatTransport({
 });
 
 export default function Home() {
-  const { messages, sendMessage, status, error } = useChat({ transport });
+  // The ids of the answers that ended well. Only these have a saved row to rate (spec 012, decision 5).
+  const [finished, setFinished] = useState<string[]>([]);
+  const { messages, sendMessage, status, error } = useChat<ChatMessage>({
+    transport,
+    onFinish: ({ message, isError, isAbort }) => {
+      if (!isError && !isAbort) setFinished((ids) => [...ids, message.id]);
+    },
+  });
   const [input, setInput] = useState("");
   const conversation = useRef<HTMLDivElement>(null);
   const streaming = status === "submitted" || status === "streaming";
@@ -62,7 +73,13 @@ export default function Home() {
           <h1 className="text-2xl font-semibold">n8n Docs Assistant</h1>
           <div aria-live="polite" className="flex flex-col gap-4">
             {messages.map((message) => (
-              <Message key={message.id} message={message} streaming={streaming && message === last} />
+              // An answer with no text yet shows nothing, so it takes no space either.
+              <div key={message.id} className="flex flex-col gap-2 empty:hidden">
+                <Message message={message} streaming={streaming && message === last} />
+                {message.metadata && finished.includes(message.id) && (
+                  <Rating questionId={message.metadata.question_id} />
+                )}
+              </div>
             ))}
             {waiting && <Waiting />}
           </div>
