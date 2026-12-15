@@ -1,6 +1,6 @@
 # Spec 014: `[Story] Asker rates an answer`
 
-**Issue:** #14 · **Milestone:** M3 · **Status:** Draft
+**Issue:** #14 · **Milestone:** M3 · **Status:** Spec approved (2026-12-15)
 
 ## Goal
 
@@ -65,13 +65,13 @@ As in architecture §5, which doesn't change:
 
 ### Chat page
 
-- **Where:** a row under the answer's card, or under the amber "I don't know" message (question 1). It holds two icon buttons, thumbs up and thumbs down, named "Good answer" and "Bad answer" for screen readers.
+- **Where:** a row under the answer's card, or under the amber "I don't know" message (decision 1). It holds two icon buttons, thumbs up and thumbs down, named "Good answer" and "Bad answer" for screen readers.
 - **When:** once the answer has finished. There are no thumbs while it streams. An answer that stopped early never gets them, because it has no row to rate, and that stays true after the next question.
 - **Each answer has its own thumbs.** An older answer can still be rated, also while a new one streams.
 - **On a click,** the page sends the answer's `question_id` and `1` or `-1`.
-  - On `204`, that thumb shows as pressed and the other one doesn't (question 3).
+  - On `204`, that thumb shows as pressed and the other one doesn't (decision 3).
   - While the rating is being saved, other clicks on that answer's thumbs do nothing.
-  - Clicking the other thumb changes the rating. Clicking the pressed one sends nothing (question 2).
+  - Clicking the other thumb changes the rating. Clicking the pressed one sends nothing (decision 2).
 - **On any failure,** the thumbs stay as they were, and the text "Your rating wasn't saved. Please try again." shows next to them. It goes away at the next click. The question box and the other answers aren't affected.
 - **Look:**
 
@@ -126,12 +126,12 @@ Route and `lib/` tests use Vitest with a fake database edge, or a fake `fetch` u
 
 ## Open questions
 
-Each has a recommendation, and the spec above is written as if it were accepted.
+None open. The developer decided the following on 2026-12-15, taking each recommendation, and the spec above uses each decision.
 
-1. **Do the thumbs show under an "I don't know"?** Recommended: yes. The issue says "under each answer", and the row exists. A thumbs down there is the only way an asker can say "the docs do cover this", which helps check the threshold while the index is partial. The other way is to hide them, because a thumbs up on "I don't know" is unclear, and #16's "no source" filter already lists these rows.
-2. **What does a click on the pressed thumb do?** Recommended: nothing. Many sites use it to take the rating back, but the contract has no "not rated" value. Adding one would change architecture §5 for v1 and v2.
-3. **When does a thumb show as pressed?** Recommended: once the rating is saved, so the page never shows a rating that was lost. The other way is at the click, undone if the save fails. It feels faster, but needs the extra undo step.
-4. **Is the wording right?** "Good answer" and "Bad answer" as the buttons' names, and "Your rating wasn't saved. Please try again." when it fails.
+1. **The thumbs show under an "I don't know" too.** The issue says "under each answer", and the row exists. A thumbs down there is the only way an asker can say "the docs do cover this", which helps check the threshold while the index is partial. The other way was to hide them, because a thumbs up on "I don't know" is unclear, and #16's "no source" filter already lists these rows.
+2. **A click on the pressed thumb does nothing.** Many sites use it to take the rating back, but the contract has no "not rated" value. Adding one would change architecture §5 for v1 and v2.
+3. **A thumb shows as pressed once the rating is saved,** so the page never shows a rating that was lost. The other way was at the click, undone if the save fails. It feels faster, but needs the extra undo step.
+4. **The wording:** "Good answer" and "Bad answer" as the buttons' names, and "Your rating wasn't saved. Please try again." when it fails.
 
 ## Notes for other tickets
 
