@@ -3,6 +3,12 @@
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type UIMessage } from "ai";
 import { useState, type FormEvent, type KeyboardEvent } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { MAX_QUESTION } from "@/lib/ask";
 import { errorText, questionText } from "@/lib/chat";
 
@@ -34,17 +40,21 @@ export default function Home() {
   }
 
   return (
-    <main>
-      <h1>n8n Docs Assistant</h1>
-      <div aria-live="polite">
+    <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-8 wrap-anywhere">
+      <h1 className="text-2xl font-semibold">n8n Docs Assistant</h1>
+      <div aria-live="polite" className="flex flex-col gap-4">
         {messages.map((message) => (
           <Message key={message.id} message={message} />
         ))}
       </div>
-      {error && <p role="alert">{errorText(error)}</p>}
-      <form onSubmit={onSubmit}>
-        <label htmlFor="question">Your question</label>
-        <textarea
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription>{errorText(error)}</AlertDescription>
+        </Alert>
+      )}
+      <form onSubmit={onSubmit} className="flex flex-col gap-2">
+        <Label htmlFor="question">Your question</Label>
+        <Textarea
           id="question"
           rows={3}
           maxLength={MAX_QUESTION}
@@ -52,9 +62,9 @@ export default function Home() {
           onChange={(event) => setInput(event.target.value)}
           onKeyDown={onKeyDown}
         />
-        <button type="submit" disabled={!canSend}>
+        <Button type="submit" disabled={!canSend} className="self-end">
           Ask
-        </button>
+        </Button>
       </form>
     </main>
   );
@@ -63,23 +73,27 @@ export default function Home() {
 /** A question, or an answer with its source links under it. */
 function Message({ message }: { message: UIMessage }) {
   const text = message.parts.map((part) => (part.type === "text" ? part.text : "")).join("");
-  if (message.role === "user") return <p className="question">{text}</p>;
+  if (message.role === "user") return <p className="font-semibold">{text}</p>;
 
   const sources = message.parts.filter((part) => part.type === "source-url");
   return (
-    <div className="answer">
-      <p>{text}</p>
-      {sources.length > 0 && (
-        <ul aria-label="Sources">
-          {sources.map((source) => (
-            <li key={source.sourceId}>
-              <a href={source.url} target="_blank" rel="noreferrer">
-                {source.title ?? source.url}
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+    <Card>
+      <CardContent className="flex flex-col gap-4">
+        <p className="leading-answer whitespace-pre-wrap">{text}</p>
+        {sources.length > 0 && (
+          <ul aria-label="Sources" className="flex flex-wrap gap-2">
+            {sources.map((source) => (
+              <li key={source.sourceId}>
+                <Badge asChild>
+                  <a href={source.url} target="_blank" rel="noreferrer">
+                    {source.title ?? source.url}
+                  </a>
+                </Badge>
+              </li>
+            ))}
+          </ul>
+        )}
+      </CardContent>
+    </Card>
   );
 }

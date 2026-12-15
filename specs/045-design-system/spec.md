@@ -214,6 +214,9 @@ docs/architecture.md (§10), CLAUDE.md                                          
    - The old page rules leave `globals.css`.
    - Alert holds only the error text, with no title, because an existing test compares its whole text.
    - Removes 1 marker: `chat page is built from the design system's components`. The 9 existing tests pass unedited.
+   - Result (2026-12-15): exactly that test started passing. `pnpm test` gives 57 passed and 5 expected fails; lint, type check and `pnpm build` are clean.
+   - A first look in Chrome, with made-up answers: the page stays light in dark mode, line breaks show, and a long source title wraps at 320px with no sideways scroll. Step 8 checks this again on the finished page.
+   - The `aria-live` answer area stays on the page while it is empty. Hiding it would have closed a gap above the question box, but some screen readers then miss the first answer.
    - Commit: `feat(web): restyle the chat page with the design system` / `Refs #45`
 
 5. **The character counter** (AC3). File: `web/app/page.tsx`.

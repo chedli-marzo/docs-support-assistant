@@ -277,7 +277,7 @@ const count = () => document.getElementById(box().getAttribute("aria-describedby
 const LOADING = "Loading the answer";
 
 // Spec 045, AC2
-test.fails("chat page is built from the design system's components", async () => {
+test("chat page is built from the design system's components", async () => {
   stubFetch(streamOf(answer(ANSWER)), Response.json({ error: TEXTS.upstream }, { status: 502 }));
   const user = userEvent.setup();
   render(<Home />);
