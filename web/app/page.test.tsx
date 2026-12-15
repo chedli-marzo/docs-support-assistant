@@ -53,9 +53,9 @@ function streamOf(parts: Part[]) {
 }
 
 /** The parts of a finished answer, as /api/ask streams them. */
-function answer(text: string, sources = SOURCES): Part[] {
+function answer(text: string, sources = SOURCES, id = ID): Part[] {
   return [
-    { type: "start", messageId: ID, messageMetadata: { question_id: ID } },
+    { type: "start", messageId: id, messageMetadata: { question_id: id } },
     { type: "text-start", id: "answer" },
     { type: "text-delta", id: "answer", delta: text },
     { type: "text-end", id: "answer" },
@@ -389,4 +389,83 @@ test("sending a question scrolls the conversation back to its newest message", a
   expect(conversation.scrollTop).toBe(0);
   expect(conversation.contains(await screen.findByText(ANSWER))).toBe(true);
   expect(conversation.contains(box())).toBe(false);
+});
+
+// Spec 013: the "I don't know" state. The page knows it by its missing sources, never by its text.
+
+const REPLY = "I don't know. I couldn't find an answer to this in the docs.";
+
+// Two answers on one page need two ids: useChat replaces a message that has the same one.
+const NEXT_ID = "f11823cd-ebbc-4e2b-8287-b5eb20adafc7";
+
+/** The warning that holds this text, or null. */
+const warning = (text: string) => screen.getByText(text).closest<HTMLElement>('[data-slot="alert"].bg-warning-bg');
+
+// Spec 013, AC6
+test.fails('chat page shows "I don\'t know" as a warning without sources', async () => {
+  const stream = openStream();
+  const fetch = stubFetch(stream.response, streamOf(answer(ANSWER, SOURCES, NEXT_ID)));
+  const user = userEvent.setup();
+  render(<Home />);
+
+  await send(user, QUESTION);
+  const parts = answer(REPLY, []);
+  for (const part of parts.slice(0, -1)) stream.send(part);
+  // Sources may still come until the stream ends, so it looks like any answer.
+  await screen.findByText(REPLY);
+  expect(warning(REPLY)).toBeNull();
+
+  stream.send(parts.at(-1)!);
+  stream.end();
+  await waitFor(() => expect(warning(REPLY)).not.toBeNull());
+  expect(screen.queryByRole("list", { name: "Sources" })).toBeNull();
+  expect(slot("card")).toBeNull();
+  // Read out like an answer, not as an urgent alert.
+  expect(screen.queryByRole("alert")).toBeNull();
+
+  // The asker can ask again, and the warning stays on the first reply only.
+  await send(user, "How long between tries?");
+  await screen.findByText(ANSWER);
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(warning(REPLY)).not.toBeNull();
+});
+
+test('an answer with sources is not shown as "I don\'t know"', async () => {
+  const stream = openStream();
+  stubFetch(stream.response);
+  const user = userEvent.setup();
+  render(<Home />);
+
+  await send(user, QUESTION);
+  // The text is complete, and its sources haven't arrived yet.
+  const [start, textStart, delta, textEnd, ...rest] = answer(REPLY);
+  for (const part of [start, textStart, delta, textEnd]) stream.send(part);
+  await screen.findByText(REPLY);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(warning(REPLY)).toBeNull();
+
+  for (const part of rest) stream.send(part);
+  stream.end();
+  await screen.findByRole("list", { name: "Sources" });
+  await untilReady(user);
+  expect(warning(REPLY)).toBeNull();
+});
+
+test('an answer that stopped early is not shown as "I don\'t know"', async () => {
+  stubFetch(
+    streamOf([...answer("Turn on", []).slice(0, 3), { type: "error", errorText: TEXTS.stoppedEarly }]),
+    streamOf(answer(ANSWER, SOURCES, NEXT_ID)),
+  );
+  const user = userEvent.setup();
+  render(<Home />);
+
+  await send(user, QUESTION);
+  await screen.findByRole("alert");
+  expect(warning("Turn on")).toBeNull();
+
+  // Still not, once the next answer has come and the error has gone.
+  await send(user, "How long between tries?");
+  await screen.findByRole("list", { name: "Sources" });
+  await untilReady(user);
+  expect(warning("Turn on")).toBeNull();
 });

@@ -49,6 +49,9 @@ export function edgesFromEnv(
       if (error) throw supabaseError("match_chunks", status, error.code);
       return data as Chunk[];
     },
+    threshold: async () => {
+      throw new Error("not implemented");
+    },
     model: google(modelName),
     modelName,
     save: async (row) => {

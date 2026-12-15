@@ -1,6 +1,6 @@
 # Spec 013: `[Story] Asker is told "I don't know" when the docs don't cover it`
 
-**Issue:** #13 · **Milestone:** M3 · **Status:** Plan approved (2026-12-15)
+**Issue:** #13 · **Milestone:** M3 · **Status:** Tests approved (2026-12-15)
 
 ## Goal
 
@@ -193,6 +193,7 @@ docs/design-system.md (Alert)                                                   
    - **4 new tests stay unmarked, because they already pass.** They guard today's behaviour against a gate or a warning that goes too far, and the deliberate breaks showed that each can fail: `answers when the best similarity equals the threshold` (AC2), `keeps the sources of an answer that holds the reply among other words` (AC5), `an answer with sources is not shown as "I don't know"` and `an answer that stopped early is not shown as "I don't know"` (AC6).
    - **Changes to spec 012's tests:** the fake edges get a threshold of 0.7 (their best chunk scores 0.82). `says "I don't know" when no chunk is found` replaces `streams no source when no chunk is found`. The page tests' `answer()` helper takes an optional id, since `useChat` replaces a message that has the same id. The 16 existing page tests aren't edited.
    - Expected: `pnpm test` gives 65 passed and 12 expected fails. Lint and type check are clean.
+   - Result (2026-12-15): as expected, 65 passed and 12 expected fails. Lint and type check are clean. With the scratch copy's implementation, all 77 tests pass.
    - The spec's Status becomes `Tests approved (<date>)` in this commit.
    - Commit: `test(web): add failing tests for the "I don't know" reply` / `Refs #13`
 
@@ -267,7 +268,7 @@ docs/design-system.md (Alert)                                                   
 | AC8 | 3 |
 | AC9 | 7 |
 
-### Two limits to accept with this plan
+### Two limits (decision 5)
 
 - **The reply shows as a normal white card first, then turns amber,** also when it comes from the gate. The page can only be sure there is no source once the stream ends, and the row is saved just before that. A screen reader may therefore read the reply twice. The way out is to promise in the API contract that sources come before `text-end`, which would change architecture §5 for v2 too.
 - **If the save fails after an "I don't know",** the page shows both the amber reply and the error "The answer stopped early. Please try again."
@@ -280,6 +281,10 @@ None open. The developer decided the following on 2026-12-15, taking each recomm
 2. **The route recognises Gemini's own "I don't know" by comparing the whole answer with the fixed reply** (Interface step 4). Without this, a Gemini "I don't know" would show 3 source links, and the admin filter and the eval would count it as an answer. The limit: if Gemini says it in its own words, the sources stay. The M4 eval shows how often that happens. The other way, a hidden code word that the route swaps for the reply, means holding back the first words of every answer.
 3. **The threshold follows the rule under AC7's table, measured now on the partial index.** The rule leans towards answering: a covered question refused by the gate has no second chance, while an uncovered one that passes still meets the prompt rule. Waiting for the full index (about 2026-12-26) would miss M3 (Dec 20).
 4. **The measured value goes in the migration.** It is then reviewed in the PR, and production gets it at the release with no extra step. The other way was an `update` by hand in each SQL editor, which leaves no trace in the repo.
+
+Decided with the plan on 2026-12-15:
+
+5. **The two limits at the end of the plan are accepted:** the reply shows white before it turns amber, and a failed save shows the amber reply together with the error.
 
 ## Notes for other tickets
 

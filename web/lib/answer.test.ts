@@ -2,7 +2,7 @@ import { APICallError, RetryError } from "ai";
 import { convertArrayToReadableStream, MockLanguageModelV4 } from "ai/test";
 import { afterEach, expect, test, vi } from "vitest";
 import { handleAsk, type Edges } from "@/lib/answer";
-import { buildPrompt, type Chunk, type QuestionRow } from "@/lib/ask";
+import { buildPrompt, DONT_KNOW, type Chunk, type QuestionRow } from "@/lib/ask";
 
 type StreamResult = Awaited<ReturnType<MockLanguageModelV4["doStream"]>>;
 type StreamPart = StreamResult["stream"] extends ReadableStream<infer P> ? P : never;
@@ -124,6 +124,7 @@ function fakeEdges(overrides: Partial<Edges> = {}) {
   const edges = {
     embed: vi.fn<Edges["embed"]>(async () => VECTOR),
     search: vi.fn<Edges["search"]>(async () => CHUNKS),
+    threshold: vi.fn<Edges["threshold"]>(async () => 0.7),
     model,
     modelName: "gemini-3.8-flash",
     save: vi.fn<Edges["save"]>(async (row) => {
@@ -143,6 +144,9 @@ function post(body: string) {
     body,
   });
 }
+
+/** The stream of an "I don't know" from the gate: one delta, no source. */
+const DONT_KNOW_PARTS = ["start", "text-start", "text-delta", "text-end", "finish", "[DONE]"];
 
 const askQuestion = () => post(JSON.stringify({ question: QUESTION }));
 
@@ -241,13 +245,16 @@ test("streams start with question_id, then text, sources and finish", async () =
 
 // AC6
 
-test("streams no source when no chunk is found", async () => {
-  const { edges, model } = fakeEdges({ search: vi.fn<Edges["search"]>(async () => []) });
+// Spec 013 replaced "streams no source when no chunk is found".
+test.fails('says "I don\'t know" when no chunk is found', async () => {
+  const { edges, model } = fakeEdges({
+    search: vi.fn<Edges["search"]>(async () => []),
+    threshold: vi.fn<Edges["threshold"]>(async () => 0),
+  });
   const parts = await partsOf(await handleAsk(askQuestion(), edges));
-  expect(ofType(parts, "source-url")).toEqual([]);
-  expect(kinds(parts)).toContain("finish");
-  // Until #13 adds the threshold gate, the model is still asked (decision 2).
-  expect(model.doStreamCalls).toHaveLength(1);
+  expect(kinds(parts)).toEqual(DONT_KNOW_PARTS);
+  expect(answerText(parts)).toBe(DONT_KNOW);
+  expect(model.doStreamCalls).toHaveLength(0);
 });
 
 // AC7
@@ -482,4 +489,104 @@ test("logs Supabase's status and error code when the search fails", async () => 
   const second = fakeEdges({ search: vi.fn<Edges["search"]>(async () => Promise.reject(odd)) });
   await handleAsk(askQuestion(), second.edges);
   expect(log).toHaveBeenCalledExactlyOnceWith("ask: search failed (HTTP 500)");
+});
+
+// Spec 013: the threshold gate and the model's own "I don't know".
+
+/** Edges whose threshold has this value. The best chunk's similarity is 0.82. */
+const withThreshold = (value: number, overrides: Partial<Edges> = {}) =>
+  fakeEdges({ threshold: vi.fn<Edges["threshold"]>(async () => value), ...overrides });
+
+// Spec 013, AC1
+test.fails("gate and best_score use the best chunk's similarity", async () => {
+  // 0.82 is the best similarity. Its distance is 0.18, and the five average 0.718.
+  const answered = withThreshold(0.8);
+  expect(ofType(await partsOf(await handleAsk(askQuestion(), answered.edges)), "source-url")).toHaveLength(3);
+  expect(answered.saved[0].best_score).toBe(0.82);
+
+  const refused = withThreshold(0.83);
+  expect(answerText(await partsOf(await handleAsk(askQuestion(), refused.edges)))).toBe(DONT_KNOW);
+  expect(refused.saved[0].best_score).toBe(0.82);
+});
+
+// Spec 013, AC2
+test.fails('says "I don\'t know" below the threshold without calling the model', async () => {
+  const { edges, model } = withThreshold(0.83);
+  const response = await handleAsk(askQuestion(), edges);
+  expect(response.status).toBe(200);
+  expect(response.headers.get("x-vercel-ai-ui-message-stream")).toBe("v1");
+  const parts = await partsOf(response);
+  expect(kinds(parts)).toEqual(DONT_KNOW_PARTS);
+  expect(answerText(parts)).toBe(DONT_KNOW);
+  expect(model.doStreamCalls).toHaveLength(0);
+});
+
+test("answers when the best similarity equals the threshold", async () => {
+  const { edges, model } = withThreshold(0.82);
+  const parts = await partsOf(await handleAsk(askQuestion(), edges));
+  expect(model.doStreamCalls).toHaveLength(1);
+  expect(ofType(parts, "source-url")).toHaveLength(3);
+});
+
+// Spec 013, AC3
+test.fails("reads the threshold for every question", async () => {
+  const threshold = vi.fn<Edges["threshold"]>().mockResolvedValueOnce(0.83).mockResolvedValueOnce(0.7);
+  const { edges } = fakeEdges({ threshold });
+  expect(answerText(await partsOf(await handleAsk(askQuestion(), edges)))).toBe(DONT_KNOW);
+  expect(answerText(await partsOf(await handleAsk(askQuestion(), edges)))).not.toBe(DONT_KNOW);
+  expect(threshold).toHaveBeenCalledTimes(2);
+});
+
+test.fails("returns 500 when the threshold can't be read", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  // As edges.ts throws it: the response status and PostgREST's code. The message stands for any server text.
+  const denied = Object.assign(new Error(UPSTREAM), { statusCode: 403, code: "42501" });
+  const { edges, model } = fakeEdges({ threshold: vi.fn<Edges["threshold"]>(async () => Promise.reject(denied)) });
+  const response = await handleAsk(askQuestion(), edges);
+  expect(response.status).toBe(500);
+  expect(await response.json()).toEqual(SERVER_ERROR);
+  expect(model.doStreamCalls).toHaveLength(0);
+  expect(edges.save).not.toHaveBeenCalled();
+  expect(log).toHaveBeenCalledExactlyOnceWith("ask: threshold failed (HTTP 403, 42501)");
+});
+
+// Spec 013, AC4
+test.fails('saves an "I don\'t know" with its score and no model', async () => {
+  const { edges, saved } = withThreshold(0.83);
+  const parts = await partsOf(await handleAsk(askQuestion(), edges));
+  const [start] = ofType(parts, "start");
+  expect(start.messageMetadata).toEqual({ question_id: start.messageId });
+  expect(saved).toEqual([
+    {
+      id: start.messageId,
+      question: QUESTION,
+      answer: DONT_KNOW,
+      sources: [],
+      best_score: 0.82,
+      latency_ms: 240,
+      input_tokens: null,
+      output_tokens: null,
+      model: null,
+      embedding_model: "gemini-embedding-2",
+    },
+  ]);
+});
+
+// Spec 013, AC5
+test.fails("streams and saves no source when the model says it doesn't know", async () => {
+  const { edges, saved } = fakeEdges({
+    model: answering("I don’t know. ", "I couldn’t find an answer to this in the docs.\n"),
+  });
+  const parts = await partsOf(await handleAsk(askQuestion(), edges));
+  expect(ofType(parts, "text-delta")).toHaveLength(2);
+  expect(ofType(parts, "source-url")).toEqual([]);
+  expect(kinds(parts).slice(-2)).toEqual(["finish", "[DONE]"]);
+  expect(saved[0]).toMatchObject({ sources: [], model: "gemini-3.8-flash", input_tokens: 412, output_tokens: 9 });
+});
+
+test("keeps the sources of an answer that holds the reply among other words", async () => {
+  const { edges, saved } = fakeEdges({ model: answering(DONT_KNOW, " But Retry On Fail may help.") });
+  const parts = await partsOf(await handleAsk(askQuestion(), edges));
+  expect(ofType(parts, "source-url")).toHaveLength(3);
+  expect(saved[0].sources).toEqual(SOURCES);
 });

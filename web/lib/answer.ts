@@ -17,6 +17,8 @@ import {
 export type Edges = {
   embed: (text: string) => Promise<number[]>;
   search: (vector: number[], count: number) => Promise<Chunk[]>;
+  /** The lowest best similarity that gets an answer, for EMBEDDING_MODEL. */
+  threshold: () => Promise<number>;
   model: LanguageModel;
   modelName: string;
   save: (row: QuestionRow) => Promise<void>;

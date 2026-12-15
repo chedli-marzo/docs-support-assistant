@@ -40,6 +40,9 @@ export const TEXTS = {
   stoppedEarly: "The answer stopped early. Please try again.",
 };
 
+/** The whole answer when the docs don't cover a question, whether the gate or the model says it (spec 013). */
+export const DONT_KNOW = "I don't know. I couldn't find an answer to this in the docs.";
+
 const SYSTEM = [
   "You answer questions about the n8n documentation.",
   "Answer only from the numbered excerpts in the user message. Do not use any other knowledge.",
@@ -64,6 +67,11 @@ export function parseQuestion(body: string): string | null {
 /** The text embedded for a question (spec 010, decision 4). */
 export function queryText(question: string): string {
   return `task: search result | query: ${question}`;
+}
+
+/** Whether a whole answer is the fixed reply, give or take the spaces around it and the apostrophes' shape. */
+export function isDontKnow(answer: string): boolean {
+  throw new Error(`not implemented: ${answer}`);
 }
 
 /** Up to 3 distinct links from the chunks, best first. The title is the chunk's "<page> > <heading>" line. */

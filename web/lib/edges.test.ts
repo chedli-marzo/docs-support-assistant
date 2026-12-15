@@ -116,3 +116,21 @@ test("refuses a missing or malformed setting by name", () => {
     "NEXT_PUBLIC_SUPABASE_URL is not a URL",
   );
 });
+
+// Spec 013, AC3
+test.fails("reads threshold_v1 from settings", async () => {
+  const { fetchImpl, calls } = fakeFetch(200, { threshold_v1: 0.66 });
+  expect(await edgesFromEnv(ENV, fetchImpl).threshold()).toBe(0.66);
+  expect(calls).toHaveLength(1);
+  expect(calls[0].url).toBe("https://project-ref.supabase.co/rest/v1/settings?select=threshold_v1");
+  expect(calls[0].init.method).toBe("GET");
+  expect(new Headers(calls[0].init.headers).get("apikey")).toBe("sb_secret_fake");
+
+  const denied = fakeFetch(403, { code: "42501", message: "permission denied for table settings" });
+  const error = await edgesFromEnv(ENV, denied.fetchImpl).threshold().then(
+    () => expect.unreachable("should reject"),
+    (reason: unknown) => reason as Error,
+  );
+  expect(error).toMatchObject({ statusCode: 403, code: "42501" });
+  expect(error.message).not.toContain("permission denied");
+});
