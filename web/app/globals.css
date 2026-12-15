@@ -1,41 +1,89 @@
+@import "tailwindcss";
+
+/* Class names written in tests stay out of the built CSS. */
+@source not "../**/*.test.{ts,tsx}";
+
+/* Light theme only: shadcn/ui's dark: classes need a .dark class, which nothing sets.
+   Without this line, Tailwind applies them on a device in dark mode. */
+@custom-variant dark (&:is(.dark *));
+
+/* The design tokens (spec 045). app/design-system.test.ts checks their values and contrast. */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
+
+  --background: #f8fafc;
+  --foreground: #0f172a;
+  --card: #ffffff;
+  --popover: #ffffff;
+  --card-foreground: #0f172a;
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
+  --primary-foreground: #ffffff;
+  --secondary: #f1f5f9;
+  --muted: #f1f5f9;
+  --secondary-foreground: #334155;
+  --muted-foreground: #475569;
+  --accent: #eff6ff;
+  --accent-foreground: #1e40af;
+  --destructive: #dc2626;
+  --border: #e2e8f0;
+  --input: #64748b;
+  --ring: #2563eb;
+  --success: #166534;
+  --success-bg: #dcfce7;
+  --warning: #92400e;
+  --warning-bg: #fef3c7;
+
+  --radius: 10px;
 }
 
-body {
-  max-width: 48rem;
-  margin: 0 auto;
-  padding: 2rem 1rem;
-  font-family: system-ui, sans-serif;
-  line-height: 1.5;
+/* Makes each token a Tailwind class, such as bg-primary, rounded-md or leading-answer. */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-success-bg: var(--success-bg);
+  --color-warning: var(--warning);
+  --color-warning-bg: var(--warning-bg);
+
+  /* 6px, 10px and 14px: not shadcn/ui's own scale, which gives 6px, 8px and 10px. */
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 4px);
+
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --leading-answer: 1.65;
 }
 
-.question {
-  font-weight: 600;
-  margin-top: 2rem;
-}
+@layer base {
+  * {
+    @apply border-border;
+  }
 
-.answer {
-  white-space: pre-wrap;
-}
+  body {
+    @apply bg-background text-foreground;
+  }
 
-[role="alert"] {
-  color: light-dark(#b42318, #ff8a80);
-}
-
-form {
-  display: grid;
-  gap: 0.5rem;
-  margin-top: 2rem;
-}
-
-textarea {
-  font: inherit;
-  padding: 0.5rem;
-}
-
-button {
-  justify-self: start;
-  font: inherit;
-  padding: 0.4rem 1.2rem;
+  /* The one focus ring, for every control. The gap keeps it visible around a filled button. */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
 }

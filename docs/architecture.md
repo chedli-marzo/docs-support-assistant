@@ -203,6 +203,7 @@ Each decision has a record in [`adr/`](adr/), with its context, the alternatives
 11. [One repo with `api/`, `ingest/` and `web/`, without Turborepo or Nx](adr/0011-one-repo-without-monorepo-tooling.md)
 12. [`embedding_v1` at 768 dimensions](adr/0012-embedding-v1-at-768-dimensions.md)
 13. [Answer model required in `GEMINI_MODEL`, with no default](adr/0013-answer-model-required-with-no-default.md)
+14. [Tailwind CSS and shadcn/ui for the web app](adr/0014-tailwind-and-shadcn-ui.md)
 
 ## Spike results (#3, 2026-12-07)
 

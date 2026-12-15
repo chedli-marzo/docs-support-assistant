@@ -265,3 +265,128 @@ test("chat page shows the error and lets the asker retry", async () => {
   expect(screen.queryByRole("alert")).toBeNull();
   expect(fetch).toHaveBeenCalledTimes(3);
 });
+
+// Spec 045: the design system. The tests above are spec 012's, and stay as they were.
+
+/** The element a shadcn/ui component renders, by its data-slot name. */
+const slot = (name: string) => document.querySelector(`[data-slot="${name}"]`);
+
+/** The counter under the question box, which describes the box to screen readers. */
+const count = () => document.getElementById(box().getAttribute("aria-describedby") ?? "")?.textContent;
+
+const LOADING = "Loading the answer";
+
+// Spec 045, AC2
+test("chat page is built from the design system's components", async () => {
+  stubFetch(streamOf(answer(ANSWER)), Response.json({ error: TEXTS.upstream }, { status: 502 }));
+  const user = userEvent.setup();
+  render(<Home />);
+
+  expect(slot("label")?.textContent).toBe("Your question");
+  expect(box().dataset.slot).toBe("textarea");
+  expect(button().dataset.slot).toBe("button");
+
+  // The answer and its sources share one card, and each source link is a badge.
+  await send(user, QUESTION);
+  const card = (await screen.findByText(ANSWER)).closest<HTMLElement>('[data-slot="card"]');
+  expect(card).not.toBeNull();
+  await within(card!).findByRole("list", { name: "Sources" });
+  expect(within(card!).getAllByRole("link").map((link) => link.dataset.slot)).toEqual(["badge", "badge"]);
+
+  await untilReady(user);
+  await send(user, QUESTION);
+  expect((await screen.findByRole("alert")).dataset.slot).toBe("alert");
+});
+
+// Spec 045, AC3
+test("counter shows the characters typed out of 1,000", async () => {
+  const user = userEvent.setup();
+  render(<Home />);
+  expect(count()).toBe("0 / 1,000");
+
+  // Spaces count too, as they do for the box's maxLength.
+  await user.type(box(), `${QUESTION} `);
+  expect(count()).toBe("30 / 1,000");
+});
+
+test("counter stops at 1,000 when a longer text is pasted", async () => {
+  const user = userEvent.setup();
+  render(<Home />);
+
+  await user.click(box());
+  await user.paste("a".repeat(1200));
+  expect(box().value).toHaveLength(1000);
+  expect(count()).toBe("1,000 / 1,000");
+});
+
+test("counter goes back to 0 after sending", async () => {
+  stubFetch(streamOf(answer(ANSWER)));
+  const user = userEvent.setup();
+  render(<Home />);
+
+  await user.type(box(), QUESTION);
+  expect(count()).toBe("29 / 1,000");
+  await user.click(button());
+  expect(count()).toBe("0 / 1,000");
+});
+
+// Spec 045, AC4
+test("skeleton shows until the answer's first word", async () => {
+  const stream = openStream();
+  stubFetch(stream.response);
+  const user = userEvent.setup();
+  render(<Home />);
+  expect(slot("skeleton")).toBeNull();
+
+  await send(user, QUESTION);
+  expect(await screen.findByText(LOADING)).toBeDefined();
+  expect(slot("skeleton")).not.toBeNull();
+
+  // The answer has started, but holds no word yet. Nothing on the page shows that this part
+  // has arrived, so the test gives it a moment.
+  stream.send({ type: "start", messageId: ID, messageMetadata: { question_id: ID } });
+  stream.send({ type: "text-start", id: "answer" });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(screen.getByText(LOADING)).toBeDefined();
+  // The skeleton's card is the only one: the empty answer has none.
+  expect(document.querySelectorAll('[data-slot="card"]')).toHaveLength(1);
+
+  stream.send({ type: "text-delta", id: "answer", delta: "Turn" });
+  expect(await screen.findByText("Turn")).toBeDefined();
+  expect(screen.queryByText(LOADING)).toBeNull();
+  expect(slot("skeleton")).toBeNull();
+});
+
+test("an error replaces the skeleton and leaves no empty answer", async () => {
+  const stream = openStream();
+  stubFetch(stream.response);
+  const user = userEvent.setup();
+  render(<Home />);
+
+  await send(user, QUESTION);
+  expect(await screen.findByText(LOADING)).toBeDefined();
+  stream.send({ type: "start", messageId: ID, messageMetadata: { question_id: ID } });
+  stream.send({ type: "text-start", id: "answer" });
+  stream.send({ type: "error", errorText: TEXTS.stoppedEarly });
+
+  expect((await screen.findByRole("alert")).textContent).toBe(TEXTS.stoppedEarly);
+  expect(screen.queryByText(LOADING)).toBeNull();
+  expect(slot("card")).toBeNull();
+});
+
+// Spec 045, AC9. jsdom has no layout, so the box's place at the bottom is checked in a browser.
+test("sending a question scrolls the conversation back to its newest message", async () => {
+  stubFetch(streamOf(answer(ANSWER)));
+  const user = userEvent.setup();
+  render(<Home />);
+  const conversation = screen.getByRole("region", { name: "Conversation" });
+  // The area is laid out from its bottom up: 0 is the newest message, and older ones are below 0.
+  conversation.scrollTop = -400;
+
+  await user.type(box(), QUESTION);
+  expect(conversation.scrollTop).toBe(-400);
+  await user.click(button());
+  expect(conversation.scrollTop).toBe(0);
+  expect(conversation.contains(await screen.findByText(ANSWER))).toBe(true);
+  expect(conversation.contains(box())).toBe(false);
+});

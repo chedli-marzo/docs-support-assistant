@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Spec 045 explained</title>
+<style>
+/* Design tokens: shared by every spec page. Do not change per spec. */
+:root{
+  --bg-canvas:#f8fafc;--bg-surface:#ffffff;--bg-subtle:#f1f5f9;--bg-code:#0f172a;
+  --text-primary:#0f172a;--text-secondary:#334155;--text-muted:#64748b;--text-inverse:#f8fafc;
+  --border-light:#e2e8f0;--border-strong:#cbd5e1;
+  --shadow-sm:0 1px 2px rgba(15,23,42,.05);
+  --sec-overview:#2563eb;--sec-overview-bg:#eff6ff;
+  --sec-data:#7c3aed;--sec-data-bg:#f5f3ff;
+  --sec-plan:#d97706;--sec-plan-bg:#fffbeb;
+  --sec-criteria:#059669;--sec-criteria-bg:#ecfdf5;
+  --sec-decisions:#0891b2;--sec-decisions-bg:#ecfeff;
+  --sec-next:#db2777;--sec-next-bg:#fdf2f8;
+  --lock:#dc2626;--lock-bg:#fef2f2;
+  --status-approved-bg:#dcfce7;--status-approved-fg:#166534;
+  --status-draft-bg:#fef3c7;--status-draft-fg:#92400e;
+  --status-blocked-bg:#fee2e2;--status-blocked-fg:#991b1b;
+  --radius-sm:6px;--radius-md:10px;--radius-lg:14px;--radius-pill:9999px;
+  --font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --font-mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono",monospace;
+}
+*,*::before,*::after{box-sizing:border-box;min-width:0}
+body{margin:0;font-family:var(--font-sans);font-size:16px;line-height:1.65;color:var(--text-primary);background:var(--bg-canvas);-webkit-font-smoothing:antialiased;overflow-x:clip}
+.app-shell{display:grid;grid-template-columns:270px minmax(0,1fr);min-height:100vh;max-width:1360px;margin:0 auto}
+/* Sidebar */
+.sidebar{background:var(--bg-surface);border-right:1px solid var(--border-light);padding:1.75rem 1.25rem;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;justify-content:space-between;overflow-y:auto}
+.brand-tag{font-size:.8rem;font-weight:600;color:var(--text-muted);margin-bottom:.35rem}
+.sidebar-title{font-size:1.05rem;font-weight:700;margin:0 0 1.5rem;line-height:1.35}
+.nav-list{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:.4rem}
+.nav-item-btn{width:100%;min-height:44px;appearance:none;background:transparent;border:1px solid transparent;border-radius:var(--radius-md);padding:.65rem .85rem;text-align:left;cursor:pointer;display:flex;align-items:center;gap:.7rem;font:600 .92rem var(--font-sans);color:var(--text-secondary);transition:background .15s ease}
+.nav-item-btn:hover{background:var(--bg-subtle);color:var(--text-primary)}
+.nav-item-btn:focus-visible,.btn-nav:focus-visible{outline:2px solid var(--sec-overview);outline-offset:2px}
+.nav-item-btn.active{background:var(--bg-subtle);color:var(--text-primary);border-color:var(--border-strong);box-shadow:var(--shadow-sm)}
+.nav-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.sidebar-footer{padding-top:1.25rem;border-top:1px solid var(--border-light);font-size:.82rem;color:var(--text-muted)}
+.kbd{display:inline-block;padding:.1rem .4rem;font:.72rem var(--font-mono);background:var(--bg-subtle);border:1px solid var(--border-strong);border-radius:4px;color:var(--text-primary)}
+/* Main and header */
+.main-area{padding:2rem 2.75rem 4rem;max-width:960px;width:100%}
+.spec-header{background:var(--bg-surface);border:1px solid var(--border-light);border-radius:var(--radius-lg);padding:1.5rem 1.75rem;margin-bottom:1.75rem;box-shadow:var(--shadow-sm)}
+.spec-eyebrow{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem;margin-bottom:.6rem}
+.spec-id{font:700 .82rem var(--font-mono);color:var(--sec-overview);background:var(--sec-overview-bg);padding:.2rem .6rem;border-radius:var(--radius-sm)}
+.status-pill{display:inline-flex;align-items:center;gap:.4rem;font-size:.82rem;font-weight:700;padding:.22rem .75rem;border-radius:var(--radius-pill);white-space:nowrap}
+.status-approved{background:var(--status-approved-bg);color:var(--status-approved-fg)}
+.status-draft{background:var(--status-draft-bg);color:var(--status-draft-fg)}
+.status-blocked{background:var(--status-blocked-bg);color:var(--status-blocked-fg)}
+.spec-title{font-size:clamp(1.5rem,3vw,1.9rem);font-weight:800;margin:0 0 .6rem;letter-spacing:-.015em;line-height:1.2;text-wrap:balance}
+.lead{font-size:1.05rem;color:var(--text-secondary);margin:0 0 .9rem}
+.meta-strip{display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;font-size:.88rem;color:var(--text-muted);padding-top:.85rem;border-top:1px solid var(--border-light)}
+.meta-strip strong{color:var(--text-primary)}
+/* Pages */
+.spec-page{display:none;animation:pageEnter .2s ease-out}
+.spec-page.active{display:block}
+@keyframes pageEnter{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.spec-page{animation:none}}
+.section-banner{display:flex;align-items:center;flex-wrap:wrap;gap:.75rem;padding:.85rem 1.15rem;border-radius:var(--radius-md);margin-bottom:1.5rem;border-left:5px solid currentColor}
+.section-banner h2{margin:0;font-size:1.25rem;font-weight:700;color:var(--text-primary)}
+.section-banner .sec-tag{font:700 .78rem var(--font-mono);padding:.15rem .55rem;border-radius:var(--radius-sm);background:rgba(255,255,255,.85)}
+.theme-overview{color:var(--sec-overview);background:var(--sec-overview-bg)}
+.theme-data{color:var(--sec-data);background:var(--sec-data-bg)}
+.theme-plan{color:var(--sec-plan);background:var(--sec-plan-bg)}
+.theme-criteria{color:var(--sec-criteria);background:var(--sec-criteria-bg)}
+.theme-decisions{color:var(--sec-decisions);background:var(--sec-decisions-bg)}
+.theme-next{color:var(--sec-next);background:var(--sec-next-bg)}
+/* Components */
+.card{background:var(--bg-surface);border:1px solid var(--border-light);border-radius:var(--radius-md);padding:1.35rem 1.5rem;margin-bottom:1.25rem;box-shadow:var(--shadow-sm)}
+.card-title{font-size:1.08rem;font-weight:700;margin:0 0 .75rem}
+.grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.25rem;margin-bottom:1.25rem}
+.grid-2>.card{margin-bottom:0}
+.scope-card-in{border-top:3px solid var(--sec-criteria)}
+.scope-card-out{border-top:3px solid var(--text-muted);background:#fcfcfd}
+.callout{padding:1rem 1.2rem;border-radius:var(--radius-md);border-left:4px solid var(--sec-overview);background:var(--sec-overview-bg);margin:1rem 0;font-size:.95rem}
+.callout-warn{border-left-color:var(--lock);background:var(--lock-bg)}
+.callout-title{font-weight:700;display:block;margin-bottom:.25rem}
+/* The picture: an everyday analogy as 2 to 4 stations */
+.stations{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;position:relative}
+.stations::before{content:"";position:absolute;left:12%;right:12%;top:70px;height:6px;border-radius:3px;background:var(--border-strong)}
+.station{position:relative;background:var(--bg-surface);border:1px solid var(--border-light);border-radius:var(--radius-md);padding:1rem;text-align:center}
+.station svg{width:120px;height:140px;display:block;margin:0 auto .5rem}
+.station .tag{display:inline-block;font-size:.8rem;font-weight:700;border-radius:var(--radius-sm);padding:.1rem .55rem;margin-bottom:.35rem}
+.station.lock .tag{background:var(--lock-bg);color:var(--lock)}
+.station.data .tag{background:var(--sec-overview-bg);color:var(--sec-overview)}
+.station h3{font-size:1rem;margin:0 0 .3rem}
+.station p{font-size:.92rem;margin:0;color:var(--text-secondary)}
+.staff{margin:1rem 0 0;border:1px dashed var(--border-strong);border-radius:var(--radius-md);padding:.75rem 1rem;font-size:.95rem;text-align:center;background:var(--bg-surface)}
+/* Words to know */
+.terms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+.term{background:var(--bg-surface);border:1px solid var(--border-light);border-left:4px solid var(--sec-data);border-radius:var(--radius-md);padding:1rem 1.2rem}
+.term b{display:block;font-size:1.02rem;margin-bottom:.25rem}
+.term p{margin:0;font-size:.95rem}
+.term .like{display:block;margin-top:.4rem;color:var(--sec-data);font-size:.92rem}
+/* Steps */
+.step-list{list-style:none;padding:0;margin:0;position:relative}
+.step-list::before{content:"";position:absolute;left:15px;top:8px;bottom:8px;width:2px;background:var(--border-strong)}
+.step-card{position:relative;padding-left:2.75rem;margin-bottom:1rem}
+.step-card .card{margin-bottom:0}
+.step-marker{position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--bg-surface);border:2px solid var(--sec-plan);color:var(--sec-plan);font:700 .8rem var(--font-mono);display:flex;align-items:center;justify-content:center;z-index:1}
+.who{display:inline-block;font-size:.8rem;font-weight:600;color:var(--text-muted);background:var(--bg-subtle);padding:.05rem .5rem;border-radius:var(--radius-pill);margin-left:.25rem;white-space:nowrap}
+/* Checks */
+.tally{display:flex;align-items:baseline;gap:.6rem;margin-bottom:1rem}
+.tally b{font-size:2.4rem;line-height:1;color:var(--sec-criteria)}
+.bar{height:10px;border-radius:5px;background:var(--bg-subtle);overflow:hidden;margin-bottom:1.25rem}
+.bar i{display:block;height:100%;background:var(--sec-criteria)}
+.table-wrap{overflow-x:auto;border:1px solid var(--border-light);border-radius:var(--radius-md);background:var(--bg-surface);margin:1rem 0 1.25rem}
+table{width:100%;border-collapse:collapse;font-size:.93rem;text-align:left}
+th,td{padding:.75rem 1rem;border-bottom:1px solid var(--border-light);vertical-align:top}
+th{background:var(--bg-subtle);font-weight:700;white-space:nowrap}
+tr:last-child td{border-bottom:none}
+.res{white-space:nowrap;font-weight:700;font-size:.82rem;padding:.15rem .6rem;border-radius:var(--radius-pill)}
+.res.pass{background:var(--status-approved-bg);color:var(--status-approved-fg)}
+.res.fail{background:var(--status-blocked-bg);color:var(--status-blocked-fg)}
+.res.todo{background:var(--status-draft-bg);color:var(--status-draft-fg)}
+.ac{font:700 .78rem var(--font-mono);color:var(--sec-criteria)}
+p{margin:0 0 .85rem}p:last-child{margin-bottom:0}
+ul,ol{margin:0 0 .85rem;padding-left:1.35rem}li{margin-bottom:.45rem}
+code{font-family:var(--font-mono);font-size:.85em;background:var(--bg-subtle);color:#be185d;padding:.12rem .38rem;border-radius:4px;border:1px solid var(--border-light);overflow-wrap:anywhere}
+/* Pager */
+.page-nav-bar{display:flex;justify-content:space-between;align-items:center;gap:.75rem;margin-top:2.5rem;padding-top:1.25rem;border-top:1px solid var(--border-strong)}
+.btn-nav{appearance:none;min-height:44px;background:var(--bg-surface);border:1px solid var(--border-strong);color:var(--text-primary);padding:.6rem 1.1rem;border-radius:var(--radius-md);font:600 .9rem var(--font-sans);cursor:pointer;box-shadow:var(--shadow-sm)}
+.btn-nav:hover:not(:disabled){border-color:var(--sec-overview);color:var(--sec-overview)}
+.btn-nav:disabled{opacity:.4;cursor:not-allowed}
+#page-status{font-size:.85rem;color:var(--text-muted);font-weight:600;white-space:nowrap}
+footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
+@media (max-width:860px){
+  .app-shell{grid-template-columns:minmax(0,1fr)}
+  .sidebar{position:static;height:auto;border-right:none;border-bottom:1px solid var(--border-light);padding:1.25rem 1rem}
+  .sidebar-footer{display:none}
+  .nav-list{flex-direction:row;flex-wrap:wrap}
+  .nav-item-btn{width:auto}
+  .grid-2,.terms{grid-template-columns:minmax(0,1fr)}
+  .main-area{padding:1.5rem 1rem 3rem}
+}
+@media (max-width:640px){
+  .stations{grid-template-columns:minmax(0,1fr)}
+  .stations::before{left:50%;right:auto;width:6px;height:auto;top:0;bottom:0;margin-left:-3px}
+  .stack thead{display:none}
+  .stack tr{display:grid;padding:.6rem .8rem;border-bottom:1px solid var(--border-light)}
+  .stack td{border:0;padding:.2rem 0}
+  .stack td::before{content:attr(data-l);display:block;font-size:.78rem;font-weight:600;color:var(--text-muted)}
+  .btn-nav{padding:.6rem .8rem}
+  .btn-nav span{display:none}
+}
+@media print{
+  .sidebar,.page-nav-bar{display:none!important}
+  .app-shell{display:block}
+  .spec-page{display:block!important;page-break-after:always}
+}
+</style>
+</head>
+<body>
+<div class="app-shell">
+
+<aside class="sidebar">
+  <div>
+    <div class="brand-tag">Project 1 · Docs support assistant</div>
+    <h2 class="sidebar-title">Spec 045: Set up one design system for the web app, and restyle the chat page with it</h2>
+    <nav aria-label="Sections">
+      <ul class="nav-list">
+        <li><button class="nav-item-btn active" data-target="0" id="nav-0"><span class="nav-dot" style="background:var(--sec-overview)"></span>The big picture</button></li>
+        <li><button class="nav-item-btn" data-target="1" id="nav-1"><span class="nav-dot" style="background:var(--sec-data)"></span>Words to know</button></li>
+        <li><button class="nav-item-btn" data-target="2" id="nav-2"><span class="nav-dot" style="background:var(--sec-plan)"></span>What we did</button></li>
+        <li><button class="nav-item-btn" data-target="3" id="nav-3"><span class="nav-dot" style="background:var(--sec-criteria)"></span>How we checked</button></li>
+        <li><button class="nav-item-btn" data-target="4" id="nav-4"><span class="nav-dot" style="background:var(--sec-decisions)"></span>Surprises and decisions</button></li>
+        <li><button class="nav-item-btn" data-target="5" id="nav-5"><span class="nav-dot" style="background:var(--sec-next)"></span>What comes next</button></li>
+      </ul>
+    </nav>
+  </div>
+  <div class="sidebar-footer">Move between sections with <span class="kbd">&larr;</span> <span class="kbd">&rarr;</span> or click one. Printing shows every section.</div>
+</aside>
+
+<div class="main-area">
+  <header class="spec-header">
+    <div class="spec-eyebrow">
+      <span class="spec-id">Spec 045</span>
+      <span class="status-pill status-draft">Spec approved · 2026-12-15</span>
+    </div>
+    <h1 class="spec-title">Set up one design system for the web app, and restyle the chat page with it</h1>
+    <p class="lead">Today the chat page (<code>web/app/page.tsx</code>, built in #12) works, but it has only a few lines of CSS of its own and no shared style. This ticket gives <code>web/</code> one set of colours, sizes and components, built on Tailwind CSS and shadcn/ui, and restyles the chat page with it. The page also gains a character counter, and a placeholder that shows until the answer's first word. The next screens can then be built from the same parts.</p>
+    <div class="meta-strip">
+      <span><strong>Ticket:</strong> #45</span>
+      <span><strong>Milestone:</strong> M3</span>
+      <span><strong>Code:</strong> <code>web/</code> and <code>docs/</code> folders</span>
+      <span><strong>Pull request:</strong> not opened yet</span>
+    </div>
+  </header>
+
+  <section class="spec-page active" data-page="0" id="sec-0">
+    <div class="section-banner theme-overview"><span class="sec-tag">Section 1</span><h2>The big picture: a paint chart, a box of parts and an inspector</h2></div>
+    <div class="card">
+      <p>Several screens are about to be added to the web app, and without shared rules each would pick its own blue and its own button. Picture a house where every room is painted from one chart and built from one box of parts, and an inspector checks each room.</p>
+      <div class="stations">
+        <div class="station data">
+          <svg viewBox="0 0 120 140" aria-hidden="true"><rect x="24" y="18" width="72" height="104" rx="6" fill="var(--bg-surface)" stroke="var(--sec-overview)" stroke-width="4"/><rect x="34" y="30" width="22" height="16" rx="3" fill="var(--sec-overview)"/><rect x="34" y="54" width="22" height="16" rx="3" fill="var(--text-primary)"/><rect x="34" y="78" width="22" height="16" rx="3" fill="var(--lock)"/><rect x="34" y="102" width="22" height="10" rx="3" fill="var(--border-strong)"/><rect x="64" y="36" width="22" height="4" rx="2" fill="var(--sec-overview)"/><rect x="64" y="60" width="22" height="4" rx="2" fill="var(--sec-overview)"/><rect x="64" y="84" width="22" height="4" rx="2" fill="var(--sec-overview)"/><rect x="64" y="105" width="22" height="4" rx="2" fill="var(--sec-overview)"/><rect x="14" y="130" width="92" height="5" rx="2.5" fill="var(--border-strong)"/></svg>
+          <span class="tag">The paint chart</span>
+          <h3>Tokens in <code>app/globals.css</code></h3>
+          <p>Every colour, size and corner gets a name, such as <code>--primary</code> for the blue of the Ask button. Like a paint chart: you ask for a colour by name.</p>
+        </div>
+        <div class="station data">
+          <svg viewBox="0 0 120 140" aria-hidden="true"><rect x="18" y="72" width="84" height="50" rx="5" fill="var(--sec-overview-bg)" stroke="var(--sec-overview)" stroke-width="4"/><rect x="28" y="50" width="28" height="22" rx="4" fill="var(--bg-surface)" stroke="var(--sec-overview)" stroke-width="3"/><rect x="64" y="42" width="28" height="30" rx="4" fill="var(--sec-overview)"/><rect x="40" y="26" width="30" height="12" rx="6" fill="var(--bg-surface)" stroke="var(--sec-overview)" stroke-width="3"/><rect x="46" y="92" width="28" height="7" rx="3.5" fill="var(--sec-overview)"/><rect x="14" y="130" width="92" height="5" rx="2.5" fill="var(--border-strong)"/></svg>
+          <span class="tag">The box of parts</span>
+          <h3>Seven components in <code>components/ui/</code></h3>
+          <p>Button, Textarea, Label, Card, Badge, Alert and Skeleton, each painted from the chart. Like ready-made doors and windows that fit every room.</p>
+        </div>
+        <div class="station lock">
+          <svg viewBox="0 0 120 140" aria-hidden="true"><circle cx="54" cy="56" r="32" fill="var(--lock-bg)" stroke="var(--lock)" stroke-width="5"/><path d="M78 80 l24 30" stroke="var(--lock)" stroke-width="9" stroke-linecap="round"/><path d="M40 57 l10 11 l19 -23" fill="none" stroke="var(--lock)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><rect x="14" y="130" width="92" height="5" rx="2.5" fill="var(--border-strong)"/></svg>
+          <span class="tag">The inspector</span>
+          <h3>Tests on colour and contrast</h3>
+          <p>Tests refuse a colour that isn't on the chart, and text with less than 4.5:1 contrast. Like an inspector who checks each room before anyone moves in.</p>
+        </div>
+      </div>
+      <p class="staff">The chart has one set of colours, the light one. Today the page turns dark on a device in dark mode. After this ticket it stays light everywhere.</p>
+    </div>
+    <div class="card">
+      <h3 class="card-title">What this ticket touches</h3>
+      <div class="table-wrap" style="margin:0">
+        <table class="stack">
+          <thead><tr><th>Name</th><th>What it is</th></tr></thead>
+          <tbody>
+            <tr><td data-l="Name"><code>web/app/globals.css</code></td><td data-l="What it is">Changed. Holds the tokens, in place of today's few lines of CSS.</td></tr>
+            <tr><td data-l="Name"><code>web/app/page.tsx</code></td><td data-l="What it is">Changed. The chat page, rebuilt with the components. It gains a character counter and a loading skeleton.</td></tr>
+            <tr><td data-l="Name"><code>web/components/ui/</code></td><td data-l="What it is">New. One file for each of the seven components, copied from shadcn/ui, so the code is ours.</td></tr>
+            <tr><td data-l="Name"><code>web/components.json</code>, <code>web/postcss.config.mjs</code></td><td data-l="What it is">New. The settings of shadcn/ui and Tailwind.</td></tr>
+            <tr><td data-l="Name"><code>web/package.json</code></td><td data-l="What it is">Changed. Gets Tailwind and the packages the seven components import.</td></tr>
+            <tr><td data-l="Name"><code>docs/design-system.md</code></td><td data-l="What it is">New. Lists the tokens, the components and where each is used.</td></tr>
+            <tr><td data-l="Name"><code>docs/adr/0014-tailwind-and-shadcn-ui.md</code></td><td data-l="What it is">New. Says why Tailwind and shadcn/ui were chosen. <code>docs/architecture.md</code> links to it.</td></tr>
+            <tr><td data-l="Name"><code>CLAUDE.md</code></td><td data-l="What it is">Changed. Gets the rules for building screens.</td></tr>
+            <tr><td data-l="Name"><code>POST /api/ask</code>, database, env variables</td><td data-l="What it is">Not touched.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card">
+      <h3 class="card-title">Why it matters</h3>
+      <p>The chat page is the first of several screens in M3. Setting the style now means the others are styled once.</p>
+      <ul>
+        <li><strong>#13, "I don't know":</strong> uses Alert with the amber warning colours.</li>
+        <li><strong>#14, ratings:</strong> uses Button for thumbs up and down.</li>
+        <li><strong>#15 to #17, admin pages:</strong> use the same tokens and parts, and add a table and a text input.</li>
+      </ul>
+    </div>
+    <div class="grid-2">
+      <div class="card scope-card-in">
+        <h3 class="card-title">Done in this ticket</h3>
+        <ul>
+          <li>Set up Tailwind CSS v4 and shadcn/ui in <code>web/</code>, with the tokens in <code>globals.css</code>.</li>
+          <li>Add the seven components the chat page uses, in <code>web/components/ui/</code>.</li>
+          <li>Restyle the chat page with them. It behaves as before.</li>
+          <li>Add a counter under the question box, such as <code>29 / 1,000</code>, so the asker sees the limit coming.</li>
+          <li>Show a skeleton until the first word, so the asker sees that an answer is on its way.</li>
+          <li>Keep the light theme only.</li>
+          <li>Write <code>docs/design-system.md</code>, ADR 0014 and the UI rules in <code>CLAUDE.md</code>.</li>
+        </ul>
+      </div>
+      <div class="card scope-card-out">
+        <h3 class="card-title">Left out on purpose</h3>
+        <ul>
+          <li>A dark theme: later, if wanted.</li>
+          <li>Bold text, lists and code blocks in answers (Markdown): on the board's "Later" column.</li>
+          <li>The <code>Input</code> and <code>Table</code> components: with the admin pages, #15 to #17.</li>
+          <li>The amber look of Alert: #13, the first screen that needs it. Its colours are added now.</li>
+          <li>The thumbs up and down buttons, and any icon: #14.</li>
+          <li>A gallery of components, and tests that compare screenshots.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="spec-page" data-page="1" id="sec-1">
+    <div class="section-banner theme-data"><span class="sec-tag">Section 2</span><h2>Words to know</h2></div>
+    <div class="terms">
+      <div class="term"><b>Design token</b><p>A named value in <code>web/app/globals.css</code>, such as <code>--primary: #2563eb</code>. Change it there, and every button and link follows.</p><span class="like">Like a colour name on a paint chart.</span></div>
+      <div class="term"><b>Token class</b><p>The name a component uses to get a token, such as <code>bg-primary</code> for a background. Tailwind CSS turns these class names into CSS.</p><span class="like">Like writing "front-door blue" on the order, not the paint formula.</span></div>
+      <div class="term"><b>shadcn/ui</b><p>A collection of ready-made components. Its command copies their source into <code>web/components/ui/</code>, where we can change it.</p><span class="like">Like a recipe you copy into your own notebook, then adjust.</span></div>
+      <div class="term"><b>Contrast ratio</b><p>How much a text stands out from its background, from 1:1 to 21:1. WCAG AA, a common accessibility standard, asks for 4.5:1 for normal text.</p><span class="like">Like ink on paper: black on white reads easily, pale grey doesn't.</span></div>
+      <div class="term"><b>Skeleton</b><p>A grey pulsing shape shown where the answer will be, until its first word arrives.</p><span class="like">Like a "reserved" sign on a table: someone is coming.</span></div>
+      <div class="term"><b>ADR</b><p>A short decision record in <code>docs/adr/</code>: the context, the choice, the alternatives and the consequences. This one is number 0014.</p><span class="like">Like the minutes of a meeting, for one decision.</span></div>
+    </div>
+  </section>
+
+  <section class="spec-page" data-page="2" id="sec-2">
+    <div class="section-banner theme-plan"><span class="sec-tag">Section 3</span><h2>What we did, step by step</h2></div>
+    <ol class="step-list">
+      <li class="step-card"><span class="step-marker">1</span><div class="card"><h3 class="card-title">The plan comes next</h3><p>The spec is approved. Next, <code>/plan-from-spec 45</code> turns it into numbered steps, each tied to a criterion. When the work is done, <code>/spec-page</code> fills this section with what happened. <span class="who">Claude</span></p></div></li>
+    </ol>
+  </section>
+
+  <section class="spec-page" data-page="3" id="sec-3">
+    <div class="section-banner theme-criteria"><span class="sec-tag">Section 4</span><h2>How we checked it</h2></div>
+    <div class="card">
+      <div class="tally"><b>0 of 8</b><span>checks passed</span></div>
+      <div class="bar"><i style="width:0%"></i></div>
+      <p>Nothing is checked yet. Most checks will be tests that run without Gemini or the database. What only a browser can show, such as dark mode, a narrow phone or the keyboard ring, will be checked in a real browser with made-up answers, so no free quota is used.</p>
+    </div>
+    <div class="table-wrap">
+      <table class="stack">
+        <thead><tr><th>What we wanted</th><th>How we proved it</th><th>Result</th></tr></thead>
+        <tbody>
+          <tr><td data-l="What we wanted"><span class="ac">AC1</span> The web app builds with Tailwind, and <code>globals.css</code> holds every token with its value. A device in dark mode still gets the light page.</td><td data-l="How we proved it">Planned: <code>globals.css holds the design tokens</code>, <code>globals.css has no dark colours</code>, a build, and the page opened in a browser set to dark mode.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC2</span> The chat page is built with the seven components, and no other is added. A long source title wraps on a narrow phone.</td><td data-l="How we proved it">Planned: <code>only the seven chat page components exist</code>, <code>chat page is built from the design system's components</code>, and the page in a browser 320px wide.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC3</span> The counter shows how many of the 1,000 characters are used, never goes over, and returns to 0 once the question is sent.</td><td data-l="How we proved it">Planned: 3 tests, such as <code>counter stops at 1,000 when a longer text is pasted</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC4</span> A skeleton shows until the answer's first word. If an error comes first, it goes, and no empty answer card is left.</td><td data-l="How we proved it">Planned: <code>skeleton shows until the answer's first word</code> and <code>an error replaces the skeleton and leaves no empty answer</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC5</span> Components take their colours only from the tokens.</td><td data-l="How we proved it">Planned: <code>components use token classes only</code>, which reads every component and page file.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC6</span> Text and buttons have at least 4.5:1 contrast, also when the pointer is on the Ask button. The control in use from the keyboard has a visible ring.</td><td data-l="How we proved it">Planned: <code>text and button colours meet 4.5:1</code>, <code>text and button fills are never see-through</code>, and a try with the keyboard in a browser.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC7</span> The chat page still does all it did: its 9 tests pass without being edited, and an answer keeps its line breaks.</td><td data-l="How we proved it">Planned: The 9 tests in <code>page.test.tsx</code>, and an answer with line breaks in a browser.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC8</span> The design system, the reasons for it and the rules for building screens are written down.</td><td data-l="How we proved it">Planned: The values in <code>docs/design-system.md</code> compared with <code>globals.css</code>, and the links opened.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="spec-page" data-page="4" id="sec-4">
+    <div class="section-banner theme-decisions"><span class="sec-tag">Section 5</span><h2>Surprises and decisions</h2></div>
+    <div class="card">
+      <h3 class="card-title">Decisions made on 2026-12-15</h3>
+      <ol>
+        <li><strong>A darker grey for hints.</strong> The draft's <code>#64748b</code> gives about 4.35:1 on the pale grey and pale blue backgrounds, under the 4.5:1 we ask for. It becomes <code>#475569</code>.</li>
+        <li><strong>A darker blue when the pointer is on the Ask button.</strong> shadcn/ui fades the button instead, which drops its text to about 4.3:1. A new token, <code>--primary-hover</code>, holds the darker blue.</li>
+        <li><strong>A darker border on the question box.</strong> The draft's <code>#cbd5e1</code> gives 1.4:1, and WCAG AA asks for 3:1 on the edge of an input. It becomes <code>#64748b</code>.</li>
+        <li><strong>The draft's sizes for rounded corners.</strong> shadcn/ui gives other sizes to the same names. The draft's match these spec pages, so each component added later gets its corners checked.</li>
+        <li><strong>No "chat panel".</strong> The draft mentions one but doesn't describe it. Answers are cards on the page, with the question box under them.</li>
+        <li><strong>Light theme only for now.</strong> The page stops following the device's dark mode.</li>
+        <li><strong>The counter and the skeleton are part of this ticket.</strong> Each has its own check.</li>
+        <li><strong>Markdown in answers waits.</strong> It goes to the board's "Later" column.</li>
+        <li><strong>The choice of Tailwind and shadcn/ui gets a decision record.</strong> The PRD and the architecture don't mention them.</li>
+      </ol>
+    </div>
+    <div class="card">
+      <h3 class="card-title">Open questions</h3>
+      <p>None.</p>
+    </div>
+  </section>
+
+  <section class="spec-page" data-page="5" id="sec-5">
+    <div class="section-banner theme-next"><span class="sec-tag">Section 6</span><h2>What comes next</h2></div>
+    <div class="grid-2">
+      <div class="card"><h3 class="card-title">After this ticket</h3><p>One pull request goes into <code>develop</code> and closes #45. #13 and #14 come next, and build on the restyled chat page.</p></div>
+      <div class="card"><h3 class="card-title">For later tickets</h3><ul>
+        <li><strong>#13:</strong> add the amber warning look to Alert.</li>
+        <li><strong>#14:</strong> use the small icon size of Button, and add the icon package.</li>
+        <li><strong>#15 to #17:</strong> add <code>Input</code> and <code>Table</code>, and use the wider 1152px page.</li>
+      </ul></div>
+    </div>
+    <footer>A plain-language summary of spec 045, not word for word. The full spec, with every command and result, is <code>specs/045-design-system/spec.md</code> in the repo.</footer>
+  </section>
+
+  <nav class="page-nav-bar" aria-label="Pages">
+    <button class="btn-nav" id="btn-prev">&larr; <span>Previous</span></button>
+    <span id="page-status">Section 1 of 6</span>
+    <button class="btn-nav" id="btn-next"><span>Next</span> &rarr;</button>
+  </nav>
+</div>
+</div>
+
+<script>
+{
+  const navButtons = Array.from(document.querySelectorAll('.nav-item-btn'));
+  const pages = Array.from(document.querySelectorAll('.spec-page'));
+  const prevBtn = document.getElementById('btn-prev');
+  const nextBtn = document.getElementById('btn-next');
+  const statusEl = document.getElementById('page-status');
+  let active = 0;
+  const go = (i, scroll) => {
+    if (i < 0 || i >= pages.length) return;
+    active = i;
+    navButtons.forEach((b, n) => { b.classList.toggle('active', n === i); b.setAttribute('aria-current', n === i ? 'true' : 'false'); });
+    pages.forEach((p, n) => p.classList.toggle('active', n === i));
+    prevBtn.disabled = i === 0;
+    nextBtn.disabled = i === pages.length - 1;
+    statusEl.textContent = 'Section ' + (i + 1) + ' of ' + pages.length;
+    if (scroll) window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  navButtons.forEach(b => b.addEventListener('click', () => go(Number(b.dataset.target), true)));
+  prevBtn.addEventListener('click', () => go(active - 1, true));
+  nextBtn.addEventListener('click', () => go(active + 1, true));
+  document.addEventListener('keydown', e => {
+    const t = document.activeElement && document.activeElement.tagName;
+    if (t === 'INPUT' || t === 'TEXTAREA') return;
+    if (e.key === 'ArrowRight') go(active + 1, false);
+    if (e.key === 'ArrowLeft') go(active - 1, false);
+  });
+  go(0, false);
+}
+</script>
+</body>
+</html>
