@@ -177,10 +177,10 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
   <header class="spec-header">
     <div class="spec-eyebrow">
       <span class="spec-id">Spec 013</span>
-      <span class="status-pill status-draft">Spec approved · 2026-12-15</span>
+      <span class="status-pill status-draft">Tests approved · 2026-12-15</span>
     </div>
     <h1 class="spec-title">Say "I don't know" when the docs don't cover a question</h1>
-    <p class="lead">Today <code>POST /api/ask</code> (built in #12) sends every question to Gemini, even when the search finds nothing close in the docs. This ticket adds a check before Gemini: if the best match is too weak, the assistant replies "I don't know" and Gemini isn't called. It also tells Gemini to say the same when the pages it gets don't hold the answer. The chat page shows both cases in one clear amber message, so the asker knows the docs gave no answer.</p>
+    <p class="lead">Before this ticket, <code>POST /api/ask</code> (built in #12) sent every question to Gemini, even when the search found nothing close in the docs. Now a check runs before Gemini: if the best match is too weak, the assistant replies "I don't know" and the answer model isn't called. Gemini is also told to say the same when the pages it gets don't hold the answer. The chat page shows both cases in one clear amber message, so the asker knows the docs gave no answer.</p>
     <div class="meta-strip">
       <span><strong>Ticket:</strong> #13</span>
       <span><strong>Milestone:</strong> M3</span>
@@ -221,13 +221,14 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
         <table class="stack">
           <thead><tr><th>Name</th><th>What it is</th></tr></thead>
           <tbody>
-            <tr><td data-l="Name"><code>POST /api/ask</code></td><td data-l="What it is">Changed. The route that answers questions gets the check before Gemini. Its request and reply formats stay the same.</td></tr>
+            <tr><td data-l="Name"><code>POST /api/ask</code></td><td data-l="What it is">Changed, in <code>web/lib/answer.ts</code>. The route that answers questions has the check before Gemini. Its request and reply formats stay the same.</td></tr>
             <tr><td data-l="Name"><code>web/lib/ask.ts</code></td><td data-l="What it is">Changed. Holds the decision, the fixed reply and the prompt rule.</td></tr>
-            <tr><td data-l="Name"><code>settings.threshold_v1</code></td><td data-l="What it is">Changed. The lowest score that still gets an answer. It holds <code>0.5</code>, a placeholder, and gets a measured value.</td></tr>
+            <tr><td data-l="Name"><code>web/lib/edges.ts</code></td><td data-l="What it is">Changed. Reads the threshold from the database.</td></tr>
+            <tr><td data-l="Name"><code>settings.threshold_v1</code></td><td data-l="What it is">Changed on staging from <code>0.5</code>, a placeholder, to <code>0.75</code>, a measured value. It is the lowest score that still gets an answer.</td></tr>
             <tr><td data-l="Name"><code>db/migrations/0003_settings_threshold.sql</code></td><td data-l="What it is">New. Lets the server read <code>settings</code>, and sets the measured value.</td></tr>
             <tr><td data-l="Name"><code>questions</code></td><td data-l="What it is">Same columns. Each "I don't know" is saved as a row with no source.</td></tr>
-            <tr><td data-l="Name">The chat page, <code>/</code></td><td data-l="What it is">Changed. Shows "I don't know" as an amber message.</td></tr>
-            <tr><td data-l="Name"><code>web/components/ui/alert.tsx</code></td><td data-l="What it is">Changed. The message box gets its amber <code>warning</code> look.</td></tr>
+            <tr><td data-l="Name"><code>web/app/page.tsx</code>, <code>web/lib/chat.ts</code></td><td data-l="What it is">Changed. The chat page recognises an "I don't know" by its missing sources, and shows it in amber.</td></tr>
+            <tr><td data-l="Name"><code>web/components/ui/alert.tsx</code></td><td data-l="What it is">Changed. The message box has an amber <code>warning</code> look.</td></tr>
             <tr><td data-l="Name"><code>docs/architecture.md</code>, <code>docs/design-system.md</code></td><td data-l="What it is">Changed. Describe the new reply and the new look.</td></tr>
             <tr><td data-l="Name">Env variables, packages</td><td data-l="What it is">None added.</td></tr>
           </tbody>
@@ -247,12 +248,12 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
       <div class="card scope-card-in">
         <h3 class="card-title">Done in this ticket</h3>
         <ul>
-          <li>Compare the best score with <code>threshold_v1</code>, and stop before Gemini when it is too low or nothing was found.</li>
+          <li>Compared the best score with <code>threshold_v1</code>, so a question with a weak match, or none, stops before Gemini.</li>
           <li>Read the threshold from <code>settings</code> for every question, so a change applies to the next one.</li>
-          <li>Tell Gemini to give the same fixed reply when the pages don't hold the answer, and then show no source links.</li>
-          <li>Save each "I don't know" in <code>questions</code>.</li>
-          <li>Show it as an amber message on the chat page.</li>
-          <li>Measure a real threshold with 20 sample questions.</li>
+          <li>Told Gemini to give the same fixed reply when the pages don't hold the answer. No source link is shown then.</li>
+          <li>Saved each "I don't know" in <code>questions</code>, so the admin can find it later.</li>
+          <li>Showed it as an amber message on the chat page.</li>
+          <li>Measured a real threshold, <code>0.75</code>, with 20 sample questions.</li>
         </ul>
       </div>
       <div class="card scope-card-out">
@@ -284,30 +285,37 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
   <section class="spec-page" data-page="2" id="sec-2">
     <div class="section-banner theme-plan"><span class="sec-tag">Section 3</span><h2>What we did, step by step</h2></div>
     <ol class="step-list">
-      <li class="step-card"><span class="step-marker">1</span><div class="card"><h3 class="card-title">The plan comes next</h3><p>The spec is approved. Next, <code>/plan-from-spec 13</code> turns it into numbered steps, each tied to a criterion. When the work is done, <code>/spec-page 13</code> fills this section with what happened. <span class="who">Claude</span></p></div></li>
+      <li class="step-card"><span class="step-marker">1</span><div class="card"><h3 class="card-title">Wrote the failing tests first</h3><p>12 tests describe what the route and the page should do, and failed as expected. 4 more already passed: they guard against a check that refuses too much. <span class="who">Claude</span> <span class="who">Approved by the developer</span></p></div></li>
+      <li class="step-card"><span class="step-marker">2</span><div class="card"><h3 class="card-title">Measured the threshold on real docs</h3><p>A script searched staging with 10 questions the docs cover and 10 they don't. The covered ones scored 0.797 or more, the others 0.723 or less. The threshold is halfway, rounded down: <code>0.75</code>. <span class="who">Claude wrote it</span> <span class="who">Developer ran it</span></p></div></li>
+      <li class="step-card"><span class="step-marker">3</span><div class="card"><h3 class="card-title">Let the server read the threshold</h3><p><code>0003_settings_threshold.sql</code> gives the server's role, <code>service_role</code>, the right to read <code>settings</code>, and sets <code>threshold_v1</code> to <code>0.75</code>. It ran twice on a throwaway database, then once on staging. <span class="who">Claude tested it</span> <span class="who">Developer applied it</span></p></div></li>
+      <li class="step-card"><span class="step-marker">4</span><div class="card"><h3 class="card-title">Added the decision and the prompt rule</h3><p>In <code>web/lib/ask.ts</code>, <code>isCovered</code> compares the best score with the threshold, and <code>isDontKnow</code> recognises the fixed reply. The prompt has one more line, which gives Gemini the exact reply to use. <span class="who">Claude</span></p></div></li>
+      <li class="step-card"><span class="step-marker">5</span><div class="card"><h3 class="card-title">Put the check in the route</h3><p><code>web/lib/answer.ts</code> reads the threshold while it searches, and calls the answer model only when the docs cover the question. An "I don't know" is sent and saved with no source, whichever check said it. <span class="who">Claude</span></p></div></li>
+      <li class="step-card"><span class="step-marker">6</span><div class="card"><h3 class="card-title">Showed it in amber on the chat page</h3><p>A finished reply with no source uses the new <code>warning</code> look of Alert. An answer that stopped early also has no source, but keeps its normal look. <span class="who">Claude</span></p></div></li>
+      <li class="step-card"><span class="step-marker">7</span><div class="card"><h3 class="card-title">Tried it for real</h3><p>The page was checked in Chrome at two widths, with made-up answers. Then real questions were asked on staging. "What does an n8n developer earn?" was asked twice, with the threshold at <code>0.75</code> and then at <code>0</code>: the first check stopped it, then Gemini refused it. <span class="who">Claude: Chrome</span> <span class="who">Developer: staging</span></p></div></li>
+      <li class="step-card"><span class="step-marker">8</span><div class="card"><h3 class="card-title">Checked every criterion</h3><p><code>/verify-spec 13</code> ran the tests, the migration and the browser check again. It also broke the code on purpose in 15 ways, and the tests caught each one. <span class="who">Claude</span></p></div></li>
     </ol>
   </section>
 
   <section class="spec-page" data-page="3" id="sec-3">
     <div class="section-banner theme-criteria"><span class="sec-tag">Section 4</span><h2>How we checked it</h2></div>
     <div class="card">
-      <div class="tally"><b>0 of 9</b><span>checks passed</span></div>
-      <div class="bar"><i style="width:0%"></i></div>
-      <p>Nothing is checked yet. The route and the page will have tests that run without Gemini or the database. The threshold, the migration and three real questions will be checked by hand, and the results written in the spec.</p>
+      <div class="tally"><b>8 of 9</b><span>checks passed</span></div>
+      <div class="bar"><i style="width:89%"></i></div>
+      <p>77 tests pass, without Gemini or the database. The migration ran in a throwaway database, the page in Chrome, and the threshold and the real questions on staging. The ninth check is nearly done: it misses one saved row.</p>
     </div>
     <div class="table-wrap">
       <table class="stack">
         <thead><tr><th>What we wanted</th><th>How we proved it</th><th>Result</th></tr></thead>
         <tbody>
-          <tr><td data-l="What we wanted"><span class="ac">AC1</span> The score used is 1 minus the distance, taken from the best chunk. The check and the saved row use the same number.</td><td data-l="How we proved it">Planned: <code>gate and best_score use the best chunk's similarity</code>, and the search run on vectors whose similarity is known.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC2</span> Below the threshold, or when nothing is found, the reply is "I don't know" with no source, and Gemini isn't called. A score equal to the threshold gets an answer.</td><td data-l="How we proved it">Planned: 3 tests, such as <code>says "I don't know" below the threshold without calling the model</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC3</span> The threshold is the one for the embedding model in use, read for every question. If it can't be read, the asker gets an error and Gemini isn't called.</td><td data-l="How we proved it">Planned: <code>reads threshold_v1 from settings</code>, <code>reads the threshold for every question</code>, <code>returns 500 when the threshold can't be read</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC4</span> Each "I don't know" is saved in <code>questions</code> with its score and no source. When Gemini wasn't called, the row names no answer model.</td><td data-l="How we proved it">Planned: <code>saves an "I don't know" with its score and no model</code>, <code>saves a null best score when no chunk is found</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC5</span> Gemini is told to give the fixed reply when the chunks don't answer the question. When it does, no source is shown. An answer that only holds those words keeps its sources.</td><td data-l="How we proved it">Planned: 3 tests, such as <code>streams and saves no source when the model says it doesn't know</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC6</span> The chat page shows "I don't know" as an amber message without sources, and the asker can ask again. An answer that stopped early doesn't look like that.</td><td data-l="How we proved it">Planned: 3 tests, such as <code>chat page shows "I don't know" as a warning without sources</code>, and the page in a browser, also 320px wide.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC7</span> The threshold comes from real scores: 10 questions the docs cover and 10 they don't. None of the 10 covered ones is refused.</td><td data-l="How we proved it">Planned: the 20 questions searched on staging, with each best score recorded.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC8</span> The migration can run twice, lets only the server read <code>settings</code>, and keeps a threshold that was changed by hand.</td><td data-l="How we proved it">Planned: two runs on a throwaway database, then the same checks on staging.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC9</span> On the real page, an off-topic question and a close but uncovered one get "I don't know", and a covered one gets an answer with sources.</td><td data-l="How we proved it">Planned: three questions asked in the browser against staging, and their three saved rows.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC1</span> The score used is 1 minus the distance, taken from the best chunk. The check and the saved row use the same number.</td><td data-l="How we proved it"><code>gate and best_score use the best chunk's similarity</code> passes. In a throwaway database, vectors whose similarity is known, from 0.95 to 0.60, came back with exactly those scores.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC2</span> Below the threshold, or when nothing is found, the reply is "I don't know" with no source, and the answer model isn't called. A score equal to the threshold gets an answer.</td><td data-l="How we proved it">3 tests pass, such as <code>says "I don't know" below the threshold without calling the model</code>.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC3</span> The threshold is the one for the embedding model in use, read for every question. If it can't be read, the asker gets an error and the answer model isn't called.</td><td data-l="How we proved it"><code>reads threshold_v1 from settings</code>, <code>reads the threshold for every question</code> and <code>returns 500 when the threshold can't be read</code> pass.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC4</span> Each "I don't know" is saved in <code>questions</code> with its score and no source. When the answer model wasn't called, the row names no model.</td><td data-l="How we proved it"><code>saves an "I don't know" with its score and no model</code> and <code>saves a null best score when no chunk is found</code> pass.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC5</span> Gemini is told to give the fixed reply when the chunks don't answer the question. When it does, no source is shown. An answer that only holds those words keeps its sources.</td><td data-l="How we proved it">5 tests pass, such as <code>streams and saves no source when the model says it doesn't know</code>. On staging, the real Gemini gave exactly the fixed reply to one question.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC6</span> The chat page shows "I don't know" as an amber message without sources, and the asker can ask again. An answer that stopped early doesn't look like that.</td><td data-l="How we proved it">3 tests pass, such as <code>chat page shows "I don't know" as a warning without sources</code>. In Chrome, nothing is cut off at 1024px or 320px wide.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC7</span> The threshold comes from real scores: 10 questions the docs cover and 10 they don't. None of the 10 covered ones is refused.</td><td data-l="How we proved it">20 scores recorded from staging. At <code>0.75</code>, all 10 covered questions pass and all 10 others are stopped.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC8</span> The migration can run twice, lets only the server read <code>settings</code>, and keeps a threshold that was changed by hand.</td><td data-l="How we proved it">Two runs on a throwaway database without error, and a value set by hand to 0.71 was kept. Staging shows the same rights and <code>0.75</code>.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC9</span> On the real page, an off-topic question and a close but uncovered one get "I don't know", and a covered one gets an answer with sources.</td><td data-l="How we proved it">On staging, each question got the expected reply, in amber for every "I don't know", and the covered one got 3 sources. The saved row of the off-topic question still has to be looked at.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
         </tbody>
       </table>
     </div>
@@ -315,6 +323,10 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
 
   <section class="spec-page" data-page="4" id="sec-4">
     <div class="section-banner theme-decisions"><span class="sec-tag">Section 5</span><h2>Surprises and decisions</h2></div>
+    <div class="callout callout-warn">
+      <span class="callout-title">The surprise: even a question about sourdough bread scores 0.59</span>
+      <p>The placeholder threshold was <code>0.5</code>, which looks like a fair middle. But no question scored that low, not even "Who won the 2022 World Cup?" (0.54). So the first check would have stopped nothing. Only measuring showed where the line is: between 0.723 and 0.797.</p>
+    </div>
     <div class="card">
       <h3 class="card-title">Decisions made on 2026-12-15</h3>
       <ol>
@@ -322,6 +334,7 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
         <li><strong>Gemini's own "I don't know" is recognised by comparing its whole answer with the fixed reply.</strong> If Gemini says it in other words, the source links stay. The M4 test will show how often that happens.</li>
         <li><strong>The threshold is measured now, with a rule that leans towards answering.</strong> A question refused by check 1 gets no second chance, while one that passes still meets check 2. The index is complete only around 2026-12-26, after M3's date of Dec 20.</li>
         <li><strong>The measured value goes in the migration.</strong> It is then reviewed in the pull request, and production gets it at the release.</li>
+        <li><strong>Two small limits are accepted.</strong> The reply shows in white for a moment before it turns amber. If saving it fails, the page shows both the amber reply and an error.</li>
       </ol>
     </div>
     <div class="card">
@@ -333,13 +346,14 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
   <section class="spec-page" data-page="5" id="sec-5">
     <div class="section-banner theme-next"><span class="sec-tag">Section 6</span><h2>What comes next</h2></div>
     <div class="grid-2">
-      <div class="card"><h3 class="card-title">After this ticket</h3><p>One pull request goes into <code>develop</code> and closes #13. The developer applies <code>0003_settings_threshold.sql</code> to staging before the new code runs there. The database production uses gets it at the M3 release (#19).</p></div>
+      <div class="card"><h3 class="card-title">To finish this ticket</h3><p>The developer looks up the saved row of "What is the capital of Australia?", which completes the ninth check. Then one pull request goes into <code>develop</code> and closes #13.</p><p><strong>At the M3 release (#19):</strong> the developer applies <code>0003_settings_threshold.sql</code> to the database production uses, before the new code runs there.</p></div>
       <div class="card"><h3 class="card-title">For later tickets</h3><ul>
         <li><strong>#14, ratings:</strong> decide whether the thumbs show under an "I don't know".</li>
         <li><strong>#16, recent questions:</strong> a row with no source and no model was stopped by check 1. With a model, Gemini said it.</li>
         <li><strong>#17, another docs site:</strong> allow the server to change the docs address in <code>settings</code>. It can already read it.</li>
         <li><strong>#18, limit per visitor:</strong> use the amber look for "try again later".</li>
-        <li><strong>M4 test:</strong> check the threshold again on the full index.</li>
+        <li><strong>#19, going live:</strong> measure the time to the first word. Two tries waited 6.1 and 9.6 seconds for Gemini, and the goal is under 3.</li>
+        <li><strong>M4 test:</strong> check the threshold again on the full index. Only about a fifth of the docs was indexed when it was measured, and the margins are small.</li>
         <li><strong>v2:</strong> give the same reply from FastAPI, with its own <code>threshold_v2</code>.</li>
       </ul></div>
     </div>

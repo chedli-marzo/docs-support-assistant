@@ -295,6 +295,19 @@ docs/design-system.md (Alert)                                                   
    - `i_dont_know_in_browser` (Claude): the built page in Chrome, with `/api/ask` answered inside the browser, at 320px and 1024px. It checks the amber look, the wrapping and the contrast as shown.
      - Result (2026-12-15, Claude), in Chrome 159 on step 6's files, in a scratch copy without an env file, at 1024x700 and 320x568: the reply is `rgb(146, 64, 14)` on `rgb(254, 243, 199)`, the token pair tested at 6.37:1, at 16px with 10px corners. At 320px it wraps on two lines, nothing is cut, and the page is 320px wide. It has no `role="alert"` and sits in the polite live region. A second question then got a normal white answer with its 3 sources, and the first reply stayed amber. No console error.
    - `real_questions_on_staging` (the developer, before that day's ingest run): `pnpm dev`, then one off-topic, one close but uncovered and one covered question. Claude picks them from step 2's scores and gives the `select` that shows the three rows.
+     - Result (2026-12-15, the developer), on step 6's code. Four questions, since the last one was asked with the gate on and then off:
+
+       | Question | `threshold_v1` | On the page | Sources | `best_score` | `model` | Tokens in / out | `latency_ms` |
+       | --- | --- | --- | --- | --- | --- | --- | --- |
+       | What is the capital of Australia? | 0.75 | the reply | none shown | row not recorded yet | row not recorded yet | | |
+       | How do I copy a workflow from one n8n to another? | 0.75 | an answer | 3 | 0.8112 | `gemini-3.1-flash-lite` | 730 / 162 | 6095 |
+       | What does an n8n developer earn? | 0.75 | the reply | 0 | 0.7226 | null | null | 792 |
+       | What does an n8n developer earn? | 0 | the reply | 0 | 0.7226 | `gemini-3.1-flash-lite` | 907 / 19 | 9572 |
+
+     - The last two rows show both guards on one question: the gate stopped it at 0.75, and Gemini refused it at 0, with exactly the fixed reply. They also show that a changed threshold applies to the next question.
+     - Every "I don't know" was amber on the page (the developer).
+     - The scores 0.8112 and 0.7226 are the ones step 2 measured. `threshold_v1` was put back, and the query showed 0.75.
+     - Seen: Gemini's first text took 6.1 s and 9.6 s, where the PRD asks for under 3 s in 95% of requests and #12's runs took 1.7 to 3.5 s. The gate's whole reply took 0.8 s, with the embedding and both database reads, so the wait is Gemini's. Two local runs don't show why.
 
 8. **Verify and open the PR** (all criteria).
    - `/verify-spec 13` fills Verification, then `/spec-page 13` updates the page. Both are committed and pushed before the merge.
@@ -339,14 +352,50 @@ Not part of this ticket. Raise them when drafting these specs.
 - **#16:** "no source" (`sources = '[]'`) finds both kinds. A null `model` means the gate said it; a filled one means Gemini did.
 - **#17:** `service_role` can already read `settings` after `0003`. It still needs `update` on `docs_base_url` and `updated_at`.
 - **#18:** Alert's `warning` variant is there for "try again later".
-- **#19:** `0003_settings_threshold.sql` must be applied to the database production uses before the new route is deployed.
+- **#19:** `0003_settings_threshold.sql` must be applied to the database production uses before the new route is deployed. Measure the time to first word there: two local runs waited 6.1 s and 9.6 s for Gemini (step 7).
 - **M4 eval:** score the threshold again on the full index, and count the times Gemini says "I don't know" in its own words.
 - **v2:** FastAPI needs the same reply text, the same whole-answer check, and `threshold_v2` with its own measured value.
+
+## Verification
+
+Checked on 2026-12-15 by /verify-spec, on `a2a8523`. Claude ran the tests, the lint, the type check, the marker search, the migration in a throwaway container, the page in a browser and 15 deliberate breaks in a scratch copy. The developer ran what needs staging or a key: the 20 scores (step 2) and applying `0003` with its queries (step 3). Those results are taken from the plan's notes and weren't rerun.
+
+- **PR:** not opened yet, and the branch isn't on GitHub yet, so there is no CI run.
+- **Files:** `git diff --stat develop...HEAD` lists 15 files: the 13 the Plan names, this spec and its page.
+- **Tests:** `vitest run --reporter=verbose` in `web/` gives 77 passed: 8 in `ask.test.ts`, 7 in `edges.test.ts`, 37 in `answer.test.ts`, 19 in `page.test.tsx` and 6 in `design-system.test.ts`. No `fails`, `skip`, `only` or `todo` is left. `pnpm lint` and `pnpm typecheck` are clean, and `next build` passes in a copy without an env file. `api/` and `ingest/` aren't touched.
+- **No real I/O in tests:** the new tests use the fake edges and `MockLanguageModelV4`, a fake `fetch` under the real Supabase client, and a stubbed `fetch` on the page.
+- **The tests catch breakage:** each of the 15 breaks made at least one test fail. Among them: `>` in place of `>=`, the last chunk's score in place of the first, `threshold_v2`, a failed threshold read ignored, the reply matched inside a longer answer, sources always sent, and a stopped answer shown in amber.
+- **Real run:** the developer asked four questions on staging (step 7). Claude added the results to this section after `/verify-spec` ran.
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| AC1 | ✅ | `gate and best_score use the best chunk's similarity` passes: with a best chunk at 0.82, a threshold of 0.80 gets an answer and 0.83 gets the reply, and both rows hold 0.82. **`similarity_is_one_minus_distance`, rerun today:** `check_012.sql` passed. Vectors of known cosine 0.95, 0.90, 0.80, 0.70 and 0.60 came back with those similarities, best first. |
+| AC2 | ✅ | `says "I don't know" below the threshold without calling the model` (the exact part order with one `text-delta` and no `source-url`, the reply's text, 0 model calls), `answers when the best similarity equals the threshold` (1 model call, 3 sources) and `says "I don't know" when no chunk is found` (also with a threshold of 0) pass. |
+| AC3 | ✅ | `reads threshold_v1 from settings` (one `GET` for `select=threshold_v1`; a refusal keeps the status and code, not the database's text), `reads the threshold for every question` (two questions, two reads, two outcomes) and `returns 500 when the threshold can't be read` (the exact body and log line, no model call, no save) pass. The route embeds with `gemini-embedding-2`. |
+| AC4 | ✅ | `saves an "I don't know" with its score and no model` (the whole row, with `id` equal to the streamed `question_id`) and `saves a null best score when no chunk is found` pass. `saves the row before finish` covers the order on an answer from the model, and the gate shares that code. A throwaway test in the scratch copy confirmed it for the gate: a held save holds `finish` back. |
+| AC5 | ✅ | `prompt tells the model how to say it doesn't know`, `prompt tells the model to answer only from the chunks` (the exact system text), `recognises the reply only when it is the whole answer`, `streams and saves no source when the model says it doesn't know` (curly apostrophes, two deltas, `model` and tokens filled) and `keeps the sources of an answer that holds the reply among other words` pass. The model is a fake here: AC9 shows the real Gemini following the rule, on one question. |
+| AC6 | ✅ | `chat page shows "I don't know" as a warning without sources` (amber only once the stream ends, no `alert` role, a second question answered), `an answer with sources is not shown as "I don't know"` and `an answer that stopped early is not shown as "I don't know"` (also after the next question) pass. **`i_dont_know_in_browser`, rerun today** on the built page in Chrome 156 with `/api/ask` stubbed, at 1024x700 and 320x568: `rgb(146, 64, 14)` on `rgb(254, 243, 199)`, 16px, no sources list, no `role`, inside the polite live region. At 320px it wraps on two lines, nothing is cut and the page is 320px wide. The next answer is a white card with 3 sources, the first reply stays amber, and there is no console error. |
+| AC7 | ✅ | `threshold_measured` (the developer, step 2): 20 scores recorded. **Recomputed today from the tables:** the lowest covered score is 0.7967 and the highest uncovered one 0.7226, so halfway is 0.7596, rounded down to 0.75. None of the 10 covered questions is below it, and all 10 uncovered ones are. The closest page for the retry question does have a "Retry failed workflows" section. |
+| AC8 | ✅ | **`migration_0003_twice`, rerun today** in `pgvector/pgvector:0.8.2-pg17` after `0001` and `0002`: two runs, both exit 0 (`UPDATE 1`, then `UPDATE 0`). `service_role` reads 0.75 and has no `update`; `anon` and `authenticated` get `permission denied for table settings`. `threshold_v2` stays 0.5. Set by hand to 0.71, `threshold_v1` was still 0.71 after a third run. **Staging** (the developer, step 3): the same privileges, and `0.75\|0.5`. |
+| AC9 | ⏳ | **`real_questions_on_staging`** (the developer, step 7, 2026-12-15). The covered question got an answer with 3 sources. "What does an n8n developer earn?" got the reply from Gemini with the threshold at 0: no source, `model` filled. The same question at 0.75 got it from the gate: no source, null `model`. The off-topic question got the reply on the page. The developer confirmed that every "I don't know" was amber. Only the off-topic question's row isn't recorded yet. See Gaps. |
+
+**Gaps:**
+
+- **AC9: one saved row. Owner: the developer.** No question needs to be asked again. The row of "What is the capital of Australia?" was the fourth, and the query showed the last three. Expected: 0 sources, a null `model`, and a score near 0.57.
+
+**Deviations from the plan:**
+
+- **Both spare questions were used** (step 2), because `pin-and-mock-data` and `data-tables` weren't embedded yet. The plan provides for it.
+- **The retry question's expected page isn't in its top 5** (step 2). The question stays, because its closest page answers it.
+- **One test beyond the test plan:** `recognises the reply only when it is the whole answer` (listed in step 1).
+- **The design guide also says when to pass `role={undefined}`** to Alert (step 6).
+- **Step 7's browser result was written under step 7** and committed with step 6, not kept for this section.
+- **Commit `58d21c2` (the plan) has no `Refs #13` line.** The squash commit takes the PR description, so `develop` still gets `Closes #13`.
 
 ## Done when
 
 - [ ] All criteria have passing tests or recorded evidence
-- [ ] Lint and type check pass
-- [ ] `docs/architecture.md` §5 and `docs/design-system.md` are updated
+- [x] Lint and type check pass
+- [x] `docs/architecture.md` §5 and `docs/design-system.md` are updated
 - [ ] `/verify-spec` shows no gaps
 - [ ] PR into `develop` with `Closes #13`
