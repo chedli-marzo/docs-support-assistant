@@ -1,6 +1,6 @@
 # Spec 045: `Set up the design system and restyle the chat page`
 
-**Issue:** #45 · **Milestone:** M3 · **Status:** Plan approved (2026-12-15)
+**Issue:** #45 · **Milestone:** M3 · **Status:** Tests approved (2026-12-15)
 
 ## Goal
 
@@ -185,6 +185,9 @@ docs/architecture.md (§10), CLAUDE.md                                          
      - AC4: `skeleton shows until the answer's first word`, also once only `start` has arrived; `an error replaces the skeleton and leaves no empty answer`.
    - No stubs: the tests import nothing that doesn't exist yet. No new test passes before implementation.
    - The spec's Status becomes `Tests approved (<date>)` in this commit.
+   - Result (2026-12-15): `pnpm test` gives 50 passed and 12 expected fails, the 12 tests above. Lint and type check are clean, and `page.test.tsx` has only added lines.
+   - Checked in a scratch copy, with the markers off: on today's code the 12 fail because the tokens, the components, the counter or the skeleton are missing. On the trial page all 12 pass. 14 deliberate breaks, such as a skeleton that stops at `start` or a lighter hint grey, each made at least one test fail.
+   - Texts and details the plan didn't name: the skeleton's text is `Loading the answer`; the counter test types a trailing space, which counts; `components use token classes only` also refuses `rgb(…)`, `hsl(…)` and `oklch(…)`.
    - Commit: `test(web): add failing tests for the design system` / `Refs #45`
 
 2. **Tailwind and the tokens** (AC1, AC6). Files: `web/package.json`, `web/pnpm-lock.yaml`, `web/postcss.config.mjs`, `web/app/globals.css`.
