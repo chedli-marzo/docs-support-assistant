@@ -121,7 +121,7 @@ None: no table, migration, setting or env variable.
 - **AC7:** Given the 9 tests in `web/app/page.test.tsx`, when the page is restyled, then they pass without being edited. An answer's line breaks still show (added).
 - **AC8:** Given the repo, then `docs/design-system.md` lists the tokens, type, spacing, shape and components with their use; ADR 0014 records why Tailwind and shadcn/ui were chosen, with the alternatives and the consequences; `CLAUDE.md` has the UI rules; and architecture §10 links the ADR (added).
 
-- **AC9:** Given the chat page, whatever the length of the conversation, then the question box is at the bottom of the window, and the conversation scrolls above it. Given an answer that streams in, then its newest line stays in view, unless the asker has scrolled up. When a question is sent, then it is in view (added on 2026-12-15, at plan step 8, decision 12).
+- **AC9:** Given the chat page, whatever the length of the conversation, then the question box is at the bottom of the window, and the conversation scrolls above it. Given an answer that streams in, then its newest line stays in view, unless the asker has scrolled up. When a question is sent, then it is in view, on a window at least 357px high (added on 2026-12-15, at plan step 8, decision 12; the limit at verification, decision 13).
 
 ## Test plan
 
@@ -262,7 +262,7 @@ docs/architecture.md (§10), CLAUDE.md                                          
      - Also: the skeleton pulses, and doesn't when the device asks for reduced motion.
    - Change (decided by the developer on 2026-12-15, decision 12, AC9): the question box stays at the bottom of the window. Files: `web/app/page.tsx`, `web/app/page.test.tsx`.
      - Test first: `sending a question scrolls the conversation back to its newest message` failed before the change and passes after it. `pnpm test` gives 63 passed; lint, type check and `pnpm build` are clean, and the 9 existing tests are still unedited.
-     - `question_box_at_bottom`, with an answer fed piece by piece: the box is at the bottom on an empty page, with a short and a long conversation, at 1024x700, 320x568 and 640x320. The newest of 40 streamed lines stayed in view. After scrolling up, 10 more lines moved the view by 0px. A question sent from there came into view. PageUp scrolls the conversation once it has the focus. At 320x256 the page scrolls instead, as meant.
+     - `question_box_at_bottom`, with an answer fed piece by piece: the box is at the bottom on an empty page, with a short and a long conversation, at 1024x700, 320x568 and 640x320. At 1024x700, the newest of 40 streamed lines stayed in view; after scrolling up, 10 more lines moved the view by 0px; and a question sent from there came into view. The sent question wasn't looked at in the smaller windows: verification did that, and found the limit in decision 13. PageUp scrolls the conversation once it has the focus. At 320x256 the page scrolls instead, as meant.
      - The checks above were run again on the changed page, with the same results. The conversation's own focus ring is drawn inside its edge, because it fills the width of the window.
      - Commit: `feat(web): keep the question box at the bottom of the window` / `Refs #45`
 
@@ -309,6 +309,10 @@ Decided by the developer on 2026-12-15, at plan step 8:
 
 12. **The question box is always at the bottom of the window.** In steps 4 to 7 it sat under the last answer and moved down as the conversation grew. The conversation now has its own scroll area, laid out from its bottom up, so the browser keeps a growing answer in view without any script. The page title scrolls away with the conversation, which leaves more room for answers.
 
+Decided by the developer on 2026-12-15, after `/verify-spec`:
+
+13. **AC9's limit on short windows is accepted, and the page stays as it is.** On a window under 357px high, such as many phones held sideways, the skeleton hides part or all of a question just sent, until the answer's first word. A shorter skeleton would fix it, if it turns out to matter.
+
 ## Notes for other tickets
 
 Not part of this ticket. Raise them when drafting these specs.
@@ -337,12 +341,12 @@ Checked on 2026-12-15 by /verify-spec, on commit `f16bd07`. The checker ran ever
 | AC6 | ✅ | `text and button colours meet 4.5:1` (16 pairs, plus 3:1 for the ring and input borders) and `text and button fills are never see-through` pass. Measured in Chrome: text is 4.83:1 (the error) or more, and Ask is 5.17:1, 6.70:1 under the pointer. `focus_ring_with_keyboard`: the source links, the question box and Ask show a 2px `#2563eb` ring with a 2px gap, and the conversation shows it inside its edge. The ring is 4.94:1 on the page. |
 | AC7 | ✅ | The 9 tests of spec 012 pass, and `git diff` shows 125 lines added to `page.test.tsx` and none removed. `answer_line_breaks`: the four lines of an answer, the blank one included, show on four lines, 26.4px apart (1.65 x 16px). |
 | AC8 | ✅ | `docs_recorded`: a script compared the 22 values in `docs/design-system.md` and in this spec with `globals.css`, and computed the 16 contrast ratios: no difference. All 18 links in the guide and the ADR open their file and heading. ADR 0014 has the reasons, two alternatives and the consequences, `CLAUDE.md` has "UI rules", and architecture §10 links the ADR as item 14. |
-| AC9 | ❌ | **Holds:** `sending a question scrolls the conversation back to its newest message` passes. `question_box_at_bottom`: the box is at the bottom at 1024x700, 320x568 and 640x320, with an empty, short and long conversation. The newest of 40 streamed lines was in view each time, and 10 more lines moved a scrolled-up view by 0px (the same in WebKit). **Fails:** on a window under 357px high, a question just sent is not fully in view while the skeleton shows. At 640x320 none of it shows: the skeleton's card fills the conversation. It comes into view with the answer's first words. |
+| AC9 | ✅ with a limit | It failed as first written, and passes with the limit the developer accepted (decision 13). **Holds:** `sending a question scrolls the conversation back to its newest message` passes. `question_box_at_bottom`: the box is at the bottom at 1024x700, 320x568 and 640x320, with an empty, short and long conversation. The newest of 40 streamed lines was in view each time, and 10 more lines moved a scrolled-up view by 0px (the same in WebKit). **The limit:** on a window under 357px high, a question just sent is not fully in view while the skeleton shows. At 640x320 none of it shows: the skeleton's card fills the conversation. It comes into view with the answer's first words. |
 
 **Gaps:**
 
-- **AC9, short windows.** On a window under 357px high, such as many phones held sideways, the asker sends a question and sees only the skeleton until the first word. Step 8's result says a sent question came into view at 640x320 too; this check doesn't confirm it. Closed by Claude, after the developer picks one: make the skeleton shorter on short windows (at 320px high it must lose at least 37px), or keep the page as it is and write the limit into AC9. Then run `question_box_at_bottom` again at 640x320, looking at the question while the skeleton shows.
-- **Not tied to a criterion:** step 8 asks the developer to look at the page, and the spec doesn't record the result for the final version. Closed by the developer: look at it, and say so here.
+- **AC9, short windows: closed by decision 13,** not by a change to the page. The limit is now in AC9. `/verify-spec` wasn't run again.
+- **Not tied to a criterion, still open:** step 8 asks the developer to look at the final page, and no result is recorded. The developer went on without one.
 
 **Deviations from the plan:**
 
@@ -352,7 +356,7 @@ Checked on 2026-12-15 by /verify-spec, on commit `f16bd07`. The checker ran ever
 
 ## Done when
 
-- [ ] All criteria have passing tests or recorded evidence
+- [x] All criteria have passing tests or recorded evidence (AC9 with the limit in decision 13)
 - [x] Lint and type check pass
-- [ ] `/verify-spec` shows no gaps
+- [ ] `/verify-spec` shows no gaps (not run again: the developer accepted what it found, decision 13)
 - [ ] PR into `develop` with `Closes #45`
