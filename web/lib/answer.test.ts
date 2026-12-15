@@ -246,7 +246,7 @@ test("streams start with question_id, then text, sources and finish", async () =
 // AC6
 
 // Spec 013 replaced "streams no source when no chunk is found".
-test.fails('says "I don\'t know" when no chunk is found', async () => {
+test('says "I don\'t know" when no chunk is found', async () => {
   const { edges, model } = fakeEdges({
     search: vi.fn<Edges["search"]>(async () => []),
     threshold: vi.fn<Edges["threshold"]>(async () => 0),
@@ -498,7 +498,7 @@ const withThreshold = (value: number, overrides: Partial<Edges> = {}) =>
   fakeEdges({ threshold: vi.fn<Edges["threshold"]>(async () => value), ...overrides });
 
 // Spec 013, AC1
-test.fails("gate and best_score use the best chunk's similarity", async () => {
+test("gate and best_score use the best chunk's similarity", async () => {
   // 0.82 is the best similarity. Its distance is 0.18, and the five average 0.718.
   const answered = withThreshold(0.8);
   expect(ofType(await partsOf(await handleAsk(askQuestion(), answered.edges)), "source-url")).toHaveLength(3);
@@ -510,7 +510,7 @@ test.fails("gate and best_score use the best chunk's similarity", async () => {
 });
 
 // Spec 013, AC2
-test.fails('says "I don\'t know" below the threshold without calling the model', async () => {
+test('says "I don\'t know" below the threshold without calling the model', async () => {
   const { edges, model } = withThreshold(0.83);
   const response = await handleAsk(askQuestion(), edges);
   expect(response.status).toBe(200);
@@ -529,7 +529,7 @@ test("answers when the best similarity equals the threshold", async () => {
 });
 
 // Spec 013, AC3
-test.fails("reads the threshold for every question", async () => {
+test("reads the threshold for every question", async () => {
   const threshold = vi.fn<Edges["threshold"]>().mockResolvedValueOnce(0.83).mockResolvedValueOnce(0.7);
   const { edges } = fakeEdges({ threshold });
   expect(answerText(await partsOf(await handleAsk(askQuestion(), edges)))).toBe(DONT_KNOW);
@@ -537,7 +537,7 @@ test.fails("reads the threshold for every question", async () => {
   expect(threshold).toHaveBeenCalledTimes(2);
 });
 
-test.fails("returns 500 when the threshold can't be read", async () => {
+test("returns 500 when the threshold can't be read", async () => {
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
   // As edges.ts throws it: the response status and PostgREST's code. The message stands for any server text.
   const denied = Object.assign(new Error(UPSTREAM), { statusCode: 403, code: "42501" });
@@ -551,7 +551,7 @@ test.fails("returns 500 when the threshold can't be read", async () => {
 });
 
 // Spec 013, AC4
-test.fails('saves an "I don\'t know" with its score and no model', async () => {
+test('saves an "I don\'t know" with its score and no model', async () => {
   const { edges, saved } = withThreshold(0.83);
   const parts = await partsOf(await handleAsk(askQuestion(), edges));
   const [start] = ofType(parts, "start");
@@ -573,7 +573,7 @@ test.fails('saves an "I don\'t know" with its score and no model', async () => {
 });
 
 // Spec 013, AC5
-test.fails("streams and saves no source when the model says it doesn't know", async () => {
+test("streams and saves no source when the model says it doesn't know", async () => {
   const { edges, saved } = fakeEdges({
     model: answering("I don’t know. ", "I couldn’t find an answer to this in the docs.\n"),
   });

@@ -118,7 +118,7 @@ test("refuses a missing or malformed setting by name", () => {
 });
 
 // Spec 013, AC3
-test.fails("reads threshold_v1 from settings", async () => {
+test("reads threshold_v1 from settings", async () => {
   const { fetchImpl, calls } = fakeFetch(200, { threshold_v1: 0.66 });
   expect(await edgesFromEnv(ENV, fetchImpl).threshold()).toBe(0.66);
   expect(calls).toHaveLength(1);

@@ -50,7 +50,9 @@ export function edgesFromEnv(
       return data as Chunk[];
     },
     threshold: async () => {
-      throw new Error("not implemented");
+      const { data, error, status } = await supabase.from("settings").select("threshold_v1").single();
+      if (error) throw supabaseError("settings", status, error.code);
+      return data.threshold_v1 as number;
     },
     model: google(modelName),
     modelName,

@@ -263,7 +263,7 @@ docs/design-system.md (Alert)                                                   
      - `threshold_v1` went from 0.5 to 0.75, `threshold_v2` stayed 0.5, and `updated_at` moved. Changed by hand to 0.71, it was still 0.71 after a third run.
      - `similarity_is_one_minus_distance` (AC1): `check_012.sql` passed. Vectors of known cosine 0.95, 0.90, 0.80, 0.70 and 0.60 came back with exactly those similarities.
      - It also runs on a plain Postgres, without Supabase's roles.
-   - Staging (2026-12-15): the developer applied it. The output of the privilege and value queries isn't recorded yet.
+   - Result on staging (2026-12-15, the developer): applied. The queries printed `anon|f|f`, `authenticated|f|f`, `service_role|t|f` (`select`, then `update`, on `settings`) and `0.75|0.5` (`threshold_v1`, `threshold_v2`), the same as in the throwaway run.
    - Commit: `feat(db): let the server read settings and set the measured threshold` / `Refs #13`
 
 4. **The decision and the prompt rule** (AC2 and AC5, the pure part). File: `web/lib/ask.ts`.
@@ -279,6 +279,7 @@ docs/design-system.md (Alert)                                                   
    - `answer.ts`: the search and the threshold run together, and each logs its own failure (`ask: threshold failed (HTTP 403, 42501)`). When `isCovered` is false, the model isn't called and `DONT_KNOW` is the answer. The rest of the stream and the save are shared with a normal answer. The sources are picked once the answer is complete, and are empty when `isDontKnow`.
    - Architecture §5: the reply's text, that Gemini may say it too, and that it may then take several `text-delta` parts. One revision history line.
    - Removes 8 markers: 1 in `edges.test.ts`, 7 in `answer.test.ts`.
+   - Result (2026-12-15): exactly those eight tests started passing. `pnpm test` gives 76 passed and 1 expected fail; lint and type check are clean.
    - Commit: `feat(web): answer "I don't know" below the similarity threshold` / `Refs #13`
 
 6. **The chat page** (AC6). Files: `web/app/page.tsx`, `web/lib/chat.ts`, `web/components/ui/alert.tsx`, `docs/design-system.md`.
