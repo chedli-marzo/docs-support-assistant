@@ -237,6 +237,8 @@ docs/architecture.md (§10), CLAUDE.md                                          
    - ADR 0014: context, decision, alternatives (plain CSS or CSS Modules; a packaged library such as MUI) and consequences, such as owning the copied files and updating them by hand.
    - Architecture §10 gets item 14.
    - `CLAUDE.md` gets a short "UI rules" section: token classes only, components only from `web/components/ui/` and added when a screen needs them, the spacing and text steps, light theme only, and a new colour pair goes into the contrast test.
+   - Result (2026-12-15): a script compared the guide with the code. All 22 colour values match `globals.css`, the contrast ratios match the colours, the tested pairs are all listed, and every link in the guide and the ADR opens its file and heading.
+   - Added in this step: the 320px rule of AC2 is written as a rule for every page, in the guide and in `CLAUDE.md`; `CLAUDE.md`'s repo layout names the design system; and the guide has an "Add a component" list, from what step 3 had to edit.
    - Commit: `docs(web): add the design system guide, ADR 0014 and the UI rules` / `Refs #45`
 
 8. **Check in a browser** (AC1, AC2, AC6, AC7). No commit: it changes no file, and the results go into Verification at step 9.

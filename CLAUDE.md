@@ -75,7 +75,7 @@ RAG Q&A over n8n docs: the asker gets a streamed answer with 1 to 3 source links
 - `eval/` — test set (`questions.jsonl`) and scoring (`run_eval.py`).
 - `db/` — SQL migrations.
 - `specs/` — one folder per ticket (`NNN-slug/`) holding its files: `spec.md` and the plain-language `page.html`, both from `_template/`.
-- `docs/` — PRD, architecture, decisions, and the workflow map (`workflow.html`).
+- `docs/` — PRD, architecture, decisions, the design system, and the workflow map (`workflow.html`).
 - `.github/workflows/` — CI and deploy.
 
 Each app is self-contained; CI jobs run only when their folder changes. No monorepo tooling.
@@ -99,6 +99,16 @@ Functional core, imperative shell. This keeps Clean Architecture's dependency ru
 - **Coupling:** pass data between modules, not live objects. Add a `typing.Protocol` only when two real implementations exist (the v1 Gemini embedder and the v2 MiniLM embedder).
 - **Skip:** class hierarchies, abstract base classes, Repository/Service/Factory layers, and separate entity, use-case and adapter folders.
 - Ingest is a pipeline of functions (sitemap → pages → chunks → embeddings → upsert). In `web/`, pure logic lives in `lib/` and route handlers stay thin.
+
+## UI rules (`web/`)
+
+`docs/design-system.md` holds the colours, type, spacing and components. Read it before building or changing a screen.
+
+- **Colours:** token classes only (`bg-primary`, `text-muted-foreground`). No raw hex, no Tailwind palette class (`bg-blue-600`), no `text-white`, no see-through text or button fill (`bg-primary/90`). Values live in `web/app/globals.css`.
+- **Contrast:** at least 4.5:1 for text and buttons. Add a new text and background pair to `TEXT_ON` in `web/app/design-system.test.ts`.
+- **Components:** use those in `web/components/ui/`. Add one with shadcn's command only when a screen needs it, then follow "Add a component" in the design system.
+- **Type and spacing:** `text-sm`, `text-base`, `text-lg`, `text-2xl`; spacing steps 1, 2, 3, 4, 6, 8, 12.
+- **Light theme only.** Every page works on a 320px screen without sideways scroll.
 
 ## Testing rules
 
