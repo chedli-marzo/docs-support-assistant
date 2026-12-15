@@ -1,6 +1,6 @@
 # Spec 013: `[Story] Asker is told "I don't know" when the docs don't cover it`
 
-**Issue:** #13 · **Milestone:** M3 · **Status:** Spec approved (2026-12-15)
+**Issue:** #13 · **Milestone:** M3 · **Status:** Plan approved (2026-12-15)
 
 ## Goal
 
@@ -151,7 +151,126 @@ Route and `lib/` tests use Vitest with fake edges. Page tests use Testing Librar
 
 ## Plan
 
-<Filled by /plan-from-spec once the spec is approved: numbered steps, each with the files it touches and the criteria it covers.>
+About 1 day, in one PR into `develop` with `Closes #13`. No split is needed.
+
+**Checked on 2026-12-15,** in a scratch copy of `web/` (without its env files) and a throwaway database. Nothing from it is committed.
+
+- **It works end to end with fakes.** With every step below applied, 77 tests pass, and lint, type check and `next build` are clean. The steps were applied in order, and each one turned exactly the tests it names green.
+- **The tests can fail.** Seven deliberate breaks, such as `>` in place of `>=`, or an answer that stopped early shown as "I don't know", each made at least one test fail.
+- **The migration works twice** in `pgvector/pgvector:0.8.2-pg17` with Supabase's three roles. `service_role` goes from no access to `select` on `settings`, `anon` still gets `permission denied`, and a threshold changed by hand survives another run.
+- **The page can tell a stopped answer from a finished one.** The AI SDK marks a text part `done` only when `text-end` arrives, so no change to the stream is needed.
+- **The sample questions hold up.** Each covered question's page was read and holds the answer. The uncovered topics (Zapier, Airflow, Django, n8n's founder, salaries, the five off-topic ones) appear neither in the docs' `llms-full.txt` nor in a page URL. That file holds only part of the docs, so step 2 also prints each question's closest page.
+
+**Files.**
+
+```text
+web/lib/ask.ts                          DONT_KNOW, isCovered, isDontKnow, the prompt line    steps 1, 4
+web/lib/edges.ts                        the threshold edge                                   steps 1, 5
+web/lib/answer.ts                       the gate, the row, the sources                       steps 1, 5
+web/lib/chat.ts                         isUnanswered                                         step 6
+web/app/page.tsx                        the "I don't know" state                             step 6
+web/components/ui/alert.tsx             the warning variant                                  step 6
+web/lib/ask.test.ts, answer.test.ts, edges.test.ts, web/app/page.test.tsx                    step 1
+db/migrations/0003_settings_threshold.sql                                                    step 3
+docs/architecture.md (§5, revision history)                                                  step 5
+docs/design-system.md (Alert)                                                                step 6
+```
+
+**New dependencies:** none. **Env variables:** none.
+
+### Steps
+
+0. **Commit this plan.** No code. The spec and its page are committed already. The Status becomes `Plan approved (<date>)`.
+   - Commit: `docs(specs): add the plan for spec 013` / `Refs #13`
+
+1. **Failing tests** (AC1 to AC6). Stop for approval.
+   - Typed stubs: `DONT_KNOW` and `isDontKnow` (throws `not implemented`) in `lib/ask.ts`, `threshold` in the `Edges` type of `lib/answer.ts`, and a `threshold` that throws in `lib/edges.ts`. The route doesn't call it yet.
+   - **12 tests marked `test.fails`:**
+     - `ask.test.ts` (AC5): `prompt tells the model how to say it doesn't know`; `recognises the reply only when it is the whole answer` (added: spaces and curly apostrophes count, extra words don't); and spec 012's `prompt tells the model to answer only from the chunks`, whose exact text gets the new line.
+     - `edges.test.ts` (AC3): `reads threshold_v1 from settings`. It also checks that a refusal keeps the status and code, not the database's text.
+     - `answer.test.ts`: AC1 `gate and best_score use the best chunk's similarity`; AC2 `says "I don't know" below the threshold without calling the model` and `says "I don't know" when no chunk is found`; AC3 `reads the threshold for every question` and `returns 500 when the threshold can't be read`; AC4 `saves an "I don't know" with its score and no model`; AC5 `streams and saves no source when the model says it doesn't know`.
+     - `page.test.tsx` (AC6): `chat page shows "I don't know" as a warning without sources`.
+   - **4 new tests stay unmarked, because they already pass.** They guard today's behaviour against a gate or a warning that goes too far, and the deliberate breaks showed that each can fail: `answers when the best similarity equals the threshold` (AC2), `keeps the sources of an answer that holds the reply among other words` (AC5), `an answer with sources is not shown as "I don't know"` and `an answer that stopped early is not shown as "I don't know"` (AC6).
+   - **Changes to spec 012's tests:** the fake edges get a threshold of 0.7 (their best chunk scores 0.82). `says "I don't know" when no chunk is found` replaces `streams no source when no chunk is found`. The page tests' `answer()` helper takes an optional id, since `useChat` replaces a message that has the same id. The 16 existing page tests aren't edited.
+   - Expected: `pnpm test` gives 65 passed and 12 expected fails. Lint and type check are clean.
+   - The spec's Status becomes `Tests approved (<date>)` in this commit.
+   - Commit: `test(web): add failing tests for the "I don't know" reply` / `Refs #13`
+
+2. **Measure the threshold** (AC7). No commit: it changes only this spec, which goes in with step 3.
+   - Claude writes a script in the scratchpad. The developer runs it from `ingest/`, with its `.venv` and `ingest/.env`, before that day's ingest run. It prints no secret and writes nothing to the database.
+   - The script:
+     1. counts the embedded chunks of each covered question's page, and takes a spare when a page has none, before it embeds anything;
+     2. embeds the 20 questions with ingest's `gemini_embedder`, as `task: search result | query: <question>`. Each text counts as one of the day's 1,000 embeddings;
+     3. calls `match_chunks(<vector>, 1)` for each, and prints the best similarity and its page;
+     4. applies the rule and prints the threshold, with the number of chunks indexed that day.
+   - The 6 covered questions the spec left to the plan, all from `deploy` and `build`, which ingest reads first:
+
+     | Question | Expected page |
+     | --- | --- |
+     | How do I put the results of two branches back together? | `build/flow-logic/merge-data` |
+     | How do I copy a workflow from one n8n to another? | `build/manage-workflows/export-and-import` |
+     | Can I pause a workflow until something happens outside n8n? | `build/flow-logic/wait` |
+     | How can I test a workflow without calling the real service every time? | `build/work-with-data/pin-and-mock-data` |
+     | Can I keep rows of data in n8n without a separate database? | `build/work-with-data/data-tables` |
+     | My n8n Cloud instance shows the wrong time. Where do I change it? | `deploy/use-n8n-cloud/configure-cloud/set-your-timezone` |
+     | Spare: How do I get a newer n8n version on Cloud? | `deploy/use-n8n-cloud/update-your-version` |
+     | Spare: How do I rerun a failed execution with the same data while I edit the workflow? | `build/understand-workflows/understand-executions/debug-executions` |
+
+   - Claude records the 20 scores and the threshold here. If an uncovered question's closest page does answer it, the question is replaced and the change noted.
+   - A covered question that scores far below the others is looked at before the rule is applied: the rule follows the lowest one, so a single bad question would set the threshold.
+
+3. **The migration** (AC8, and AC1's evidence). File: `db/migrations/0003_settings_threshold.sql`.
+   - One transaction: `grant select on public.settings to service_role`, where the role exists, then `update public.settings set threshold_v1 = <measured>, updated_at = now() where threshold_v1 = 0.5`. A comment gives the date and the sample size.
+   - Claude runs it twice in a throwaway container, as in the check above, with spec 012's `check_012.sql` for AC1 (`similarity_is_one_minus_distance`).
+   - The developer applies it to staging, then runs the privilege and value queries. This must come before step 7, or every question gets `500`.
+   - Commit: `feat(db): let the server read settings and set the measured threshold` / `Refs #13`
+
+4. **The decision and the prompt rule** (AC2 and AC5, the pure part). File: `web/lib/ask.ts`.
+   - `isCovered(chunks, threshold)`: there is a chunk, and the first one's similarity is at least the threshold.
+   - `isDontKnow(answer)`: the trimmed answer, with straight apostrophes, equals `DONT_KNOW`.
+   - The system text gets the Interface's line, built from `DONT_KNOW`, so the two can't drift apart.
+   - Removes 3 markers, those in `ask.test.ts`.
+   - Commit: `feat(web): tell the model how to say it doesn't know` / `Refs #13`
+
+5. **The gate in the route** (AC1 to AC5). Files: `web/lib/edges.ts`, `web/lib/answer.ts`, `docs/architecture.md`.
+   - `edges.ts`: `threshold()` reads the one `settings` row's `threshold_v1`.
+   - `answer.ts`: the search and the threshold run together, and each logs its own failure (`ask: threshold failed (HTTP 403, 42501)`). When `isCovered` is false, the model isn't called and `DONT_KNOW` is the answer. The rest of the stream and the save are shared with a normal answer. The sources are picked once the answer is complete, and are empty when `isDontKnow`.
+   - Architecture §5: the reply's text, that Gemini may say it too, and that it may then take several `text-delta` parts. One revision history line.
+   - Removes 8 markers: 1 in `edges.test.ts`, 7 in `answer.test.ts`.
+   - Commit: `feat(web): answer "I don't know" below the similarity threshold` / `Refs #13`
+
+6. **The chat page** (AC6). Files: `web/app/page.tsx`, `web/lib/chat.ts`, `web/components/ui/alert.tsx`, `docs/design-system.md`.
+   - `isUnanswered(message)` in `lib/chat.ts`: the text is complete and there is no source. The page uses it only once that answer's stream has ended.
+   - Alert gets `warning`: `bg-warning-bg` with `text-warning`. The reply is 16px like any answer, and the box has no `role="alert"`.
+   - The guide lists the variant, and says `warning` is in use.
+   - Removes the last marker. CI's marker search finds nothing.
+   - Commit: `feat(web): show "I don't know" as a warning on the chat page` / `Refs #13`
+
+7. **Check in a browser and on staging** (AC6, AC9). No commit: results go into Verification at step 8.
+   - `i_dont_know_in_browser` (Claude): the built page in Chrome, with `/api/ask` answered inside the browser, at 320px and 1024px. It checks the amber look, the wrapping and the contrast as shown.
+   - `real_questions_on_staging` (the developer, before that day's ingest run): `pnpm dev`, then one off-topic, one close but uncovered and one covered question. Claude picks them from step 2's scores and gives the `select` that shows the three rows.
+
+8. **Verify and open the PR** (all criteria).
+   - `/verify-spec 13` fills Verification, then `/spec-page 13` updates the page. Both are committed and pushed before the merge.
+   - Commit: `docs(specs): record verification for spec 013` / `Refs #13`
+   - PR into `develop`: title `feat(web): say "I don't know" when the docs don't cover a question`, description with `Closes #13`.
+
+| Criterion | Steps |
+| --- | --- |
+| AC1 | 1, 3, 5 |
+| AC2 | 1, 4, 5 |
+| AC3 | 1, 5 |
+| AC4 | 1, 5 |
+| AC5 | 1, 4, 5 |
+| AC6 | 1, 6, 7 |
+| AC7 | 2 |
+| AC8 | 3 |
+| AC9 | 7 |
+
+### Two limits to accept with this plan
+
+- **The reply shows as a normal white card first, then turns amber,** also when it comes from the gate. The page can only be sure there is no source once the stream ends, and the row is saved just before that. A screen reader may therefore read the reply twice. The way out is to promise in the API contract that sources come before `text-end`, which would change architecture §5 for v2 too.
+- **If the save fails after an "I don't know",** the page shows both the amber reply and the error "The answer stopped early. Please try again."
 
 ## Open questions
 
