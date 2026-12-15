@@ -8,9 +8,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { MAX_QUESTION } from "@/lib/ask";
-import { errorText, questionText } from "@/lib/chat";
+import { errorText, messageText, questionText } from "@/lib/chat";
 
 // /api/ask takes only { question }, never the message history.
 const transport = new DefaultChatTransport({
@@ -22,6 +23,9 @@ export default function Home() {
   const { messages, sendMessage, status, error } = useChat({ transport });
   const [input, setInput] = useState("");
   const streaming = status === "submitted" || status === "streaming";
+  // The answer's message can exist before its first word does.
+  const last = messages.at(-1);
+  const waiting = streaming && (last?.role !== "assistant" || messageText(last) === "");
   const question = input.trim();
   const canSend = !streaming && question !== "";
 
@@ -46,6 +50,7 @@ export default function Home() {
         {messages.map((message) => (
           <Message key={message.id} message={message} />
         ))}
+        {waiting && <Waiting />}
       </div>
       {error && (
         <Alert variant="destructive">
@@ -76,10 +81,25 @@ export default function Home() {
   );
 }
 
-/** A question, or an answer with its source links under it. */
+/** Stands in for the answer until its first word. */
+function Waiting() {
+  return (
+    <Card>
+      <CardContent className="flex flex-col gap-3">
+        <span className="sr-only">Loading the answer</span>
+        <Skeleton className="h-4" />
+        <Skeleton className="h-4" />
+        <Skeleton className="h-4 w-1/2" />
+      </CardContent>
+    </Card>
+  );
+}
+
+/** A question, or an answer with its source links under it. An answer with no text yet shows nothing. */
 function Message({ message }: { message: UIMessage }) {
-  const text = message.parts.map((part) => (part.type === "text" ? part.text : "")).join("");
+  const text = messageText(message);
   if (message.role === "user") return <p className="font-semibold">{text}</p>;
+  if (text === "") return null;
 
   const sources = message.parts.filter((part) => part.type === "source-url");
   return (

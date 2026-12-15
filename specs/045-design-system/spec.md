@@ -229,6 +229,7 @@ docs/architecture.md (§10), CLAUDE.md                                          
    - It shows while a request runs and the last message isn't an answer with text. An answer with no text shows no card.
    - `messageText` in `lib/chat.ts` gives a message's text. `questionText` and the page share it, in place of two copies of the same line.
    - Removes the last 2 markers. No `test.fails` is left.
+   - Result (2026-12-15): exactly those two tests started passing. `pnpm test` gives 62 passed and no expected fails, and CI's marker search finds nothing. Lint, type check and `pnpm build` are clean.
    - Commit: `feat(web): show a skeleton until the answer's first word` / `Refs #45`
 
 7. **The documents** (AC8). Files: `docs/design-system.md`, `docs/adr/0014-tailwind-and-shadcn-ui.md`, `docs/architecture.md`, `CLAUDE.md`.

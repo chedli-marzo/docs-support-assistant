@@ -331,7 +331,7 @@ test("counter goes back to 0 after sending", async () => {
 });
 
 // Spec 045, AC4
-test.fails("skeleton shows until the answer's first word", async () => {
+test("skeleton shows until the answer's first word", async () => {
   const stream = openStream();
   stubFetch(stream.response);
   const user = userEvent.setup();
@@ -357,7 +357,7 @@ test.fails("skeleton shows until the answer's first word", async () => {
   expect(slot("skeleton")).toBeNull();
 });
 
-test.fails("an error replaces the skeleton and leaves no empty answer", async () => {
+test("an error replaces the skeleton and leaves no empty answer", async () => {
   const stream = openStream();
   stubFetch(stream.response);
   const user = userEvent.setup();
