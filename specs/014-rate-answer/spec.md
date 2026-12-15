@@ -173,6 +173,12 @@ web/lib/feedback.test.ts (new), web/lib/edges.test.ts, web/app/page.test.tsx    
    - One transaction: `grant select (id), update (rating) on public.questions to service_role`, where the role exists.
    - Claude runs it twice in a throwaway container after `0001` to `0003`, with Supabase's three roles, and checks what each role can and can't do.
    - The developer applies it to staging, then runs the privilege query. This must come before step 5, or every rating gets `500`.
+   - Result in the throwaway container (2026-12-15, Claude), with spec 012's `roles_012.sql` and `0001` to `0003` first:
+     - Two runs, both exit 0.
+     - `service_role` went from neither privilege to `update` on `rating` and `select` on `id`. It set a rating to `1` and then to `-1` on one row, and got no row back for an unknown id. The other row kept a null rating.
+     - `service_role` still can't update `answer` or read `question` (`permission denied for table questions`), and can still insert a question, as `/api/ask` does.
+     - `anon` and `authenticated` get `permission denied` for both.
+     - It also runs on a plain Postgres, without Supabase's roles.
    - Commit: `feat(db): let the server save a rating` / `Refs #14`
 
 3. **The route** (AC2, AC3). Files: `web/lib/feedback.ts`, `web/lib/edges.ts`, `web/app/api/feedback/route.ts`, `web/lib/log.ts`, `web/lib/answer.ts`.
