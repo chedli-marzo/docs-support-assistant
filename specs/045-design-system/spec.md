@@ -195,6 +195,9 @@ docs/architecture.md (§10), CLAUDE.md                                          
    - shadcn's `dark:` classes are tied to a `.dark` class that nothing sets. Without that line, Tailwind would apply them on a device in dark mode.
    - The page's old rules stay until step 4, except the two that follow dark mode.
    - Removes 3 markers: the two AC1 tests and `text and button colours meet 4.5:1`.
+   - Result (2026-12-15): exactly those three tests started passing. `pnpm test` gives 53 passed and 9 expected fails; lint, type check and `pnpm build` are clean. The lockfile only gains packages: no installed version changed.
+   - Added in this step: `@source not` in `globals.css` keeps test files out of Tailwind's scan. Without it, class names written in the tests, such as `bg-primary/90`, ended up in the built CSS, and step 8's look at that CSS would have found classes that no component uses.
+   - Until step 4 the page looks bare: Tailwind's reset removes the borders of the question box and the button.
    - Commit: `feat(web): add Tailwind and the design tokens` / `Refs #45`
 
 3. **The seven components** (AC2, AC5, AC6). Files: `web/components.json`, `web/components/ui/` (seven files), `web/package.json`, `web/pnpm-lock.yaml`.

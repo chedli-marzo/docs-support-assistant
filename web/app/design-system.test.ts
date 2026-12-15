@@ -80,14 +80,14 @@ function luminance(hex: string): number {
 }
 
 // AC1
-test.fails("globals.css holds the design tokens", () => {
+test("globals.css holds the design tokens", () => {
   expect(cssColours()).toMatchObject(TOKENS);
   // Each token is also a Tailwind colour, so bg-primary and the like exist.
   for (const name of Object.keys(TOKENS)) expect(css()).toContain(`--color-${name}: var(--${name});`);
   expect(css()).toContain("--radius: 10px;");
 });
 
-test.fails("globals.css has no dark colours", () => {
+test("globals.css has no dark colours", () => {
   expect(css()).toContain("color-scheme: light;");
   expect(css()).not.toMatch(/prefers-color-scheme|light-dark\(|\.dark\s*\{/);
 });
@@ -116,7 +116,7 @@ test.fails("components use token classes only", () => {
 });
 
 // AC6
-test.fails("text and button colours meet 4.5:1", () => {
+test("text and button colours meet 4.5:1", () => {
   const colours = cssColours();
   const ratios = TEXT_ON.flatMap(([text, backgrounds]) =>
     backgrounds.map((background) => ({
