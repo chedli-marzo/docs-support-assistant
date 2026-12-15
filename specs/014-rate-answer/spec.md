@@ -179,6 +179,7 @@ web/lib/feedback.test.ts (new), web/lib/edges.test.ts, web/app/page.test.tsx    
      - `service_role` still can't update `answer` or read `question` (`permission denied for table questions`), and can still insert a question, as `/api/ask` does.
      - `anon` and `authenticated` get `permission denied` for both.
      - It also runs on a plain Postgres, without Supabase's roles.
+   - Result on staging (2026-12-15, the developer): applied. The privilege query printed `anon|f|f|f|f`, `authenticated|f|f|f|f` and `service_role|t|t|f|f` (update `rating`, read `id`, update `answer`, read `question`), the same as in the throwaway run.
    - Commit: `feat(db): let the server save a rating` / `Refs #14`
 
 3. **The route** (AC2, AC3). Files: `web/lib/feedback.ts`, `web/lib/edges.ts`, `web/app/api/feedback/route.ts`, `web/lib/log.ts`, `web/lib/answer.ts`.
