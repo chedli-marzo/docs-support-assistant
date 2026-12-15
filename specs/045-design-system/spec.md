@@ -203,6 +203,10 @@ docs/architecture.md (§10), CLAUDE.md                                          
 3. **The seven components** (AC2, AC5, AC6). Files: `web/components.json`, `web/components/ui/` (seven files), `web/package.json`, `web/pnpm-lock.yaml`.
    - Run shadcn's command, add `class-variance-authority`, pin the three versions, then make the changes in the Interface table.
    - Removes 3 markers: `only the seven chat page components exist`, `components use token classes only`, `text and button fills are never see-through`.
+   - Result (2026-12-15): exactly those three tests started passing. `pnpm test` gives 56 passed and 6 expected fails; lint, type check and `pnpm build` are clean. The lockfile gains 72 packages and no installed version changed; `git diff --patience` shows it, where the plain diff looks like a rewrite.
+   - The files shadcn gave are the ones read for the Interface table, and they differ from them only as it says. Their `dark:` classes stay: they never apply (step 2).
+   - Seen: `radix-ui` accounts for nearly all of the 72, and Button, Badge and Label use only its `Slot` and `Label`. They are shadcn's imports, kept as they are so that later components work.
+   - Seen: pnpm warns that three ESLint plugins don't list ESLint 10 as supported. It comes from `eslint-config-next` (#12), not from this step, and lint works.
    - Commit: `feat(web): add the chat page's shadcn/ui components` / `Refs #45`
 
 4. **Restyle the chat page** (AC2, AC7). Files: `web/app/page.tsx`, `web/app/globals.css`.

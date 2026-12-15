@@ -93,7 +93,7 @@ test("globals.css has no dark colours", () => {
 });
 
 // AC2
-test.fails("only the seven chat page components exist", () => {
+test("only the seven chat page components exist", () => {
   const files = readdirSync(new URL("../components/ui", import.meta.url));
   expect(files.sort()).toEqual([
     "alert.tsx",
@@ -107,7 +107,7 @@ test.fails("only the seven chat page components exist", () => {
 });
 
 // AC5
-test.fails("components use token classes only", () => {
+test("components use token classes only", () => {
   // A raw colour (#2563eb, rgb(…)), or a Tailwind palette class (bg-blue-600, text-white).
   const raw = /#[0-9a-f]{3,8}\b|\b(?:rgb|hsl|oklch|oklab)a?\(/i;
   const palette =
@@ -129,7 +129,7 @@ test("text and button colours meet 4.5:1", () => {
   for (const edge of EDGES) expect(contrast(colours[edge], colours.background)).toBeGreaterThanOrEqual(3);
 });
 
-test.fails("text and button fills are never see-through", () => {
+test("text and button fills are never see-through", () => {
   // bg-primary/90 lets the background through, so its contrast isn't the token's.
   // dark: classes never apply: nothing sets a .dark class.
   const seeThrough = new RegExp(`(?:^|:)(?:text|bg)-(?:${Object.keys(TOKENS).join("|")})/`);
