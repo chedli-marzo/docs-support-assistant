@@ -318,9 +318,41 @@ Not part of this ticket. Raise them when drafting these specs.
 - **#15 to #17:** add `Input` and `Table`, and use the 1152px width. #15 and #16 add Badge's status looks.
 - **Any ticket that adds a component:** adds its name to the test `only the seven chat page components exist`, and checks the copied file's corners, focus classes, see-through fills and imports (`docs/design-system.md`).
 
+## Verification
+
+Checked on 2026-12-15 by /verify-spec, on commit `f16bd07`. The checker ran everything below again: the tests, lint, type check, the build, the browser checks and the comparison of the docs with the code. The build and the browser used a scratch copy of that commit, without an env file, and `/api/ask` was answered inside the browser, so no Gemini quota or database was used. The developer ran nothing for this section.
+
+- **PR:** not opened yet, and the branch isn't on GitHub yet, so there is no CI run.
+- **Tests:** `pnpm vitest run --reporter=verbose` in `web/` gives 63 passed in 5 files: 16 in `page.test.tsx` (9 from spec 012, 7 new), 6 in `design-system.test.ts`. They also pass without an env file. No `test.fails` or `xfail` marker is left. The new tests read files or stub `fetch`, so none reaches Gemini, Supabase or the network. `pnpm lint` and `pnpm typecheck` are clean.
+- **The tests can fail:** 8 deliberate breaks in the scratch copy (no scroll back, a trimmed count, no `maxLength`, a skeleton that stops at `start`, an empty answer card, a lighter hint grey, `text-white`, a faded hover) each made at least one test fail.
+- **Real run:** `pnpm build` passes. The built page was checked in Chrome 159, and the scrolling also in WebKit 27.2, Safari's engine. Not checked: a real phone with its on-screen keyboard open.
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| AC1 | ✅ | `globals.css holds the design tokens` compares all 22 values and their Tailwind colours, and `globals.css has no dark colours` passes. `tailwind_build`: the built CSS holds the 22 tokens and the classes the page uses, such as `bg-primary`, and no palette class. `light_in_dark_mode`: screenshots of the page with an answer, in light and dark mode, are identical byte for byte. |
+| AC2 | ✅ | `only the seven chat page components exist` and `chat page is built from the design system's components` pass. The second finds Label, Textarea, Button, Card, Badge and Alert by `data-slot`; the AC4 test finds Skeleton. `long_source_at_320px`: at 320x568 a long title with a 79-character word wraps inside its card, nothing is cut, and the page is 320px wide. The same holds with a question and an answer of 1,000 characters without a space. |
+| AC3 | ✅ | The three counter tests pass: `0 / 1,000`, then `30 / 1,000` with a trailing space, `1,000 / 1,000` after a paste of 1,200, and `0 / 1,000` after sending. In Chrome, 1,200 characters with line breaks or emoji also stop at `1,000 / 1,000`, the same as the box's length. |
+| AC4 | ✅ | `skeleton shows until the answer's first word` (also after `start` and `text-start`, with no empty card) and `an error replaces the skeleton and leaves no empty answer` pass. In Chrome, the skeleton goes when the first word arrives, and doesn't pulse when the device asks for reduced motion. |
+| AC5 | ✅ | `components use token classes only` passes over every `.tsx` file in `web/app/` and `web/components/` except tests. It refuses hex, `rgb()`, `hsl()`, `oklch()`, palette classes and `text-white`. No file uses a `style=` attribute. |
+| AC6 | ✅ | `text and button colours meet 4.5:1` (16 pairs, plus 3:1 for the ring and input borders) and `text and button fills are never see-through` pass. Measured in Chrome: text is 4.83:1 (the error) or more, and Ask is 5.17:1, 6.70:1 under the pointer. `focus_ring_with_keyboard`: the source links, the question box and Ask show a 2px `#2563eb` ring with a 2px gap, and the conversation shows it inside its edge. The ring is 4.94:1 on the page. |
+| AC7 | ✅ | The 9 tests of spec 012 pass, and `git diff` shows 125 lines added to `page.test.tsx` and none removed. `answer_line_breaks`: the four lines of an answer, the blank one included, show on four lines, 26.4px apart (1.65 x 16px). |
+| AC8 | ✅ | `docs_recorded`: a script compared the 22 values in `docs/design-system.md` and in this spec with `globals.css`, and computed the 16 contrast ratios: no difference. All 18 links in the guide and the ADR open their file and heading. ADR 0014 has the reasons, two alternatives and the consequences, `CLAUDE.md` has "UI rules", and architecture §10 links the ADR as item 14. |
+| AC9 | ❌ | **Holds:** `sending a question scrolls the conversation back to its newest message` passes. `question_box_at_bottom`: the box is at the bottom at 1024x700, 320x568 and 640x320, with an empty, short and long conversation. The newest of 40 streamed lines was in view each time, and 10 more lines moved a scrolled-up view by 0px (the same in WebKit). **Fails:** on a window under 357px high, a question just sent is not fully in view while the skeleton shows. At 640x320 none of it shows: the skeleton's card fills the conversation. It comes into view with the answer's first words. |
+
+**Gaps:**
+
+- **AC9, short windows.** On a window under 357px high, such as many phones held sideways, the asker sends a question and sees only the skeleton until the first word. Step 8's result says a sent question came into view at 640x320 too; this check doesn't confirm it. Closed by Claude, after the developer picks one: make the skeleton shorter on short windows (at 320px high it must lose at least 37px), or keep the page as it is and write the limit into AC9. Then run `question_box_at_bottom` again at 640x320, looking at the question while the skeleton shows.
+- **Not tied to a criterion:** step 8 asks the developer to look at the page, and the spec doesn't record the result for the final version. Closed by the developer: look at it, and say so here.
+
+**Deviations from the plan:**
+
+- **Step 8 changed code.** It was planned as a check only. The developer's decision 12 added AC9, the fixed question box and a 7th test in `page.test.tsx`, so the plan's file list (6 tests there, `page.tsx` in steps 4 to 6) is out of date. The step itself records this.
+- **`@source not` in `globals.css`** (step 2) keeps class names written in tests out of the built CSS. Not planned; the step gives the reason.
+- **Files:** none outside the plan. The 22 changed files are those it names, with this spec and its page.
+
 ## Done when
 
 - [ ] All criteria have passing tests or recorded evidence
-- [ ] Lint and type check pass
+- [x] Lint and type check pass
 - [ ] `/verify-spec` shows no gaps
 - [ ] PR into `develop` with `Closes #45`
