@@ -222,6 +222,7 @@ docs/architecture.md (§10), CLAUDE.md                                          
 5. **The character counter** (AC3). File: `web/app/page.tsx`.
    - It shows the length of the box's text and the existing `MAX_QUESTION`, tied to the box with `aria-describedby`.
    - Removes 3 markers.
+   - Result (2026-12-15): exactly the three counter tests started passing. `pnpm test` gives 60 passed and 2 expected fails; lint, type check and `pnpm build` are clean.
    - Commit: `feat(web): show a character counter under the question box` / `Refs #45`
 
 6. **The skeleton** (AC4). Files: `web/app/page.tsx`, `web/lib/chat.ts`.

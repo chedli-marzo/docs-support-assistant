@@ -299,7 +299,7 @@ test("chat page is built from the design system's components", async () => {
 });
 
 // Spec 045, AC3
-test.fails("counter shows the characters typed out of 1,000", async () => {
+test("counter shows the characters typed out of 1,000", async () => {
   const user = userEvent.setup();
   render(<Home />);
   expect(count()).toBe("0 / 1,000");
@@ -309,7 +309,7 @@ test.fails("counter shows the characters typed out of 1,000", async () => {
   expect(count()).toBe("30 / 1,000");
 });
 
-test.fails("counter stops at 1,000 when a longer text is pasted", async () => {
+test("counter stops at 1,000 when a longer text is pasted", async () => {
   const user = userEvent.setup();
   render(<Home />);
 
@@ -319,7 +319,7 @@ test.fails("counter stops at 1,000 when a longer text is pasted", async () => {
   expect(count()).toBe("1,000 / 1,000");
 });
 
-test.fails("counter goes back to 0 after sending", async () => {
+test("counter goes back to 0 after sending", async () => {
   stubFetch(streamOf(answer(ANSWER)));
   const user = userEvent.setup();
   render(<Home />);

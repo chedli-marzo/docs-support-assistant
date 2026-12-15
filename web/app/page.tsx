@@ -58,13 +58,19 @@ export default function Home() {
           id="question"
           rows={3}
           maxLength={MAX_QUESTION}
+          aria-describedby="question-count"
           value={input}
           onChange={(event) => setInput(event.target.value)}
           onKeyDown={onKeyDown}
         />
-        <Button type="submit" disabled={!canSend} className="self-end">
-          Ask
-        </Button>
+        <div className="flex items-center justify-between gap-4">
+          <p id="question-count" className="text-sm text-muted-foreground">
+            {input.length.toLocaleString("en-US")} / {MAX_QUESTION.toLocaleString("en-US")}
+          </p>
+          <Button type="submit" disabled={!canSend}>
+            Ask
+          </Button>
+        </div>
       </form>
     </main>
   );
