@@ -22,14 +22,14 @@ Use a colour only through its class: `bg-primary`, `text-muted-foreground`, `bor
 | `--muted-foreground` | `#475569` | Hints, counter, timestamps |
 | `--accent` | `#eff6ff` | Hover on ghost buttons, source chips |
 | `--accent-foreground` | `#1e40af` | Text on accent |
-| `--destructive` | `#dc2626` | Errors, thumbs-down count |
+| `--destructive` | `#dc2626` | Errors, thumbs down, thumbs-down count |
 | `--border` | `#e2e8f0` | Card and table borders, skeleton |
 | `--input` | `#64748b` | Input borders |
 | `--ring` | `#2563eb` | Focus ring |
 | `--success`, `--success-bg` | `#166534`, `#dcfce7` | Index run "done", thumbs up |
 | `--warning`, `--warning-bg` | `#92400e`, `#fef3c7` | "I don't know", "try again later" |
 
-Some of these wait for their first screen: the success colours, for example, come into use with #14 to #16.
+Some of these wait for their first screen, such as the secondary colours.
 
 There is one theme, the light one. The page stays light on a device in dark mode.
 
@@ -76,7 +76,7 @@ Answers add `leading-answer`, a line height of 1.65.
 
 | Component | Use it for | What it offers |
 | --- | --- | --- |
-| [Button](../web/components/ui/button.tsx) | Any action | `default` for the main action, `outline`, `ghost`; icon sizes `icon-xs` to `icon-lg` |
+| [Button](../web/components/ui/button.tsx) | Any action | `default` for the main action, `outline`, `ghost` for icon buttons; icon sizes `icon-xs` to `icon-lg` |
 | [Textarea](../web/components/ui/textarea.tsx) | Long text, such as the question box | Grows with its text |
 | [Label](../web/components/ui/label.tsx) | The name of every input | Tied to the input with `htmlFor` |
 | [Card](../web/components/ui/card.tsx) | One answer, or one panel | `CardContent` holds the body |
@@ -85,6 +85,14 @@ Answers add `leading-answer`, a line height of 1.65.
 | [Skeleton](../web/components/ui/skeleton.tsx) | The place of content that is loading | Set its size with classes, and add `sr-only` text that says what is loading |
 
 Every control gets the same focus ring from `globals.css`, so a component needs no focus classes of its own.
+
+### Icons
+
+Icons come from [`lucide-react`](https://lucide.dev/icons/), imported by name: `import { ThumbsUp } from "lucide-react"`. [`web/components/rating.tsx`](../web/components/rating.tsx), the thumbs under an answer, shows how to use them:
+
+- **Size and colour:** Button sets the size, and the icon takes the button's text colour. Give it no colour of its own.
+- **Name:** a button that holds only an icon needs an `aria-label`, such as "Good answer".
+- **On or off:** a button that stays pressed has `aria-pressed`, and its icon is filled with `fill-current`, so the state doesn't depend on colour alone. Thumbs up is `success` on `success-bg`, and thumbs down is `destructive` on `card`.
 
 ### Add a component
 

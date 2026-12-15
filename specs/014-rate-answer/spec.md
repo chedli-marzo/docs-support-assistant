@@ -197,6 +197,13 @@ web/lib/feedback.test.ts (new), web/lib/edges.test.ts, web/app/page.test.tsx    
    - The page keeps the ids of the answers that ended well, from `onFinish`, and shows `Rating` under those only. It takes `question_id` from the message's metadata, as the contract says.
    - The guide gets a short "Icons" part (the package, the sizes, a name for every icon button, filled when pressed), and says that the success colours are in use.
    - Removes the last 9 markers. Expected: 103 passed, and CI's marker search finds nothing.
+   - Result (2026-12-15): `pnpm test` gives 103 passed and no expected fail, and the marker search finds nothing. Lint and type check are clean, and `next build` passes in the scratch copy.
+   - `thumbs_in_browser` (AC6) was run here, on this step's files, rather than at step 5 (2026-12-15, Claude). Chrome 159 on the built page, with both routes answered inside the browser, at 1024x700 and 320x568, gave the same result at both sizes:
+     - **Keyboard:** Tab reaches the thumb, which shows the 2px `rgb(37, 99, 235)` ring. Space rates, and the focus stays on the thumb.
+     - **Screen readers:** the buttons are "Good answer" and "Bad answer", each with its pressed state.
+     - **Look:** not pressed, an outline icon in `rgb(71, 85, 105)`. Pressed, a filled icon: `rgb(22, 101, 52)` on `rgb(220, 252, 231)` for up, also under the pointer, and `rgb(220, 38, 38)` on white for down. Each button is 36px square.
+     - **A failed rating:** the 14px red text shows, and the earlier thumb stays pressed. At 320px the text wraps under the thumbs.
+     - **Width:** the page and the conversation are as wide as the window, so nothing scrolls sideways. No console error.
    - Commit: `feat(web): let the asker rate an answer with thumbs` / `Refs #14`
 
 5. **Check in a browser and on staging** (AC6, AC8). No commit: results go into Verification at step 6.

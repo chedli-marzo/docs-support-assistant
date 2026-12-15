@@ -498,7 +498,7 @@ const ratings = (fetch: ReturnType<typeof stubFetch>) =>
 const saved = () => new Response(null, { status: 204 });
 
 // Spec 014, AC1
-test.fails("thumbs show under a finished answer", async () => {
+test("thumbs show under a finished answer", async () => {
   stubFetch(streamOf(answer(ANSWER)));
   const user = userEvent.setup();
   render(<Home />);
@@ -511,7 +511,7 @@ test.fails("thumbs show under a finished answer", async () => {
   expect(screen.getByText(ANSWER).compareDocumentPosition(up)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 });
 
-test.fails('thumbs show under an "I don\'t know"', async () => {
+test('thumbs show under an "I don\'t know"', async () => {
   const fetch = stubFetch(streamOf(answer(REPLY, [])), saved());
   const user = userEvent.setup();
   render(<Home />);
@@ -523,7 +523,7 @@ test.fails('thumbs show under an "I don\'t know"', async () => {
   expect(ratings(fetch)).toEqual([{ question_id: ID, rating: -1 }]);
 });
 
-test.fails("no thumbs while an answer streams or after it stopped early", async () => {
+test("no thumbs while an answer streams or after it stopped early", async () => {
   const stream = openStream();
   stubFetch(stream.response, streamOf(answer(ANSWER, SOURCES, NEXT_ID)));
   const user = userEvent.setup();
@@ -548,7 +548,7 @@ test.fails("no thumbs while an answer streams or after it stopped early", async 
 });
 
 // Spec 014, AC4
-test.fails("a thumb sends the rating and shows as pressed once saved", async () => {
+test("a thumb sends the rating and shows as pressed once saved", async () => {
   const fetch = stubFetch(streamOf(answer(ANSWER)));
   let save!: (response: Response) => void;
   fetch.mockReturnValueOnce(new Promise((resolve) => (save = resolve)));
@@ -568,7 +568,7 @@ test.fails("a thumb sends the rating and shows as pressed once saved", async () 
   expect(document.activeElement).toBe(up);
 });
 
-test.fails("the other thumb changes the rating", async () => {
+test("the other thumb changes the rating", async () => {
   const fetch = stubFetch(streamOf(answer(ANSWER)), saved(), saved());
   const user = userEvent.setup();
   render(<Home />);
@@ -584,7 +584,7 @@ test.fails("the other thumb changes the rating", async () => {
   ]);
 });
 
-test.fails("a pressed thumb sends nothing", async () => {
+test("a pressed thumb sends nothing", async () => {
   const fetch = stubFetch(streamOf(answer(ANSWER)), saved());
   const user = userEvent.setup();
   render(<Home />);
@@ -597,7 +597,7 @@ test.fails("a pressed thumb sends nothing", async () => {
   expect(ratings(fetch)).toHaveLength(1);
 });
 
-test.fails("clicks are ignored while a rating is being saved", async () => {
+test("clicks are ignored while a rating is being saved", async () => {
   const fetch = stubFetch(streamOf(answer(ANSWER)));
   let save!: (response: Response) => void;
   fetch.mockReturnValueOnce(new Promise((resolve) => (save = resolve)));
@@ -613,7 +613,7 @@ test.fails("clicks are ignored while a rating is being saved", async () => {
   expect(ratings(fetch)).toEqual([{ question_id: ID, rating: 1 }]);
 });
 
-test.fails("each answer keeps its own rating", async () => {
+test("each answer keeps its own rating", async () => {
   const stream = openStream();
   const fetch = stubFetch(streamOf(answer(ANSWER)), stream.response, saved(), saved());
   const user = userEvent.setup();
@@ -641,7 +641,7 @@ test.fails("each answer keeps its own rating", async () => {
 });
 
 // Spec 014, AC5
-test.fails("a failed rating shows an error and keeps the earlier rating", async () => {
+test("a failed rating shows an error and keeps the earlier rating", async () => {
   const fetch = stubFetch(
     streamOf(answer(ANSWER)),
     saved(),
