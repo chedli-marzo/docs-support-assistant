@@ -219,11 +219,50 @@ docs/design-system.md (Alert)                                                   
 
    - Claude records the 20 scores and the threshold here. If an uncovered question's closest page does answer it, the question is replaced and the change noted.
    - A covered question that scores far below the others is looked at before the rule is applied: the rule follows the lowest one, so a single bad question would set the threshold.
+   - Result (2026-12-15, run by the developer): **`threshold_v1` = 0.75.** The index held 2,845 embedded chunks from 234 pages. The groups don't overlap, so the threshold is halfway between 0.7967 and 0.7226 (0.7596), rounded down. None of the 10 covered questions falls below it, and all 10 uncovered ones do.
+
+     | Covered question | Best similarity | Closest page | Expected page's rank |
+     | --- | --- | --- | --- |
+     | How do I retry a failed node? | 0.7987 | `understand-executions/view-all-executions` | not in the top 5 |
+     | How can I get alerted when one of my workflows fails? | 0.8180 | `flow-logic/handle-errors-gracefully` | 1 |
+     | How do I repeat some nodes until every item has been processed? | 0.8054 | `flow-logic/loop` | 1 |
+     | Can I import an npm package in the Code node on my self-hosted n8n? | 0.7967 | `configuration-examples/enable-modules-in-code-node` | 1 |
+     | How do I put the results of two branches back together? | 0.7983 | `flow-logic/split-with-conditionals` | 2 |
+     | How do I copy a workflow from one n8n to another? | 0.8112 | `manage-workflows/n8n-packages` | 2 |
+     | Can I pause a workflow until something happens outside n8n? | 0.8243 | `flow-logic/wait` | 1 |
+     | My n8n Cloud instance shows the wrong time. Where do I change it? | 0.8588 | `configure-cloud/set-your-timezone` | 1 |
+     | How do I get a newer n8n version on Cloud? (spare) | 0.8461 | `use-n8n-cloud/update-your-version` | 1 |
+     | How do I rerun a failed execution with the same data while I edit the workflow? (spare) | 0.8266 | `understand-executions/view-executions-for-a-single-workflow` | 3 |
+
+     | Uncovered question | Best similarity | Closest page |
+     | --- | --- | --- |
+     | What is the capital of Australia? | 0.5688 | `key-concept-glossary` |
+     | How do I make sourdough bread? | 0.5904 | `deploy` |
+     | Who won the 2022 World Cup? | 0.5354 | `use-a-cloud-provider/deploy-to-azure-with-terraform` |
+     | How do I centre a div in CSS? | 0.5638 | `use-a-cloud-provider/deploy-to-digital-ocean` |
+     | What helps with lower back pain? | 0.6014 | `use-environment-variables/database` |
+     | How do I create a Zap in Zapier? | 0.7002 | `build-your-first-workflow` |
+     | Who founded n8n, and when? | 0.7078 | `build` |
+     | How do I deploy a Django app to AWS Lambda? | 0.6506 | `use-a-cloud-provider/deploy-to-aws` |
+     | How do I write a DAG in Apache Airflow? | 0.6443 | `build-your-first-workflow` |
+     | What does an n8n developer earn? | 0.7226 | `deploy-to-aws-with-terraform/deploy-your-first-instance` |
+
+   - Both spares were used: `pin-and-mock-data` and `data-tables` aren't embedded yet.
+   - The retry question's expected page isn't in its top 5, but the closest one has a "Retry failed workflows" section that answers it, so it stays. No closest page was found to answer an uncovered question.
+   - No single odd score sets the threshold: the three lowest covered scores are within 0.002 of each other.
+   - The `0.5` placeholder would have stopped none of the 10 uncovered questions.
+   - Seen: the margins are small, 0.05 to the lowest covered score and 0.03 to the highest uncovered one, from 20 questions on about a fifth of the docs. On #12's first run, the retry question scored 0.7695 with a smaller index. As pages are added, a close but uncovered question may rise above 0.75 and reach Gemini, where the prompt rule takes over.
 
 3. **The migration** (AC8, and AC1's evidence). File: `db/migrations/0003_settings_threshold.sql`.
    - One transaction: `grant select on public.settings to service_role`, where the role exists, then `update public.settings set threshold_v1 = <measured>, updated_at = now() where threshold_v1 = 0.5`. A comment gives the date and the sample size.
    - Claude runs it twice in a throwaway container, as in the check above, with spec 012's `check_012.sql` for AC1 (`similarity_is_one_minus_distance`).
    - The developer applies it to staging, then runs the privilege and value queries. This must come before step 7, or every question gets `500`.
+   - Result in the throwaway container (2026-12-15, Claude), with spec 012's `roles_012.sql`, `0001` and `0002` first:
+     - Two runs, both exit 0. The first printed `UPDATE 1` and the second `UPDATE 0`.
+     - `service_role` went from no access to `select` on `settings`, and still has no `update`. `anon` and `authenticated` get `permission denied for table settings`.
+     - `threshold_v1` went from 0.5 to 0.75, `threshold_v2` stayed 0.5, and `updated_at` moved. Changed by hand to 0.71, it was still 0.71 after a third run.
+     - `similarity_is_one_minus_distance` (AC1): `check_012.sql` passed. Vectors of known cosine 0.95, 0.90, 0.80, 0.70 and 0.60 came back with exactly those similarities.
+     - It also runs on a plain Postgres, without Supabase's roles.
    - Commit: `feat(db): let the server read settings and set the measured threshold` / `Refs #13`
 
 4. **The decision and the prompt rule** (AC2 and AC5, the pure part). File: `web/lib/ask.ts`.
