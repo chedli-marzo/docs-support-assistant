@@ -263,6 +263,7 @@ docs/design-system.md (Alert)                                                   
      - `threshold_v1` went from 0.5 to 0.75, `threshold_v2` stayed 0.5, and `updated_at` moved. Changed by hand to 0.71, it was still 0.71 after a third run.
      - `similarity_is_one_minus_distance` (AC1): `check_012.sql` passed. Vectors of known cosine 0.95, 0.90, 0.80, 0.70 and 0.60 came back with exactly those similarities.
      - It also runs on a plain Postgres, without Supabase's roles.
+   - Staging (2026-12-15): the developer applied it. The output of the privilege and value queries isn't recorded yet.
    - Commit: `feat(db): let the server read settings and set the measured threshold` / `Refs #13`
 
 4. **The decision and the prompt rule** (AC2 and AC5, the pure part). File: `web/lib/ask.ts`.
@@ -270,6 +271,7 @@ docs/design-system.md (Alert)                                                   
    - `isDontKnow(answer)`: the trimmed answer, with straight apostrophes, equals `DONT_KNOW`.
    - The system text gets the Interface's line, built from `DONT_KNOW`, so the two can't drift apart.
    - Removes 3 markers, those in `ask.test.ts`.
+   - Result (2026-12-15): exactly those three tests started passing. `pnpm test` gives 68 passed and 9 expected fails; lint and type check are clean. `isCovered` has no test of its own: the gate's tests cover it in step 5, which first uses it.
    - Commit: `feat(web): tell the model how to say it doesn't know` / `Refs #13`
 
 5. **The gate in the route** (AC1 to AC5). Files: `web/lib/edges.ts`, `web/lib/answer.ts`, `docs/architecture.md`.
