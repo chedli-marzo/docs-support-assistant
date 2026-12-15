@@ -19,7 +19,7 @@ afterEach(() => {
 });
 
 // AC2
-test.fails("saves the rating and returns 204", async () => {
+test("saves the rating and returns 204", async () => {
   for (const rating of [1, -1]) {
     const rate = fakeRate();
     const response = await handleFeedback(post({ question_id: ID, rating }), rate);
@@ -44,7 +44,7 @@ const BAD: [string, unknown][] = [
   ["rating true", { question_id: ID, rating: true }],
 ];
 for (const [name, body] of BAD) {
-  test.fails(`rejects a bad rating with 400 and saves nothing: ${name}`, async () => {
+  test(`rejects a bad rating with 400 and saves nothing: ${name}`, async () => {
     const rate = fakeRate();
     const response = await handleFeedback(post(body), rate);
     expect(response.status).toBe(400);
@@ -53,20 +53,20 @@ for (const [name, body] of BAD) {
   });
 }
 
-test.fails("ignores unknown fields in a rating", async () => {
+test("ignores unknown fields in a rating", async () => {
   const rate = fakeRate();
   const response = await handleFeedback(post({ question_id: ID, rating: 1, answer: "changed" }), rate);
   expect(response.status).toBe(204);
   expect(rate).toHaveBeenCalledExactlyOnceWith({ question_id: ID, rating: 1 });
 });
 
-test.fails("returns 404 when no question has that id", async () => {
+test("returns 404 when no question has that id", async () => {
   const response = await handleFeedback(post({ question_id: ID, rating: 1 }), fakeRate(false));
   expect(response.status).toBe(404);
   expect(await response.json()).toEqual({ error: "This answer wasn't found, so it can't be rated." });
 });
 
-test.fails("returns 500 when the rating can't be saved", async () => {
+test("returns 500 when the rating can't be saved", async () => {
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
   // As edges.ts throws it, with a text that must not get out.
   const denied = Object.assign(new Error(`permission denied ${SECRET}`), { statusCode: 403, code: "42501" });
@@ -79,7 +79,7 @@ test.fails("returns 500 when the rating can't be saved", async () => {
   expect(log).toHaveBeenCalledExactlyOnceWith("feedback: save failed (HTTP 403, 42501)");
 });
 
-test.fails("returns 500 when a setting is missing", async () => {
+test("returns 500 when a setting is missing", async () => {
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://project-ref.supabase.co");
   vi.stubEnv("SUPABASE_SECRET_KEY", "");

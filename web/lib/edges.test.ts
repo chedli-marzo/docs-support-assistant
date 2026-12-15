@@ -136,7 +136,7 @@ test("reads threshold_v1 from settings", async () => {
 });
 
 // Spec 014, AC2 and AC3
-test.fails("writes only the rating, on the question with that id", async () => {
+test("writes only the rating, on the question with that id", async () => {
   // No Gemini variable: a rating doesn't need one.
   const env = { NEXT_PUBLIC_SUPABASE_URL: ENV.NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SECRET_KEY: ENV.SUPABASE_SECRET_KEY };
   const feedback = { question_id: ROW.id, rating: -1 } as const;

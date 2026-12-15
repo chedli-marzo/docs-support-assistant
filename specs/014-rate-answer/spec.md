@@ -187,6 +187,8 @@ web/lib/feedback.test.ts (new), web/lib/edges.test.ts, web/app/page.test.tsx    
    - `rateFromEnv()` updates `rating` where `id` matches and reads the `id` back. No row means `404`. It needs only the two Supabase variables, so a Gemini setting can't break ratings. `edgesFromEnv` shares the code that makes the Supabase client.
    - The failure log moves from `answer.ts` to `lib/log.ts`, so both routes hide secrets with the same code. `/api/ask`'s log lines stay the same, and spec 012's tests check them.
    - Removes 17 markers: 16 in `feedback.test.ts`, 1 in `edges.test.ts`. Expected: 94 passed and 9 expected fails.
+   - Result (2026-12-15): exactly those 17 tests started passing. `pnpm test` gives 94 passed and 9 expected fails; lint and type check are clean. `answer.test.ts` wasn't edited, so `/api/ask`'s log lines are unchanged.
+   - Also tried over HTTP in the scratch copy, on the built app with fake settings: a bad rating gets `400`, an unreachable database and a missing setting get `500`, and no reply or log line holds the key.
    - Commit: `feat(web): add POST /api/feedback` / `Refs #14`
 
 4. **The thumbs** (AC1, AC4, AC5, AC6). Files: `web/components/rating.tsx`, `web/app/page.tsx`, `web/package.json`, `web/pnpm-lock.yaml`, `docs/design-system.md`.
