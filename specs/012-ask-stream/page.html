@@ -177,15 +177,15 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
   <header class="spec-header">
     <div class="spec-eyebrow">
       <span class="spec-id">Spec 012</span>
-      <span class="status-pill status-draft">Spec approved · 2026-12-11</span>
+      <span class="status-pill status-approved">Verified · 2026-12-15</span>
     </div>
     <h1 class="spec-title">Stream an answer to the asker's question, with 1 to 3 links to the docs</h1>
-    <p class="lead">Today the n8n docs sit in staging's database as embedded chunks (#10), but nothing reads them yet: there is no web app and no ask route. This ticket creates <code>web/</code>, a Next.js app with a chat page and <code>POST /api/ask</code>. The route finds the 5 chunks closest to the question and streams Gemini's answer from them, with 1 to 3 links that open the docs at the right heading. Each question is saved to <code>questions</code>, so the asker can rate it (#14) and the admin can review it (#16).</p>
+    <p class="lead">Before this ticket, the n8n docs sat in staging's database as embedded chunks (#10), but nothing read them: there was no web app and no ask route. This ticket created <code>web/</code>, a Next.js app with a chat page and <code>POST /api/ask</code>. The route finds the 5 chunks closest to the question and streams Gemini's answer from them, with 1 to 3 links that open the docs at the right heading. Each answered question is saved to <code>questions</code>, so the asker can rate it (#14) and the admin can review it (#16).</p>
     <div class="meta-strip">
       <span><strong>Ticket:</strong> #12</span>
       <span><strong>Milestone:</strong> M3</span>
       <span><strong>Code:</strong> new <code>web/</code> folder, staging Supabase project</span>
-      <span><strong>Pull request:</strong> not opened yet</span>
+      <span><strong>Pull requests:</strong> #40, #42 and #43, all merged</span>
     </div>
   </header>
 
@@ -213,7 +213,7 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
           <p>One row per answered question: the answer, its links, the best score, the time to the first word, the tokens and the model. Like a librarian noting each question asked.</p>
         </div>
       </div>
-      <p class="staff">Two limits for now. Until #13, every question reaches Gemini, even when the closest chunks are a poor match: the "I don't know" gate comes with #13. And while staging's index fills (until about 2026-12-26), a day's ingest run can use the whole free embedding quota, so questions fail with a <code>502</code> on that day.</p>
+      <p class="staff">Two limits for now. Until #13, every question reaches Gemini, even when the closest chunks are a poor match: the "I don't know" gate comes with #13. And while staging's index fills (until about 2026-12-26), a day's ingest run can use the whole free embedding quota, so questions fail with a <code>502</code> after it. Questions are asked before that day's run (decision 11).</p>
     </div>
     <div class="card">
       <h3 class="card-title">What this ticket touches</h3>
@@ -222,14 +222,15 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
           <thead><tr><th>Name</th><th>What it is</th></tr></thead>
           <tbody>
             <tr><td data-l="Name"><code>web/</code></td><td data-l="What it is">New. The Next.js app, in TypeScript. Its pure logic lives in <code>web/lib/</code>.</td></tr>
-            <tr><td data-l="Name"><code>/</code></td><td data-l="What it is">New. The chat page: a question box, the answer as it streams, and the links.</td></tr>
+            <tr><td data-l="Name"><code>/</code></td><td data-l="What it is">New. The chat page: a question box, the answer as it streams, the links, and any error message.</td></tr>
             <tr><td data-l="Name"><code>POST /api/ask</code></td><td data-l="What it is">New. The route that embeds the question, searches, streams the answer and saves the row. Its shape was fixed in architecture §5 (#7).</td></tr>
             <tr><td data-l="Name"><code>db/migrations/0002_match_chunks.sql</code></td><td data-l="What it is">New. The <code>match_chunks</code> search function, and the rights the server key needs. The publishable key can't call it.</td></tr>
             <tr><td data-l="Name"><code>chunks</code>, <code>documents</code></td><td data-l="What it is">Read. The pieces of docs pages with their vectors, and the page URLs.</td></tr>
             <tr><td data-l="Name"><code>questions</code></td><td data-l="What it is">Written. One row per answered question.</td></tr>
             <tr><td data-l="Name"><code>GEMINI_MODEL</code>, <code>GEMINI_API_KEY</code>, <code>SUPABASE_SECRET_KEY</code>, <code>NEXT_PUBLIC_SUPABASE_URL</code></td><td data-l="What it is">Env variables already in <code>web/.env.example</code> (#4). None is new.</td></tr>
-            <tr><td data-l="Name"><code>.github/workflows/ci.yml</code></td><td data-l="What it is">Gets a <code>web</code> job: lint, type check and tests on every PR that changes <code>web/</code>.</td></tr>
-            <tr><td data-l="Name"><code>CLAUDE.md</code></td><td data-l="What it is">Gets the <code>web/</code> commands and the TypeScript test-first marker.</td></tr>
+            <tr><td data-l="Name"><code>.github/workflows/ci.yml</code></td><td data-l="What it is">Got a <code>web</code> job: lint, type check and tests on every PR that changes <code>web/</code>.</td></tr>
+            <tr><td data-l="Name"><code>CLAUDE.md</code></td><td data-l="What it is">Got the <code>web/</code> commands and the TypeScript test-first marker.</td></tr>
+            <tr><td data-l="Name"><code>docs/architecture.md</code></td><td data-l="What it is">§5 now matches the route: a failed question embedding is a <code>502</code>, and the first part carries <code>messageId</code>.</td></tr>
           </tbody>
         </table>
       </div>
@@ -250,12 +251,12 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
       <div class="card scope-card-in">
         <h3 class="card-title">Done in this ticket</h3>
         <ul>
-          <li>Create <code>web/</code>, a Next.js app with the chat page at <code>/</code>, so an asker has somewhere to type.</li>
+          <li>Create <code>web/</code>, a Next.js app with the chat page at <code>/</code>, so an asker has somewhere to type. Enter sends, and Shift+Enter adds a line.</li>
           <li>Add <code>POST /api/ask</code>: checks the question, embeds it, finds the 5 closest chunks, streams the answer and saves the <code>questions</code> row, so answers come only from the docs.</li>
           <li>Pick 1 to 3 links from those chunks, each pointing to its page and heading, so the asker can check the answer.</li>
           <li>Add <code>db/migrations/0002_match_chunks.sql</code>, so the server can search and save while the public key still can't.</li>
           <li>Add the <code>web</code> CI job and its required check, so every <code>web/</code> PR is linted and tested.</li>
-          <li>Add the <code>web/</code> commands to <code>CLAUDE.md</code>, and update architecture §5 only if the installed AI SDK names its stream parts differently.</li>
+          <li>Add the <code>web/</code> commands to <code>CLAUDE.md</code>, and bring architecture §5 in line with the route. The installed AI SDK kept its part names, so none was renamed.</li>
         </ul>
       </div>
       <div class="card scope-card-out">
@@ -265,7 +266,7 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
           <li>Thumbs up and down: #14.</li>
           <li>The per-visitor limit and its <code>429</code>: #18.</li>
           <li>Deploying to Vercel: #19.</li>
-          <li>The fallback model: a separate ticket the architecture asks for before M3, decision 3.</li>
+          <li>The fallback model: a separate ticket, still to be created, decision 3.</li>
           <li>The admin page: #15 to #17.</li>
           <li>Follow-up questions with context: each question is answered alone, and nothing is kept after a reload.</li>
           <li>FastAPI and MiniLM: v2.</li>
@@ -289,33 +290,48 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
   <section class="spec-page" data-page="2" id="sec-2">
     <div class="section-banner theme-plan"><span class="sec-tag">Section 3</span><h2>What we did, step by step</h2></div>
     <ol class="step-list">
-      <li class="step-card"><span class="step-marker">1</span><div class="card"><h3 class="card-title">The plan comes next</h3><p>Once this spec is approved, <code>/plan-from-spec 12</code> turns it into numbered steps, each tied to a criterion. When the work is done, <code>/spec-page</code> fills this section with what happened. <span class="who">Claude</span></p></div></li>
+      <li class="step-card"><span class="step-marker">0</span><div class="card"><h3 class="card-title">Spec and plan committed</h3><p>The plan was checked first with a trial app outside the repo. It showed that AI SDK 7 still streams the parts architecture §5 had fixed, and adds a <code>messageId</code> to the first one. <span class="who">Claude, then developer</span></p></div></li>
+      <li class="step-card"><span class="step-marker">1</span><div class="card"><h3 class="card-title">An empty web app, with a failing test</h3><p><code>web/</code> was generated with <code>create-next-app</code> 16.5.1 and trimmed. <code>app/page.test.tsx</code> looked for a heading that wasn't there yet. The developer chose pnpm over npm on the way. <span class="who">Claude; developer chose pnpm</span></p></div></li>
+      <li class="step-card"><span class="step-marker">2</span><div class="card"><h3 class="card-title">Checks on every <code>web/</code> change</h3><p>The <code>web</code> job in <code>.github/workflows/ci.yml</code> installs from the lockfile, then runs lint, type check and tests. It refuses a test still marked as "expected to fail". <span class="who">Claude</span></p></div></li>
+      <li class="step-card"><span class="step-marker">3</span><div class="card"><h3 class="card-title">Watching the check refuse a marker</h3><p>#40 was opened with the marker still in, and <code>web</code> failed on it, as it should. <code>next dev</code> had also written its own <code>web/AGENTS.md</code>; <code>next.config.ts</code> now stops that, and the file is gone. <span class="who">Developer opened it; Claude fixed the config</span></p></div></li>
+      <li class="step-card"><span class="step-marker">4</span><div class="card"><h3 class="card-title">First pull request merged</h3><p>The page shows the name "n8n Docs Assistant", and <code>web</code> became a required check on <code>develop</code> and <code>main</code>. #40 was squash-merged. <span class="who">Claude; developer set the rules and merged</span></p></div></li>
+      <li class="step-card"><span class="step-marker">5</span><div class="card"><h3 class="card-title">Failing tests for the route</h3><p>37 tests in <code>ask.test.ts</code>, <code>answer.test.ts</code> and <code>edges.test.ts</code>, marked to fail until the code existed. Gemini and Supabase are replaced by fakes. <span class="who">Claude</span></p></div></li>
+      <li class="step-card"><span class="step-marker">6</span><div class="card"><h3 class="card-title">The search function</h3><p><code>0002_match_chunks.sql</code> was tried twice in a throwaway database, then applied to staging on 2026-12-13. There, only the server's role can call <code>match_chunks</code>. <span class="who">Claude wrote and tried it; developer applied it</span></p></div></li>
+      <li class="step-card"><span class="step-marker">7</span><div class="card"><h3 class="card-title">The pure logic</h3><p><code>web/lib/ask.ts</code> checks the question, picks the links and builds the prompt. It calls nothing outside itself. <span class="who">Claude</span></p></div></li>
+      <li class="step-card"><span class="step-marker">8</span><div class="card"><h3 class="card-title">The connections</h3><p><code>web/lib/edges.ts</code> talks to Gemini and Supabase, with the keys read from the server's settings. <span class="who">Claude</span></p></div></li>
+      <li class="step-card"><span class="step-marker">9</span><div class="card"><h3 class="card-title">The route</h3><p><code>web/lib/answer.ts</code> and <code>app/api/ask/route.ts</code> put it together: embed, search, stream, save. The last part, <code>finish</code>, is sent only once the row is saved. <span class="who">Claude</span></p></div></li>
+      <li class="step-card"><span class="step-marker">10</span><div class="card"><h3 class="card-title">Six tries against staging</h3><p>Two stopped on settings in <code>web/.env.local</code>, and two on the embedding call. The log didn't say why, so it now gives the HTTP status and a short code: it was the used-up daily quota. The 5th try answered, but cited <code>[1]</code>. After one more prompt line, the 6th was clean. <span class="who">Developer ran them; Claude made the fixes</span></p></div></li>
+      <li class="step-card"><span class="step-marker">11</span><div class="card"><h3 class="card-title">Architecture updated, second pull request merged</h3><p>§5 of <code>docs/architecture.md</code> got the <code>502</code> wording, <code>messageId</code> and the link title as really sent. #42 was squash-merged. <span class="who">Claude wrote it; developer merged</span></p></div></li>
+      <li class="step-card"><span class="step-marker">12</span><div class="card"><h3 class="card-title">Failing tests for the page</h3><p>6 tests in <code>app/page.test.tsx</code>, fed a fake stream part by part, so they can check the page while an answer is still arriving. <span class="who">Claude</span></p></div></li>
+      <li class="step-card"><span class="step-marker">13</span><div class="card"><h3 class="card-title">The chat page</h3><p><code>app/page.tsx</code> and <code>web/lib/chat.ts</code>: the question box, the growing answer, the links and the errors. Links open in a new tab, because leaving the page would lose the answer. <span class="who">Claude</span></p></div></li>
+      <li class="step-card"><span class="step-marker">14</span><div class="card"><h3 class="card-title">Three real questions in the browser</h3><p>All three answers streamed in, each with the expected page as its first link. Two questions had been saved with blank lines at the end, so the page now trims them, and Enter sends. <span class="who">Developer asked; Claude made the change</span></p></div></li>
+      <li class="step-card"><span class="step-marker">15</span><div class="card"><h3 class="card-title">Verification and third pull request</h3><p><code>/verify-spec 12</code> found all 12 criteria met, and #43 was squash-merged, which closed the ticket. This page was finished afterwards, in a pull request of its own. <span class="who">Claude verified; developer merged</span></p></div></li>
     </ol>
   </section>
 
   <section class="spec-page" data-page="3" id="sec-3">
     <div class="section-banner theme-criteria"><span class="sec-tag">Section 4</span><h2>How we checked it</h2></div>
     <div class="card">
-      <div class="tally"><b>0 of 12</b><span>checks passed</span></div>
-      <div class="bar"><i style="width:0%"></i></div>
-      <p>The route and the page are tested with Vitest, with fakes in place of Gemini and Supabase, so no test uses the free quota. The search function, the CI job and a real run against staging are checked with evidence, recorded in the spec.</p>
+      <div class="tally"><b>12 of 12</b><span>checks passed</span></div>
+      <div class="bar"><i style="width:100%"></i></div>
+      <p>50 tests cover the route and the page, with fakes in place of Gemini and Supabase, so no test uses the free quota. The search function, the CI job and the real questions were checked with evidence, recorded in the spec. The staging results come from the developer's runs and weren't repeated at verification.</p>
     </div>
     <div class="table-wrap">
       <table class="stack">
         <thead><tr><th>What we wanted</th><th>How we proved it</th><th>Result</th></tr></thead>
         <tbody>
-          <tr><td data-l="What we wanted"><span class="ac">AC1</span> The page sends the question and shows the answer growing as it streams. Send is off while it streams and for a blank question.</td><td data-l="How we proved it">Planned: <code>chat page streams the answer as it arrives</code>, <code>chat page sends only the question</code>, <code>send is disabled while streaming and for a blank question</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC2</span> The page shows 1 to 3 links to the right headings, none when there are none, and any error message.</td><td data-l="How we proved it">Planned: <code>chat page shows each source as a link to its heading</code>, <code>chat page shows no sources list without sources</code>, <code>chat page shows the error and lets the asker retry</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC3</span> The question is embedded once, as a search query at 768 numbers, and the 5 closest chunks are fetched.</td><td data-l="How we proved it">Planned: <code>embeds the question as a search query at 768 dimensions</code>, <code>searches for the 5 closest chunks</code>, <code>answers from fewer than 5 chunks</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC4</span> Gemini gets only those chunks and the question, and is told to answer only from them.</td><td data-l="How we proved it">Planned: <code>prompt holds only the retrieved chunks, best first, and the question</code>, <code>prompt tells the model to answer only from the chunks</code>, <code>calls the model named by GEMINI_MODEL once</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC5</span> The stream has the shape architecture §5 fixed: <code>question_id</code> first, then the text, the links and <code>finish</code>.</td><td data-l="How we proved it">Planned: <code>streams start with question_id, then text, sources and finish</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC6</span> The links are the best chunks' headings, without repeats, at most 3, and none when no chunk was found.</td><td data-l="How we proved it">Planned: <code>picks up to 3 distinct heading links, best first</code>, <code>links to the page top when a chunk has no anchor</code>, <code>takes the source title from the chunk's first line</code>, <code>streams no source when no chunk is found</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC7</span> Each answered question is saved with its answer, links, best score, time to first word, tokens and model, before the stream ends.</td><td data-l="How we proved it">Planned: <code>saves the question with answer, sources, score, latency, tokens and model</code>, <code>saves the row before finish</code>, <code>saves a null best score when no chunk is found</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC8</span> A bad request gets a <code>400</code>, and nothing is embedded, asked or saved.</td><td data-l="How we proved it">Planned: <code>rejects a bad body with 400 and calls nothing</code>, <code>accepts 1,000 characters and ignores unknown fields</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC9</span> Failures give a <code>502</code>, a <code>500</code> or an error part, save no row and leak no secret.</td><td data-l="How we proved it">Planned: <code>returns 502 when the embedding fails</code>, <code>returns 500 when the search fails</code>, <code>returns 502 when the model fails before its first text</code>, <code>ends with an error part when the model stops mid-answer</code>, <code>saves no row when a request fails</code>, <code>error bodies and logs hold no secret</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC10</span> <code>match_chunks</code> returns the 5 closest embedded chunks, only the server key can call it, and the migration can run twice.</td><td data-l="How we proved it">Planned: <code>match_chunks_returns_top_5</code>. Two runs in a throwaway database with known vectors, then the privilege checks again on staging.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC11</span> Every PR that changes <code>web/</code> runs lint, type check and tests, and the check is required.</td><td data-l="How we proved it">Planned: <code>web_job_runs_on_web_changes</code>. The first PR's CI runs and the rulesets' required checks.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC12</span> Three real questions against staging stream answers whose links open the right headings, and each is saved.</td><td data-l="How we proved it">Planned: <code>real_questions_on_staging</code>. Run by hand on a day the embedding quota is free, using 3 of Flash's 20 daily answers.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC1</span> The page sends the question and shows the answer growing as it streams. Send is off while it streams and for a blank question. Enter sends, and blank space around the question is removed.</td><td data-l="How we proved it">5 tests pass, including <code>chat page streams the answer as it arrives</code>, which sees the first words while the stream is still open. Six deliberate breaks in a copy of the page each made at least one page test fail.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC2</span> The page shows 1 to 3 links to the right headings, none when there are none, and any error message.</td><td data-l="How we proved it">3 tests pass, such as <code>chat page shows the error and lets the asker retry</code>. Two failed tries on the real page also showed the right messages.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC3</span> The question is embedded once, as a search query at 768 numbers, and the 5 closest chunks are fetched.</td><td data-l="How we proved it">4 tests pass, such as <code>embeds the question as a search query at 768 dimensions</code> and <code>answers from fewer than 5 chunks</code>.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC4</span> Gemini gets only those chunks and the question, and is told to answer only from them and not to cite their numbers.</td><td data-l="How we proved it">5 tests pass, one of them on the exact prompt text. A throwaway test also showed that the first words reach the asker while Gemini is still answering.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC5</span> The stream has the shape architecture §5 fixed: <code>question_id</code> first, then the text, the links and <code>finish</code>.</td><td data-l="How we proved it"><code>streams start with question_id, then text, sources and finish</code> passes: the exact parts, in their exact order.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC6</span> The links are the best chunks' headings, without repeats, at most 3, and none when no chunk was found.</td><td data-l="How we proved it">4 tests pass, such as <code>picks up to 3 distinct heading links, best first</code> and <code>streams no source when no chunk is found</code>.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC7</span> Each answered question is saved with its answer, links, best score, time to first word, tokens and model, before the stream ends.</td><td data-l="How we proved it">4 tests pass, such as <code>saves the row before finish</code>. On staging, a saved row matched its stream in full.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC8</span> A bad request gets a <code>400</code>, and nothing is embedded, asked or saved.</td><td data-l="How we proved it"><code>rejects a bad body with 400 and calls nothing</code> passes for 6 kinds of bad request, and <code>accepts 1,000 characters and ignores unknown fields</code> passes.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC9</span> Failures give a <code>502</code>, a <code>500</code> or an error part, save no row and leak no secret.</td><td data-l="How we proved it">7 tests cover each kind of failure, such as <code>saves no row when a request fails</code> and <code>error bodies and logs hold no secret</code>. All pass.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC10</span> <code>match_chunks</code> returns the 5 closest embedded chunks, only the server key can call it, and the migration can run twice.</td><td data-l="How we proved it">Run again at verification in a throwaway database: the right 5 chunks in the right order, and the migration ran twice. The access checks gave the same answer on staging.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC11</span> Every PR that changes <code>web/</code> runs lint, type check and tests, and the check is required.</td><td data-l="How we proved it">The job failed on a leftover marker, passed on #40, #42 and #43, and was skipped on #41, which changed only documents. It is required on <code>develop</code> and <code>main</code>.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC12</span> Three real questions against staging stream answers whose links open the right headings, and each is saved.</td><td data-l="How we proved it">3 questions on 2026-12-15: each answer streamed in, with the expected page first and a saved row. All 9 links open, and their 6 headings exist. The answers came from <code>gemini-3.1-flash-lite</code>.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
         </tbody>
       </table>
     </div>
@@ -323,27 +339,38 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
 
   <section class="spec-page" data-page="4" id="sec-4">
     <div class="section-banner theme-decisions"><span class="sec-tag">Section 5</span><h2>Surprises and decisions</h2></div>
-    <div class="card">
-      <h3 class="card-title">Decided on 2026-12-11</h3>
-      <ol>
-        <li><strong>One ticket, three pull requests,</strong> as #10 was done: first the empty app and its CI job, then the route, then the page. The whole is 3 to 4 days of work, too much to review at once.</li>
-        <li><strong>The "I don't know" check is #13's.</strong> Until then every question reaches Gemini.</li>
-        <li><strong>No fallback model here.</strong> The route calls only <code>GEMINI_MODEL</code>, and a separate ticket, still to be created, adds the fallback. Flash allows only 20 answers a day, so it matters before the deploy.</li>
-        <li><strong>Links come from the closest chunks,</strong> picked before Gemini answers, which keeps them simple to test. The M4 eval can show whether letting Gemini name its chunks is worth it.</li>
-        <li><strong>Failed requests save no row,</strong> so the table holds only finished answers. A failed embedding returns <code>502</code>, which adds a few words to architecture §5.</li>
-        <li><strong>The TypeScript test-first marker is Vitest's <code>test.fails</code>,</strong> the twin of Python's <code>xfail(strict=True)</code>, refused by CI like xfail.</li>
-      </ol>
+    <div class="callout callout-warn">
+      <span class="callout-title">The surprise: the first real answer cited <code>[1]</code></span>
+      <p>The chunks are numbered in the prompt, and Gemini copied a number into its answer without being asked. That <code>[1]</code> happened to match the first link. But 5 chunks are sent and at most 3 links are shown, so a <code>[4]</code> would have pointed at nothing, and a <code>[3]</code> could have pointed at the wrong link. No test with a fake model could show this. The prompt now tells Gemini not to mention the numbers. The next answer had none. One answer can't prove it always works, so the M4 eval will measure it over many.</p>
     </div>
     <div class="card">
-      <h3 class="card-title">Open questions</h3>
-      <p>None.</p>
+      <h3 class="card-title">Decisions made from 2026-12-11 to 2026-12-15</h3>
+      <ol>
+        <li><strong>One ticket, three pull requests,</strong> as #10 was done: the empty app and its CI job, then the route, then the page. (2026-12-11)</li>
+        <li><strong>The "I don't know" check is #13's.</strong> Until then, every question reaches Gemini. (2026-12-11)</li>
+        <li><strong>No fallback model here.</strong> The route calls only <code>GEMINI_MODEL</code>. Flash allows only 20 answers a day, so the fallback needs its own ticket before the deploy. (2026-12-11)</li>
+        <li><strong>Links come from the closest chunks,</strong> picked before Gemini answers, which keeps them simple to test. (2026-12-11)</li>
+        <li><strong>Failed requests save no row,</strong> so the table holds only finished answers, and a failed embedding returns <code>502</code>. (2026-12-11)</li>
+        <li><strong>The TypeScript test-first marker is Vitest's <code>test.fails</code>,</strong> the twin of Python's <code>xfail(strict=True)</code>, and CI refuses both. (2026-12-11)</li>
+        <li><strong>The stream's <code>messageId</code> is the <code>question_id</code>,</strong> because AI SDK 7 sends a message id anyway, so one id does both jobs. (2026-12-11)</li>
+        <li><strong>Two small additions were accepted:</strong> screen readers announce the answer as it arrives, and two more failure cases have tests. (2026-12-11)</li>
+        <li><strong>Node 24,</strong> because the test tools need it. CI uses the latest; the developer's computer still has 24.13. (2026-12-11)</li>
+        <li><strong>pnpm, not npm,</strong> with its version pinned in <code>web/package.json</code>. (2026-12-11)</li>
+        <li><strong>Question tests run before that day's ingest run,</strong> because both share the same free embedding quota until the index is full. (2026-12-13)</li>
+        <li><strong>Enter sends, and the page trims the question.</strong> Two real questions had been saved with blank lines at the end. (2026-12-15)</li>
+      </ol>
     </div>
   </section>
 
   <section class="spec-page" data-page="5" id="sec-5">
     <div class="section-banner theme-next"><span class="sec-tag">Section 6</span><h2>What comes next</h2></div>
     <div class="grid-2">
-      <div class="card"><h3 class="card-title">After this spec</h3><p><code>/plan-from-spec 12</code> plans the work, step by step. Of the three pull requests, the first two say <code>Refs #12</code> and the last one closes the ticket. The chat goes live with the M3 release, once #13, #14, #18 and #19 are in.</p></div>
+      <div class="card"><h3 class="card-title">After this ticket</h3><ul>
+        <li><strong>Not online yet:</strong> the chat runs on the developer's computer, against staging. It goes live with the M3 release, once #13, #14, #18 and #19 are in.</li>
+        <li><strong>To create:</strong> the developer opens the ticket for the fallback model, before #19. The real questions were answered by <code>gemini-3.1-flash-lite</code>, and no recorded run shows the planned <code>gemini-3.8-flash</code> answering through this route.</li>
+        <li><strong>To measure again after #19:</strong> the time to the first word. The goal is under 3 seconds for 95% of questions, and two of the recorded local runs took 3.1 and 3.5 seconds.</li>
+        <li><strong>Seen, not changed here:</strong> an answer can hold Markdown, such as backticks, and the page shows it as plain text.</li>
+      </ul></div>
       <div class="card"><h3 class="card-title">For later tickets</h3><ul>
         <li><strong>#13:</strong> put the threshold check between the search and the model call; "I don't know" sends its reply with no link, and saves the row without model or tokens.</li>
         <li><strong>#14:</strong> take <code>question_id</code> from the first part; a row exists once <code>finish</code> has arrived.</li>
