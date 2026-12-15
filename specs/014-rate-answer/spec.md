@@ -220,6 +220,8 @@ web/lib/feedback.test.ts (new), web/lib/edges.test.ts, web/app/page.test.tsx    
      | How do I copy a workflow from one n8n to another? | -1 | 3 | `gemini-3.1-flash-lite` |
      | What is the capital of Australia? | -1 | 0 | null |
 
+     The developer confirmed that the first answer was rated up before it was rated down, and that each thumb showed as pressed. So the second rating replaced the first.
+
    - **Added on 2026-12-15, after the staging check** (decision 7): `cursor-pointer` on Button, in `web/components/ui/button.tsx`, and a note in the design guide. Tailwind v4 leaves buttons with the arrow cursor.
      - Result (2026-12-15, Claude): in Chrome 159, the cursor is now a hand over Ask and over both thumbs. A disabled Ask (empty question box) keeps the arrow. The hover colours are unchanged. `pnpm test` gives 103 passed; lint and type check are clean.
      - Commit: `feat(web): show the hand cursor over buttons` / `Refs #14`
@@ -272,10 +274,43 @@ Not part of this ticket. Raise them when drafting these specs.
 - **#19:** `0004_rate_questions.sql` must be applied to the database production uses before the new route is deployed.
 - **v2:** FastAPI's `/v1/feedback` needs the same checks and statuses, so `/api/feedback` can pass its response through.
 
+## Verification
+
+Checked on 2026-12-15 by /verify-spec, on `6616714`. Claude ran the tests, the lint, the type check, the marker search, the migration in a throwaway container, the built route against a throwaway database, the page in a browser and 26 deliberate breaks in a scratch copy. The developer ran what needs staging: applying `0004` with its privilege query (step 2) and `rate_on_staging` (step 5). Those results are taken from the plan's notes and weren't rerun.
+
+- **PR:** not opened yet, and the branch isn't on GitHub yet, so there is no CI run.
+- **Files:** `git diff --stat develop...HEAD` lists 18 files: the 14 the Plan names, this spec and its page, `web/components/ui/button.tsx` (decision 7) and `.claude/skills/spec/SKILL.md` (step 6).
+- **Tests:** `vitest run --reporter=verbose` in `web/` gives 103 passed: 8 in `ask.test.ts`, 8 in `edges.test.ts`, 16 in `feedback.test.ts`, 37 in `answer.test.ts`, 28 in `page.test.tsx` and 6 in `design-system.test.ts`. No `fails`, `skip`, `only` or `todo` is left. `pnpm lint` and `pnpm typecheck` are clean, and `next build` passes in a copy without an env file. `api/` and `ingest/` aren't touched.
+- **No real I/O in tests:** the new tests use a fake `Rate`, a fake `fetch` under the real Supabase client, and a stubbed `fetch` on the page.
+- **The tests catch breakage:** each of the 26 breaks made at least one test fail. Among them: any number accepted as a rating, another column changed, the other rows rated, an unknown id answered with `204`, the database's text in the body, thumbs while streaming or on a stopped answer, no thumbs under an "I don't know", and a thumb pressed before the rating is saved.
+- **Route against a real database:** the built app with the real Supabase client, PostgREST and Postgres with `0001` to `0004`, all in throwaway containers, called with `curl`. Results are under AC2 and AC3.
+- **Real run:** `rate_on_staging`, by the developer. Results are under AC8.
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| AC1 | ✅ | `thumbs show under a finished answer` (both there, neither pressed, after the answer's text), `thumbs show under an "I don't know"` and `no thumbs while an answer streams or after it stopped early` (none once the text and sources are there but `finish` isn't, none after the `error` part, and still only one pair after the next question) pass. |
+| AC2 | ✅ | `saves the rating and returns 204` (`1` and `-1`, empty body) and `writes only the rating, on the question with that id` (one `PATCH` on `id=eq.<id>` whose body is only `rating`, reading back only `id`) pass. **Against a real database:** `1` then `-1` on one question gave `204` twice, and its rating went from null to `1` to `-1`. A hash of its other main columns didn't change, and the other row kept a null rating. |
+| AC3 | ✅ | `rejects a bad rating with 400 and saves nothing` (11 cases, the exact body, no save), `ignores unknown fields in a rating`, `returns 404 when no question has that id`, `returns 500 when the rating can't be saved` and `returns 500 when a setting is missing` (the exact body and log line) pass. **Over HTTP:** 13 bad bodies got `400`, and an unknown id got `404`. An unreachable database, a missing key and a refused update got `500`. They logged `feedback: save failed (HTTP 0)`, `feedback: SUPABASE_SECRET_KEY is not set` and `feedback: save failed (HTTP 403, 42501)`: no key and no database text. |
+| AC4 | ✅ | `a thumb sends the rating and shows as pressed once saved`, `the other thumb changes the rating`, `a pressed thumb sends nothing`, `clicks are ignored while a rating is being saved` and `each answer keeps its own rating` (the first one rated while the second streams) pass. Each checks the exact requests sent. |
+| AC5 | ✅ | `a failed rating shows an error and keeps the earlier rating` passes: a `500`, then no network, then a retry that works. The text goes away, and the question box still works. |
+| AC6 | ✅ | `components use token classes only` and `text and button colours meet 4.5:1` pass, and the second covers every pair in the Look table. **`thumbs_in_browser`, rerun today** on the built page in Chrome 159 at 1024x700 and 320x568, with `/api/ask` stubbed and the ratings saved by the real route: Tab reaches each thumb, with a 2px `rgb(37, 99, 235)` ring. Space and Enter rate, and the focus stays. Screen readers get "Good answer" and "Bad answer" with their pressed state. Pressed thumbs are filled: `rgb(22, 101, 52)` on `rgb(220, 252, 231)` for up, `rgb(220, 38, 38)` on white for down, also under the pointer. At 320px the error text wraps under the thumbs, and the page and the conversation are 320px wide. No console error. |
+| AC7 | ✅ | **`migration_0004_twice`, rerun today** in `pgvector/pgvector:0.8.2-pg17` with Supabase's three roles, after `0001` to `0003`: two runs, both exit 0. `service_role` goes from neither privilege to both, sets a rating by id, and gets no row for an unknown id. It gets `permission denied` when it updates `answer`, reads `question` or deletes, and it can still insert a question. `anon` and `authenticated` get `permission denied` for all of it. It also runs on a Postgres without these roles. **Staging** (the developer, step 2): the same privileges. |
+| AC8 | ✅ | **`rate_on_staging`** (the developer, step 5, 2026-12-15): the n8n question was rated up, then down, and its row holds `-1`. The "I don't know" was rated down, and its row holds `-1`, with no source and a null `model`. An unknown id got `404`. |
+
+**Gaps:** None.
+
+**Deviations from the plan:**
+
+- **`cursor-pointer` on Button** (`web/components/ui/button.tsx`), with a note in the design guide. The developer asked for it after the staging check (decision 7). Seen in Chrome today: a hand over the thumbs, and a disabled Ask takes no pointer events, so it keeps the arrow.
+- **One test beyond the test plan:** `returns 500 when a setting is missing` (listed in step 1).
+- **The results of steps 4 and 5 were written under those steps,** not kept for this section, and `thumbs_in_browser` first ran at step 4.
+- **The branch also changes the `/spec` skill,** which isn't part of this ticket. Step 6 says to mention it in the PR.
+- **The first three commits (`52c8db3`, `c676fd6`, `578c20b`) have no `Refs #14` line.** The squash commit takes the PR description, so `develop` still gets `Closes #14`.
+
 ## Done when
 
-- [ ] All criteria have passing tests or recorded evidence
-- [ ] Lint and type check pass
-- [ ] `docs/design-system.md` is updated
-- [ ] `/verify-spec` shows no gaps
+- [x] All criteria have passing tests or recorded evidence
+- [x] Lint and type check pass
+- [x] `docs/design-system.md` is updated
+- [x] `/verify-spec` shows no gaps
 - [ ] PR into `develop` with `Closes #14`
