@@ -373,3 +373,20 @@ test("an error replaces the skeleton and leaves no empty answer", async () => {
   expect(screen.queryByText(LOADING)).toBeNull();
   expect(slot("card")).toBeNull();
 });
+
+// Spec 045, AC9. jsdom has no layout, so the box's place at the bottom is checked in a browser.
+test("sending a question scrolls the conversation back to its newest message", async () => {
+  stubFetch(streamOf(answer(ANSWER)));
+  const user = userEvent.setup();
+  render(<Home />);
+  const conversation = screen.getByRole("region", { name: "Conversation" });
+  // The area is laid out from its bottom up: 0 is the newest message, and older ones are below 0.
+  conversation.scrollTop = -400;
+
+  await user.type(box(), QUESTION);
+  expect(conversation.scrollTop).toBe(-400);
+  await user.click(button());
+  expect(conversation.scrollTop).toBe(0);
+  expect(conversation.contains(await screen.findByText(ANSWER))).toBe(true);
+  expect(conversation.contains(box())).toBe(false);
+});

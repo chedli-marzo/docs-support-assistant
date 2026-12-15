@@ -24,7 +24,7 @@ Give `web/` one set of colours, type, spacing and components, built on Tailwind 
 
 - Tailwind CSS v4 and shadcn/ui set up in `web/`, with the design tokens in `web/app/globals.css`.
 - The seven components the chat page uses, in `web/components/ui/`: Button, Textarea, Label, Card, Badge, Alert, Skeleton.
-- The chat page restyled with them, at the same URL and with the same behaviour, plus two new things: a character counter, and a skeleton until the answer's first word.
+- The chat page restyled with them, at the same URL and with the same behaviour, plus three new things: a character counter, a skeleton until the answer's first word, and a question box that stays at the bottom of the window (decision 12).
 - Light theme only. Today the page follows the device's dark mode (`color-scheme: light dark`); that goes away.
 - `docs/design-system.md`, ADR 0014 for Tailwind and shadcn/ui, and the UI rules in `CLAUDE.md`.
 - Architecture §10 lists ADR 0014, as it does every other ADR (added).
@@ -95,6 +95,11 @@ The focus ring is the full `--ring` colour, not shadcn's 50%, with a 2px gap so 
 
 - **Counter:** under the question box, `<count> / 1,000`, for example `29 / 1,000`. It counts the box's content the way the browser's `maxLength` does, spaces included, so it reads `1,000 / 1,000` exactly when the box is full. It goes back to `0 / 1,000` when the question is sent. Screen readers get it as the box's description, not as an announcement on every key.
 - **Skeleton:** shown in the answer's place from the moment the question is sent until the first non-empty answer text, including while only the stream's `start` part has arrived. It is named "Loading the answer" for screen readers. An error removes it.
+- **Question box:** always at the bottom of the window, under a thin line, also when the page is empty. The conversation, with the page title, scrolls above it (decision 12).
+  - A growing answer stays in view. An asker who scrolls up keeps their place, and sending a question brings them back to the newest message.
+  - The box grows with its text up to 160px, then scrolls inside, so a long question can't push the conversation off the screen. An error shows just above the box.
+  - The conversation can be scrolled with the keyboard: it takes the focus, and is named "Conversation".
+  - On a window under 320px high, such as a phone at high zoom, the page itself scrolls instead, so the conversation keeps some room.
 - **Unchanged:** sending, trimming, Enter and Shift+Enter, streaming, source links in a new tab, and error texts, as in spec 012.
 
 ## Data changes
@@ -116,6 +121,8 @@ None: no table, migration, setting or env variable.
 - **AC7:** Given the 9 tests in `web/app/page.test.tsx`, when the page is restyled, then they pass without being edited. An answer's line breaks still show (added).
 - **AC8:** Given the repo, then `docs/design-system.md` lists the tokens, type, spacing, shape and components with their use; ADR 0014 records why Tailwind and shadcn/ui were chosen, with the alternatives and the consequences; `CLAUDE.md` has the UI rules; and architecture §10 links the ADR (added).
 
+- **AC9:** Given the chat page, whatever the length of the conversation, then the question box is at the bottom of the window, and the conversation scrolls above it. Given an answer that streams in, then its newest line stays in view, unless the asker has scrolled up. When a question is sent, then it is in view (added on 2026-12-15, at plan step 8, decision 12).
+
 ## Test plan
 
 Page tests use Vitest, Testing Library and jsdom, with `fetch` stubbed as in spec 012. jsdom doesn't apply stylesheets, so the token tests read `globals.css` and the `.tsx` files as text, and what only a browser can show is checked there, with `/api/ask` stubbed so no Gemini quota is used. Evidence is recorded in Verification.
@@ -130,6 +137,7 @@ Page tests use Vitest, Testing Library and jsdom, with `fetch` stubbed as in spe
 | AC6 | `text and button colours meet 4.5:1` (computed from `globals.css`); `text and button fills are never see-through` (no `/90` on them). Evidence: `focus_ring_with_keyboard` |
 | AC7 | The 9 existing tests, unedited. Evidence: `answer_line_breaks` |
 | AC8 | Evidence: `docs_recorded`. Each value in `docs/design-system.md` is compared with `globals.css`, and the links are opened. |
+| AC9 | `sending a question scrolls the conversation back to its newest message`. Evidence: `question_box_at_bottom` (in a browser, with an answer that streams in piece by piece) |
 
 ## Plan
 
@@ -241,10 +249,22 @@ docs/architecture.md (§10), CLAUDE.md                                          
    - Added in this step: the 320px rule of AC2 is written as a rule for every page, in the guide and in `CLAUDE.md`; `CLAUDE.md`'s repo layout names the design system; and the guide has an "Add a component" list, from what step 3 had to edit.
    - Commit: `docs(web): add the design system guide, ADR 0014 and the UI rules` / `Refs #45`
 
-8. **Check in a browser** (AC1, AC2, AC6, AC7). No commit: it changes no file, and the results go into Verification at step 9.
+8. **Check in a browser** (AC1, AC2, AC6, AC7, AC9). The check itself changes no file; the change below has its own commit.
    - Claude runs `pnpm build`, looks for the token classes in the built CSS, starts the app, and opens it in Chrome with `/api/ask` answered inside the browser. No Gemini quota or database is used. The script stays outside the repo.
    - Evidence: `tailwind_build`, `light_in_dark_mode`, `long_source_at_320px`, `focus_ring_with_keyboard`, `answer_line_breaks`.
    - The developer looks at the page too: whether it looks right is their call.
+   - Result (2026-12-15), in Chrome 159, all as planned:
+     - `tailwind_build`: the 18 colour classes the page and components use are in the built CSS, and no palette or see-through class is.
+     - `light_in_dark_mode`: the page is pixel for pixel the same in both modes.
+     - `long_source_at_320px`: the title wraps and nothing is cut. No sideways scroll, also with 1,000 characters without a space.
+     - `focus_ring_with_keyboard`: every control gets 2px `#2563eb` with a 2px gap. Text contrast as shown is 4.83:1 or more, and Ask is `#1d4ed8` under the pointer.
+     - `answer_line_breaks`: the four lines show, the blank one included.
+     - Also: the skeleton pulses, and doesn't when the device asks for reduced motion.
+   - Change (decided by the developer on 2026-12-15, decision 12, AC9): the question box stays at the bottom of the window. Files: `web/app/page.tsx`, `web/app/page.test.tsx`.
+     - Test first: `sending a question scrolls the conversation back to its newest message` failed before the change and passes after it. `pnpm test` gives 63 passed; lint, type check and `pnpm build` are clean, and the 9 existing tests are still unedited.
+     - `question_box_at_bottom`, with an answer fed piece by piece: the box is at the bottom on an empty page, with a short and a long conversation, at 1024x700, 320x568 and 640x320. The newest of 40 streamed lines stayed in view. After scrolling up, 10 more lines moved the view by 0px. A question sent from there came into view. PageUp scrolls the conversation once it has the focus. At 320x256 the page scrolls instead, as meant.
+     - The checks above were run again on the changed page, with the same results. The conversation's own focus ring is drawn inside its edge, because it fills the width of the window.
+     - Commit: `feat(web): keep the question box at the bottom of the window` / `Refs #45`
 
 9. **Verify and open the PR** (all criteria).
    - `/verify-spec 45` fills Verification, and `/spec-page 45` updates the page.
@@ -261,6 +281,7 @@ docs/architecture.md (§10), CLAUDE.md                                          
 | AC6 | 1, 2, 3, 8 |
 | AC7 | 4, 8 |
 | AC8 | 7 |
+| AC9 | 8 |
 
 ## Open questions
 
@@ -283,6 +304,10 @@ Decided with the plan on 2026-12-15:
 
 10. **Badge has one look.** Of shadcn's variants, `destructive` uses `text-white` and three fade on hover, which AC5 and AC6 refuse, and the chat page needs only source chips. #15 and #16 add the status looks they need.
 11. **The skeleton is `--border` grey.** shadcn's `--accent` gives 1.09:1 on a white card, which hardly shows. `--border` gives 1.23:1. Screen readers get the text "Loading the answer" either way.
+
+Decided by the developer on 2026-12-15, at plan step 8:
+
+12. **The question box is always at the bottom of the window.** In steps 4 to 7 it sat under the last answer and moved down as the conversation grew. The conversation now has its own scroll area, laid out from its bottom up, so the browser keeps a growing answer in view without any script. The page title scrolls away with the conversation, which leaves more room for answers.
 
 ## Notes for other tickets
 

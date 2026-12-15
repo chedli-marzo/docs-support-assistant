@@ -2,7 +2,7 @@
 
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type UIMessage } from "ai";
-import { useState, type FormEvent, type KeyboardEvent } from "react";
+import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -22,6 +22,7 @@ const transport = new DefaultChatTransport({
 export default function Home() {
   const { messages, sendMessage, status, error } = useChat({ transport });
   const [input, setInput] = useState("");
+  const conversation = useRef<HTMLDivElement>(null);
   const streaming = status === "submitted" || status === "streaming";
   // The answer's message can exist before its first word does.
   const last = messages.at(-1);
@@ -34,6 +35,8 @@ export default function Home() {
     if (!canSend) return;
     sendMessage({ text: question });
     setInput("");
+    // Back to the newest message, if the asker had scrolled up.
+    if (conversation.current) conversation.current.scrollTop = 0;
   }
 
   /** Enter sends and Shift+Enter adds a line. An Enter that picks a word in an input method (IME) does neither. */
@@ -44,39 +47,57 @@ export default function Home() {
   }
 
   return (
-    <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-8 wrap-anywhere">
-      <h1 className="text-2xl font-semibold">n8n Docs Assistant</h1>
-      <div aria-live="polite" className="flex flex-col gap-4">
-        {messages.map((message) => (
-          <Message key={message.id} message={message} />
-        ))}
-        {waiting && <Waiting />}
-      </div>
-      {error && (
-        <Alert variant="destructive">
-          <AlertDescription>{errorText(error)}</AlertDescription>
-        </Alert>
-      )}
-      <form onSubmit={onSubmit} className="flex flex-col gap-2">
-        <Label htmlFor="question">Your question</Label>
-        <Textarea
-          id="question"
-          rows={3}
-          maxLength={MAX_QUESTION}
-          aria-describedby="question-count"
-          value={input}
-          onChange={(event) => setInput(event.target.value)}
-          onKeyDown={onKeyDown}
-        />
-        <div className="flex items-center justify-between gap-4">
-          <p id="question-count" className="text-sm text-muted-foreground">
-            {input.length.toLocaleString("en-US")} / {MAX_QUESTION.toLocaleString("en-US")}
-          </p>
-          <Button type="submit" disabled={!canSend}>
-            Ask
-          </Button>
+    // The conversation scrolls and the question box stays under it, at the bottom of the window.
+    // On a window under 320px high, the page itself scrolls, so the conversation keeps some room.
+    <main className="flex h-dvh min-h-80 flex-col wrap-anywhere">
+      {/* flex-col-reverse starts the scroll at the bottom, so a growing answer stays in view. */}
+      <div
+        ref={conversation}
+        role="region"
+        aria-label="Conversation"
+        tabIndex={0}
+        className="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto -outline-offset-2"
+      >
+        <div className="mx-auto mb-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-8">
+          <h1 className="text-2xl font-semibold">n8n Docs Assistant</h1>
+          <div aria-live="polite" className="flex flex-col gap-4">
+            {messages.map((message) => (
+              <Message key={message.id} message={message} />
+            ))}
+            {waiting && <Waiting />}
+          </div>
         </div>
-      </form>
+      </div>
+      <div className="border-t">
+        <div className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-4">
+          {error && (
+            <Alert variant="destructive">
+              <AlertDescription>{errorText(error)}</AlertDescription>
+            </Alert>
+          )}
+          <form onSubmit={onSubmit} className="flex flex-col gap-2">
+            <Label htmlFor="question">Your question</Label>
+            <Textarea
+              id="question"
+              rows={3}
+              maxLength={MAX_QUESTION}
+              aria-describedby="question-count"
+              value={input}
+              onChange={(event) => setInput(event.target.value)}
+              onKeyDown={onKeyDown}
+              className="max-h-40"
+            />
+            <div className="flex items-center justify-between gap-4">
+              <p id="question-count" className="text-sm text-muted-foreground">
+                {input.length.toLocaleString("en-US")} / {MAX_QUESTION.toLocaleString("en-US")}
+              </p>
+              <Button type="submit" disabled={!canSend}>
+                Ask
+              </Button>
+            </div>
+          </form>
+        </div>
+      </div>
     </main>
   );
 }
