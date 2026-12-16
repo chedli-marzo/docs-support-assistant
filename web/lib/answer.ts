@@ -24,12 +24,19 @@ export type Edges = {
   limit: number;
   /** Counts a question for this IP address on the day that starts then, and returns the day's count. */
   count: (ip: string, dayStart: Date) => Promise<number>;
+  /** Questions all visitors together may ask per day. */
+  total: number;
+  /** Counts a question in the total of the day that starts then, and returns that total. */
+  countAll: (dayStart: Date) => Promise<number>;
   embed: (text: string) => Promise<number[]>;
   search: (vector: number[], count: number) => Promise<Chunk[]>;
   /** The lowest best similarity that gets an answer, for EMBEDDING_MODEL. */
   threshold: () => Promise<number>;
   model: LanguageModel;
   modelName: string;
+  /** Answers when the model fails before its first text. */
+  fallback: LanguageModel;
+  fallbackName: string;
   save: (row: QuestionRow) => Promise<void>;
   /** Milliseconds, for latency_ms. Defaults to Date.now. */
   now?: () => number;

@@ -124,11 +124,15 @@ function fakeEdges(overrides: Partial<Edges> = {}) {
   const edges = {
     limit: 5,
     count: vi.fn<Edges["count"]>(async () => 1),
+    total: 400,
+    countAll: vi.fn<Edges["countAll"]>(async () => 1),
     embed: vi.fn<Edges["embed"]>(async () => VECTOR),
     search: vi.fn<Edges["search"]>(async () => CHUNKS),
     threshold: vi.fn<Edges["threshold"]>(async () => 0.7),
     model,
     modelName: "gemini-3.8-flash",
+    fallback: answering("Turn on ", "Retry On Fail."),
+    fallbackName: "gemini-fallback",
     save: vi.fn<Edges["save"]>(async (row) => {
       saved.push(row);
     }),
@@ -136,7 +140,12 @@ function fakeEdges(overrides: Partial<Edges> = {}) {
     now: vi.fn<() => number>().mockReturnValueOnce(1_000).mockReturnValue(1_240),
     ...overrides,
   };
-  return { edges, saved, model: edges.model as MockLanguageModelV4 };
+  return {
+    edges,
+    saved,
+    model: edges.model as MockLanguageModelV4,
+    fallback: edges.fallback as MockLanguageModelV4,
+  };
 }
 
 function post(body: string) {
@@ -391,7 +400,7 @@ test("returns 500 when the search fails", async () => {
 });
 
 test("returns 502 when the model fails before its first text", async () => {
-  const { edges } = fakeEdges({ model: failingBeforeText() });
+  const { edges } = fakeEdges({ model: failingBeforeText(), fallback: failingBeforeText() });
   const response = await handleAsk(askQuestion(), edges);
   expect(response.status).toBe(502);
   expect(await response.json()).toEqual(UPSTREAM_ERROR);
@@ -399,7 +408,7 @@ test("returns 502 when the model fails before its first text", async () => {
 
 // Added in the plan (decision 8): a model that ends with no text is a failure too.
 test("returns 502 when the model ends with no text", async () => {
-  const { edges } = fakeEdges({ model: endingWithoutText() });
+  const { edges } = fakeEdges({ model: endingWithoutText(), fallback: endingWithoutText() });
   const response = await handleAsk(askQuestion(), edges);
   expect(response.status).toBe(502);
   expect(await response.json()).toEqual(UPSTREAM_ERROR);
@@ -432,7 +441,7 @@ test("ends with an error part when the save fails", async () => {
 const FAILURES: [string, Partial<Edges>][] = [
   ["embedding", { embed: vi.fn<Edges["embed"]>(async () => Promise.reject(new Error(UPSTREAM))) }],
   ["search", { search: vi.fn<Edges["search"]>(async () => Promise.reject(new Error(UPSTREAM))) }],
-  ["model before its first text", { model: failingBeforeText() }],
+  ["model before its first text", { model: failingBeforeText(), fallback: failingBeforeText() }],
   ["model mid-answer", { model: stoppingMidAnswer() }],
 ];
 
@@ -694,4 +703,176 @@ test("returns 500 when the count fails", async () => {
   expect(log).toHaveBeenCalledExactlyOnceWith("ask: count failed (HTTP 403, 42501)");
   expect(edges.embed).not.toHaveBeenCalled();
   expect(model.doStreamCalls).toHaveLength(0);
+});
+
+// Spec 050: the daily total for all visitors, and the fallback model.
+
+const TOTAL_REACHED = "The assistant has reached its limit of questions for today. Please try again in 22 hours.";
+
+/** Counts like the total's row does: one count per day. */
+function countingAll(asked: Record<string, number> = {}) {
+  const counts = new Map(Object.entries(asked));
+  return vi.fn<Edges["countAll"]>(async (dayStart) => {
+    const day = dayStart.toISOString();
+    counts.set(day, (counts.get(day) ?? 0) + 1);
+    return counts.get(day)!;
+  });
+}
+
+// Spec 050, AC6
+test.fails("answers the last question within the total and refuses the next", async () => {
+  const { edges, saved } = at(NOON, { countAll: countingAll({ [TODAY]: 399 }) });
+  expect(await ask(edges, IP)).toBe(200);
+  // From anyone: the total isn't about who asks.
+  expect(await ask(edges, "198.51.100.4")).toBe(429);
+  expect(saved).toHaveLength(1);
+});
+
+test.fails("a visitor over their own limit does not add to the total", async () => {
+  const { edges } = at(NOON, { count: counting({ [`${IP} ${TODAY}`]: 4 }) });
+  expect(await ask(edges, IP)).toBe(200);
+  expect(edges.countAll).toHaveBeenCalledExactlyOnceWith(new Date(TODAY));
+  const refused = await handleAsk(askFrom(IP), edges);
+  expect(await refused.json()).toEqual({ error: expect.stringMatching(/^You've reached the limit of 5 questions/) });
+  expect(edges.countAll).toHaveBeenCalledOnce();
+});
+
+test.fails("the total starts again the next day", async () => {
+  const countAll = countingAll({ [TODAY]: 400 });
+  expect(await ask(at("2026-12-17T07:59:59Z", { countAll }).edges, IP)).toBe(429);
+  expect(await ask(at("2026-12-17T08:00:00Z", { countAll }).edges, IP)).toBe(200);
+});
+
+test.fails("returns 500 when the total can't be counted", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const denied = Object.assign(new Error(UPSTREAM), { statusCode: 403, code: "42501" });
+  const { edges, model } = fakeEdges({ countAll: async () => Promise.reject(denied) });
+  const response = await handleAsk(askFrom(IP), edges);
+  expect(response.status).toBe(500);
+  expect(await response.json()).toEqual(SERVER_ERROR);
+  expect(log).toHaveBeenCalledExactlyOnceWith("ask: count failed (HTTP 403, 42501)");
+  expect(edges.embed).not.toHaveBeenCalled();
+  expect(model.doStreamCalls).toHaveLength(0);
+});
+
+// Spec 050, AC7
+test.fails("returns 429 over the total and calls nothing else", async () => {
+  const { edges, model, fallback } = at("2026-12-16T10:30:00Z", { countAll: async () => 401 });
+  const response = await handleAsk(askFrom(IP), edges);
+  expect(response.status).toBe(429);
+  expect(response.headers.get("retry-after")).toBe(String(21.5 * 3600));
+  expect(await response.json()).toEqual({ error: TOTAL_REACHED });
+  expect(edges.embed).not.toHaveBeenCalled();
+  expect(edges.search).not.toHaveBeenCalled();
+  expect(edges.threshold).not.toHaveBeenCalled();
+  expect(model.doStreamCalls).toHaveLength(0);
+  expect(fallback.doStreamCalls).toHaveLength(0);
+  expect(edges.save).not.toHaveBeenCalled();
+});
+
+/** A model that refuses every call with this status. The SDK would retry it, here with no wait. */
+function refusing(statusCode: number) {
+  return new MockLanguageModelV4({
+    doStream: async () => {
+      throw new APICallError({
+        message: UPSTREAM,
+        url: "https://example.test",
+        requestBodyValues: {},
+        statusCode,
+        responseHeaders: { "retry-after-ms": "1" },
+        isRetryable: true,
+      });
+    },
+  });
+}
+
+const FALLBACK_TEXT = "Turn on Retry On Fail.";
+
+// Spec 050, AC3
+const MAIN_FAILURES: [string, () => MockLanguageModelV4][] = [
+  ["its quota is used up", () => refusing(429)],
+  ["another error", failingBeforeText],
+  ["no text", endingWithoutText],
+];
+
+for (const [name, failure] of MAIN_FAILURES) {
+  test.fails(`the fallback answers when the main model fails before its first text: ${name}`, async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { edges, model, fallback } = fakeEdges({ model: failure() });
+    const response = await handleAsk(askQuestion(), edges);
+    expect(response.status).toBe(200);
+    const parts = await partsOf(response);
+    expect(answerText(parts)).toBe(FALLBACK_TEXT);
+    expect(ofType(parts, "source-url")).toHaveLength(3);
+    expect(kinds(parts).slice(-2)).toEqual(["finish", "[DONE]"]);
+    // The same prompt, so the same rules and excerpts.
+    expect(fallback.doStreamCalls).toHaveLength(1);
+    expect(fallback.doStreamCalls[0].prompt).toEqual(model.doStreamCalls[0].prompt);
+  });
+}
+
+test.fails("the main model is tried once, without waiting", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const { edges, model } = fakeEdges({ model: refusing(429) });
+  await (await handleAsk(askQuestion(), edges)).text();
+  expect(model.doStreamCalls).toHaveLength(1);
+  expect(log).toHaveBeenCalledExactlyOnceWith("ask: model failed (HTTP 429)");
+});
+
+test("the fallback is not called when the main model answers", async () => {
+  const { edges, fallback } = fakeEdges();
+  await (await handleAsk(askQuestion(), edges)).text();
+  expect(fallback.doStreamCalls).toHaveLength(0);
+});
+
+// Spec 050, AC4
+test.fails("returns 502 when both models fail", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const { edges, fallback } = fakeEdges({ model: refusing(429), fallback: refusing(503) });
+  const response = await handleAsk(askQuestion(), edges);
+  expect(response.status).toBe(502);
+  expect(await response.json()).toEqual(UPSTREAM_ERROR);
+  // The last chance keeps the SDK's two retries.
+  expect(fallback.doStreamCalls).toHaveLength(3);
+  expect(log.mock.calls).toEqual([["ask: model failed (HTTP 429)"], ["ask: fallback failed (HTTP 503)"]]);
+  expect(edges.save).not.toHaveBeenCalled();
+});
+
+test("a model that stops mid-answer is not replaced", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const { edges, fallback } = fakeEdges({ model: stoppingMidAnswer() });
+  const parts = await partsOf(await handleAsk(askQuestion(), edges));
+  expect(answerText(parts)).toBe("Open the node's ");
+  expect(kinds(parts).slice(-2)).toEqual(["error", "[DONE]"]);
+  expect(fallback.doStreamCalls).toHaveLength(0);
+  expect(edges.save).not.toHaveBeenCalled();
+});
+
+// Spec 050, AC5
+test.fails("saves the model that answered, with its tokens and latency", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  let clock = Date.parse(NOON);
+  const model = new MockLanguageModelV4({
+    doStream: async () => {
+      clock += 700;
+      throw new Error(UPSTREAM);
+    },
+  });
+  const { edges, saved } = fakeEdges({
+    model,
+    now: () => clock,
+    search: async () => {
+      clock += 100;
+      return CHUNKS;
+    },
+  });
+  await (await handleAsk(askQuestion(), edges)).text();
+  expect(saved).toHaveLength(1);
+  expect(saved[0]).toMatchObject({
+    answer: FALLBACK_TEXT,
+    model: "gemini-fallback",
+    input_tokens: 412,
+    output_tokens: 9,
+    latency_ms: 800,
+  });
 });

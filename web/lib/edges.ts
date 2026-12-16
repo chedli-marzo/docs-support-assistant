@@ -55,6 +55,11 @@ export function edgesFromEnv(
       if (error) throw supabaseError("count_question", status, error.code);
       return data as number;
     },
+    // Stubs until spec 050's step 2: handleAsk doesn't use them yet.
+    total: 0,
+    countAll: async () => {
+      throw new Error("not implemented");
+    },
     embed: async (text) => {
       const { embedding } = await embed({
         model: google.embedding(EMBEDDING_MODEL),
@@ -75,6 +80,9 @@ export function edgesFromEnv(
     },
     model: google(modelName),
     modelName,
+    // Stubs until spec 050's step 3: handleAsk doesn't use them yet.
+    fallback: google(modelName),
+    fallbackName: "not implemented",
     save: async (row) => {
       const { error, status } = await supabase.from("questions").insert(row);
       if (error) throw supabaseError("questions insert", status, error.code);

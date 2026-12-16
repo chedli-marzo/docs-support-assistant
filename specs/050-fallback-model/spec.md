@@ -1,6 +1,6 @@
 # Spec 050: `Add a fallback answer model and a daily cap for all visitors`
 
-**Issue:** #50 · **Milestone:** M3 · **Status:** Plan approved (2026-12-16)
+**Issue:** #50 · **Milestone:** M3 · **Status:** Tests approved (2026-12-16)
 
 ## Goal
 
@@ -189,6 +189,7 @@ RATE_LIMIT_TOTAL_PER_DAY=400
    - **One name in the test plan becomes two tests,** because its halves belong to steps 2 and 3: `refuses a missing fallback by name` and `refuses a missing or malformed total by name`.
    - **3 existing cases change,** all about a `502` before the first text (spec 012): both models now fail in them, since one failure is no longer enough. They pass before and after, and keep their names.
    - Expected: `pnpm test` gives 120 passed and 15 expected fails. Lint and type check are clean.
+   - Result (2026-12-16): as expected, 120 passed and 15 expected fails. Lint and type check are clean. With the scratch copy's implementation, all 135 tests pass.
    - The spec's Status becomes `Tests approved (<date>)` in this commit.
    - Commit: `test(web): add failing tests for the daily total and the fallback` / `Refs #50`
 
