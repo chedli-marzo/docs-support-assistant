@@ -15,7 +15,7 @@ import {
   type Chunk,
   type QuestionRow,
 } from "@/lib/ask";
-import { clientIp, dayOf, limitText } from "@/lib/limit";
+import { clientIp, dayOf, limitText, totalText } from "@/lib/limit";
 import { failureLog } from "@/lib/log";
 
 /** Everything handleAsk talks to. Tests pass fakes; edges.ts builds the real ones. */
@@ -68,16 +68,16 @@ export async function handleAsk(request: Request, edges: Edges): Promise<Respons
 
   // Counted before anything uses Gemini's quota. A question that fails later stays counted (spec 018).
   const { start, secondsLeft } = dayOf(received);
-  let count: number;
+  const refuse = (error: string) =>
+    Response.json({ error }, { status: 429, headers: { "Retry-After": String(secondsLeft) } });
   try {
-    count = await edges.count(clientIp(request.headers.get("x-forwarded-for")), start);
+    const asked = await edges.count(clientIp(request.headers.get("x-forwarded-for")), start);
+    if (asked > edges.limit) return refuse(limitText(edges.limit, secondsLeft));
+    // Counted after the visitor's own limit, so one visitor can't use up the total by insisting (spec 050).
+    if ((await edges.countAll(start)) > edges.total) return refuse(totalText(secondsLeft));
   } catch (error) {
     logFailure("count", error);
     return errorResponse(500, TEXTS.serverError);
-  }
-  if (count > edges.limit) {
-    const error = limitText(edges.limit, secondsLeft);
-    return Response.json({ error }, { status: 429, headers: { "Retry-After": String(secondsLeft) } });
   }
 
   // Made before the row exists, so start can carry it (decision 7).

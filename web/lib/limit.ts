@@ -25,7 +25,14 @@ export function hashIp(ip: string, secret: string): string {
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
-/** What a visitor over the limit reads. */
+const tryAgain = (secondsLeft: number) => `Please try again in ${plural(Math.ceil(secondsLeft / 3600), "hour")}.`;
+
+/** What a visitor over their own limit reads. */
 export function limitText(limit: number, secondsLeft: number): string {
-  return `You've reached the limit of ${plural(limit, "question")} a day. Please try again in ${plural(Math.ceil(secondsLeft / 3600), "hour")}.`;
+  return `You've reached the limit of ${plural(limit, "question")} a day. ${tryAgain(secondsLeft)}`;
+}
+
+/** What everyone reads once all visitors together have reached the day's total. */
+export function totalText(secondsLeft: number): string {
+  return `The assistant has reached its limit of questions for today. ${tryAgain(secondsLeft)}`;
 }

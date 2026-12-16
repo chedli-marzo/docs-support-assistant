@@ -16,6 +16,15 @@ function required(env: Record<string, string | undefined>, name: string): string
   return value;
 }
 
+function wholeNumber(env: Record<string, string | undefined>, name: string): number {
+  const value = required(env, name);
+  if (!/^[1-9]\d*$/.test(value)) throw new SettingError(`${name} is not a whole number of 1 or more`);
+  return Number(value);
+}
+
+/** The total's row in rate_limits. A visitor's hash is 64 hex characters, so it can't be this. */
+const ALL_VISITORS = "all";
+
 /** supabase-js returns errors rather than throwing. Keep the HTTP status and PostgREST's code for the log, not the server's text. */
 function supabaseError(what: string, statusCode: number, code: string | undefined) {
   return Object.assign(new Error(`${what} failed`), { statusCode, code });
@@ -42,24 +51,24 @@ export function edgesFromEnv(
   const supabase = supabaseFromEnv(env, fetchImpl);
   const modelName = required(env, "GEMINI_MODEL");
   const secret = required(env, "RATE_LIMIT_SECRET");
-  const limit = required(env, "RATE_LIMIT_PER_DAY");
-  if (!/^[1-9]\d*$/.test(limit)) throw new SettingError("RATE_LIMIT_PER_DAY is not a whole number of 1 or more");
+  const limit = wholeNumber(env, "RATE_LIMIT_PER_DAY");
+  const total = wholeNumber(env, "RATE_LIMIT_TOTAL_PER_DAY");
+
+  /** Adds 1 to a row of rate_limits for this day, and returns its new count. */
+  const countRow = async (key: string, dayStart: Date) => {
+    const { data, error, status } = await supabase.rpc("count_question", {
+      p_ip_hash: key,
+      p_window_start: dayStart.toISOString(),
+    });
+    if (error) throw supabaseError("count_question", status, error.code);
+    return data as number;
+  };
 
   return {
-    limit: Number(limit),
-    count: async (ip, dayStart) => {
-      const { data, error, status } = await supabase.rpc("count_question", {
-        p_ip_hash: hashIp(ip, secret),
-        p_window_start: dayStart.toISOString(),
-      });
-      if (error) throw supabaseError("count_question", status, error.code);
-      return data as number;
-    },
-    // Stubs until spec 050's step 2: handleAsk doesn't use them yet.
-    total: 0,
-    countAll: async () => {
-      throw new Error("not implemented");
-    },
+    limit,
+    count: (ip, dayStart) => countRow(hashIp(ip, secret), dayStart),
+    total,
+    countAll: (dayStart) => countRow(ALL_VISITORS, dayStart),
     embed: async (text) => {
       const { embedding } = await embed({
         model: google.embedding(EMBEDDING_MODEL),

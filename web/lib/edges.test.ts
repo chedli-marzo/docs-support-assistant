@@ -230,7 +230,7 @@ test.fails("refuses a missing fallback by name", () => {
   expect(() => edgesFromEnv({ ...ENV, GEMINI_FALLBACK_MODEL: "" })).toThrow("GEMINI_FALLBACK_MODEL is not set");
 });
 
-test.fails("refuses a missing or malformed total by name", () => {
+test("refuses a missing or malformed total by name", () => {
   expect(() => edgesFromEnv({ ...ENV, RATE_LIMIT_TOTAL_PER_DAY: undefined })).toThrow(
     "RATE_LIMIT_TOTAL_PER_DAY is not set",
   );
@@ -242,7 +242,7 @@ test.fails("refuses a missing or malformed total by name", () => {
 });
 
 // Spec 050, AC6
-test.fails("counts every visitor in one row", async () => {
+test("counts every visitor in one row", async () => {
   const { fetchImpl, calls } = fakeFetch(200, 12);
   const edges = edgesFromEnv(ENV, fetchImpl);
   expect(edges.total).toBe(400);

@@ -198,6 +198,7 @@ RATE_LIMIT_TOTAL_PER_DAY=400
    - `handleAsk` counts the total only after the visitor's own limit has let the question through.
    - Architecture §4 describes the `all` row, and §5 the total and its message. The revision history gets a line.
    - Removes 7 markers: 5 in `answer.test.ts`, 2 in `edges.test.ts`. Expected: 127 passed and 8 expected fails.
+   - Result (2026-12-16): as expected, 127 passed and 8 expected fails. Lint and type check are clean.
    - Commit: `feat(web): limit the questions of all visitors per day` / `Refs #50`
 
 3. **The fallback** (AC2, AC3, AC4, AC5). Files: `web/lib/answer.ts`, `web/lib/edges.ts`, `web/.env.example`, `docs/architecture.md`.

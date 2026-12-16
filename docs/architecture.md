@@ -54,7 +54,7 @@ Every table has `created_at timestamptz not null default now()`. Exact columns, 
 | `index_runs` | `base_url`, `finished_at`, `pages`, `chunks`, `status` (`running`, `succeeded`, `failed`), `error`; `created_at` is the start time |
 | `questions` | `id` (UUID), `question`, `answer`, `sources`, `best_score`, `rating` (`1` or `-1`), `latency_ms`, `input_tokens`, `output_tokens`, `model`, `embedding_model` |
 | `settings` | one row: `docs_base_url`, `threshold_v1`, `threshold_v2`, `updated_at` |
-| `rate_limits` | `ip_hash`, `window_start`, `request_count`; one row per hashed IP per window, a day that starts at 08:00 UTC. `count_question()` (`0005_count_question.sql`) adds to it, and deletes the rows of earlier windows |
+| `rate_limits` | `ip_hash`, `window_start`, `request_count`; one row per hashed IP per window, a day that starts at 08:00 UTC. `count_question()` (`0005_count_question.sql`) adds to it, and deletes the rows of earlier windows. One more row per window, with `all` in place of a hash, counts all visitors together |
 
 ## 5. API contract (same in v1 and v2)
 
@@ -117,17 +117,18 @@ Errors before the stream starts:
 | Status | When |
 | --- | --- |
 | `400` | Body is not JSON, or `question` is missing, blank or over 1,000 characters. |
-| `429` | The visitor is over the rate limit. `Retry-After` header in seconds. Gemini is not called, and no `questions` row is saved. |
+| `429` | The visitor is over their rate limit, or all visitors together have reached the day's total. `Retry-After` header in seconds. Gemini is not called, and no `questions` row is saved. |
 | `502` | The question embedding, or the answer model and the fallback, failed before the first token. |
 | `500` | Any other server error, for example the database is unreachable. |
 
 The rate limit:
 
 - **How many:** `RATE_LIMIT_PER_DAY` questions per visitor and day, 5 on the public site. The eval needs a server with a higher value.
+- **The total:** `RATE_LIMIT_TOTAL_PER_DAY` questions for all visitors together, 400. That leaves 100 of Flash-Lite's 500 free answers a day for calls made outside the route. Every environment that uses the same database shares the count, as they share the Gemini quota. A question refused by the visitor's own limit isn't added to it.
 - **The day** starts at 08:00 UTC, when Gemini's daily quotas reset in winter. In summer they reset an hour earlier.
 - **What counts:** every valid question, before it is embedded. "I don't know" counts, and so does a question that then fails. A `400` doesn't.
 - **The visitor** is the HMAC-SHA256 of the IP address, keyed with `RATE_LIMIT_SECRET`. The address itself is never stored.
-- **The body** says when to come back: `{ "error": "You've reached the limit of 5 questions a day. Please try again in 7 hours." }`
+- **The body** says when to come back: `{ "error": "You've reached the limit of 5 questions a day. Please try again in 7 hours." }`. Over the total, it is `{ "error": "The assistant has reached its limit of questions for today. Please try again in 7 hours." }`
 
 ### `POST /api/feedback` (public)
 
@@ -250,3 +251,4 @@ What follows:
 - Dec 13, 2026: `/api/ask` as built (#12): `start` carries `messageId`, the source title is the chunk's `<page title> > <heading>` line, a failed question embedding is a `502`, and the stream format is unchanged in AI SDK 7.
 - Dec 15, 2026: "I don't know" as built (#13): the reply's text, and the two guards that give it.
 - Dec 16, 2026: the rate limit as built (#18): 5 questions per visitor and day, what counts, and the `429` body.
+- Dec 16, 2026: a daily total of 400 questions for all visitors together (#50).

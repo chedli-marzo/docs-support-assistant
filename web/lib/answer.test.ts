@@ -720,7 +720,7 @@ function countingAll(asked: Record<string, number> = {}) {
 }
 
 // Spec 050, AC6
-test.fails("answers the last question within the total and refuses the next", async () => {
+test("answers the last question within the total and refuses the next", async () => {
   const { edges, saved } = at(NOON, { countAll: countingAll({ [TODAY]: 399 }) });
   expect(await ask(edges, IP)).toBe(200);
   // From anyone: the total isn't about who asks.
@@ -728,7 +728,7 @@ test.fails("answers the last question within the total and refuses the next", as
   expect(saved).toHaveLength(1);
 });
 
-test.fails("a visitor over their own limit does not add to the total", async () => {
+test("a visitor over their own limit does not add to the total", async () => {
   const { edges } = at(NOON, { count: counting({ [`${IP} ${TODAY}`]: 4 }) });
   expect(await ask(edges, IP)).toBe(200);
   expect(edges.countAll).toHaveBeenCalledExactlyOnceWith(new Date(TODAY));
@@ -737,13 +737,13 @@ test.fails("a visitor over their own limit does not add to the total", async () 
   expect(edges.countAll).toHaveBeenCalledOnce();
 });
 
-test.fails("the total starts again the next day", async () => {
+test("the total starts again the next day", async () => {
   const countAll = countingAll({ [TODAY]: 400 });
   expect(await ask(at("2026-12-17T07:59:59Z", { countAll }).edges, IP)).toBe(429);
   expect(await ask(at("2026-12-17T08:00:00Z", { countAll }).edges, IP)).toBe(200);
 });
 
-test.fails("returns 500 when the total can't be counted", async () => {
+test("returns 500 when the total can't be counted", async () => {
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
   const denied = Object.assign(new Error(UPSTREAM), { statusCode: 403, code: "42501" });
   const { edges, model } = fakeEdges({ countAll: async () => Promise.reject(denied) });
@@ -756,7 +756,7 @@ test.fails("returns 500 when the total can't be counted", async () => {
 });
 
 // Spec 050, AC7
-test.fails("returns 429 over the total and calls nothing else", async () => {
+test("returns 429 over the total and calls nothing else", async () => {
   const { edges, model, fallback } = at("2026-12-16T10:30:00Z", { countAll: async () => 401 });
   const response = await handleAsk(askFrom(IP), edges);
   expect(response.status).toBe(429);
