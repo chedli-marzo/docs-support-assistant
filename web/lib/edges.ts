@@ -3,7 +3,7 @@ import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createClient } from "@supabase/supabase-js";
 import { embed } from "ai";
 import type { Edges } from "@/lib/answer";
-import { DIMENSIONS, EMBEDDING_MODEL, type Chunk } from "@/lib/ask";
+import { DIMENSIONS, EMBEDDING_MODEL, GEMINI_WAIT_MS, type Chunk } from "@/lib/ask";
 import type { Rate } from "@/lib/feedback";
 import { hashIp } from "@/lib/limit";
 
@@ -75,6 +75,8 @@ export function edgesFromEnv(
         model: google.embedding(EMBEDDING_MODEL),
         value: text,
         dimensions: DIMENSIONS, // sent as outputDimensionality, with no task type (spec 010, decision 4)
+        // Over all tries: the SDK may wait up to a minute before each retry.
+        abortSignal: AbortSignal.timeout(GEMINI_WAIT_MS),
       });
       return embedding;
     },

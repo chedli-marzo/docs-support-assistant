@@ -108,7 +108,7 @@ data: [DONE]
 - **"I don't know":** the same stream, with the fixed reply "I don't know. I couldn't find an answer to this in the docs." as its text and **no** `source-url` part. Zero sources is the one signal the chat page, the admin "no source" filter and the eval use. It comes from one of two guards:
   - **The threshold:** when the best similarity is below it, or no chunk is found, the answer model is not called. The reply is the only `text-delta`, and the `questions` row has a null `model`.
   - **The prompt rule:** the model is told to give the same reply when the chunks don't answer the question. The reply may then take several `text-delta` parts. It counts only when it is the whole answer: an answer in other words keeps its sources.
-- **The fallback:** when the answer model fails before its first text, with an error or with no text at all, the fallback model gets the same prompt at once. The client sees the same stream, and the `questions` row has the fallback's name and token counts. The first model isn't retried, because the AI SDK's retries would delay the fallback by 6 seconds or more.
+- **The fallback:** when the answer model fails before its first text, with an error, with no text at all or with none within 15 seconds, the fallback model gets the same prompt at once. The client sees the same stream, and the `questions` row has the fallback's name and token counts. Each model is called once: the AI SDK may wait up to 60 seconds before a retry. The limit is on the first text only, so an answer that has started is never cut off.
 - **Failure after the stream started:** an error part, such as `data: {"type":"error","errorText":"The answer stopped early. Please try again."}`, replaces `finish`, and the stream ends. The other model isn't called, because part of the answer has already been read.
 
 This is the AI SDK 5 UI message stream, unchanged in AI SDK 7 (checked with 7.1.4), the format `useChat` reads. It replaced AI SDK 4's data stream lines (`0:"Hello "`, `d:{…}`, `e:{…}`). Token usage is not sent to the browser; it is logged in `questions.input_tokens` and `output_tokens`.
@@ -119,7 +119,7 @@ Errors before the stream starts:
 | --- | --- |
 | `400` | Body is not JSON, or `question` is missing, blank or over 1,000 characters. |
 | `429` | The visitor is over their rate limit, or all visitors together have reached the day's total. `Retry-After` header in seconds. Gemini is not called, and no `questions` row is saved. |
-| `502` | The question embedding, or the answer model and the fallback, failed before the first token. |
+| `502` | The question embedding, or the answer model and the fallback, failed before the first token. Each has 15 seconds. |
 | `500` | Any other server error, for example the database is unreachable. |
 
 The rate limit:
@@ -254,4 +254,4 @@ What follows:
 - Dec 15, 2026: "I don't know" as built (#13): the reply's text, and the two guards that give it.
 - Dec 16, 2026: the rate limit as built (#18): 5 questions per visitor and day, what counts, and the `429` body.
 - Dec 16, 2026: a daily total of 400 questions for all visitors together (#50).
-- Dec 16, 2026: the fallback answer model as built, with 3.1 Flash-Lite first and 3.5 Flash-Lite as the fallback (ADR 0015, #50).
+- Dec 16, 2026: the fallback answer model as built, with 3.1 Flash-Lite first and 3.5 Flash-Lite as the fallback (ADR 0015, #50). Gemini gets 15 seconds for the embedding and for each model's first text.

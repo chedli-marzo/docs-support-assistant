@@ -31,6 +31,8 @@ export const DIMENSIONS = 768;
 export const TOP_K = 5;
 export const MAX_SOURCES = 3;
 export const MAX_QUESTION = 1000;
+/** How long Gemini gets for the question's embedding, and each answer model for its first text (spec 050). */
+export const GEMINI_WAIT_MS = 15_000;
 
 /** What the asker reads when something goes wrong. */
 export const TEXTS = {

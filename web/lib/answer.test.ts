@@ -826,7 +826,7 @@ test("the fallback is not called when the main model answers", async () => {
 });
 
 // Spec 050, AC4
-test.fails("returns 502 when both models fail", async () => {
+test("returns 502 when both models fail", async () => {
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
   const { edges, model, fallback } = fakeEdges({ model: refusing(429), fallback: refusing(503) });
   const response = await handleAsk(askQuestion(), edges);
@@ -929,7 +929,7 @@ async function askFor(ms: number, edges: Edges) {
   }
 }
 
-test.fails("the fallback answers when the main model sends no text in 15 seconds", async () => {
+test("the fallback answers when the main model sends no text in 15 seconds", async () => {
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
   expect(await askFor(14_900, fakeEdges({ model: slow(60_000) }).edges)).toBeNull();
   const { edges, saved } = fakeEdges({ model: slow(60_000) });
@@ -945,7 +945,7 @@ test("an answer that has started is not cut off", async () => {
   expect(fallback.doStreamCalls).toHaveLength(0);
 });
 
-test.fails("returns 502 when neither model sends text in time", async () => {
+test("returns 502 when neither model sends text in time", async () => {
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
   const { edges } = fakeEdges({ model: slow(60_000), fallback: slow(60_000) });
   expect(await askFor(30_100, edges)).toEqual({ status: 502, answer: "" });

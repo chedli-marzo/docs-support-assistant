@@ -253,9 +253,14 @@ RATE_LIMIT_TOTAL_PER_DAY=400
       - `startAnswer` calls a model once and stops it when no text has come after 15 seconds. It has its own timer: the SDK's `firstChunkMs` starts only once the model has begun its reply, and Flash was slow before that.
       - The embedding call gets the same limit, over all its tries.
       - Architecture §5 says both. Expected: 139 passed, and CI's marker search finds nothing.
+      - Result (2026-12-16): as expected, 139 passed, and the marker search finds nothing. Lint and type check are clean.
       - Commit: `feat(web): stop waiting for Gemini after 15 seconds` / `Refs #50`
 
    5d. **Run `fallback_on_staging` again** (AC8), as in step 5, with `GEMINI_FALLBACK_MODEL=gemini-3.5-flash-lite`. No commit: the result goes into Verification at step 6.
+      - Result (2026-12-16, the developer), on step 5c's code with `GEMINI_MODEL=gemini-does-not-exist`:
+        - **The fallback:** "How do I copy a workflow from one n8n to another?" got a normal answer with 3 links. Its row has `gemini-3.5-flash-lite` and a `latency_ms` of 2,247, which includes the failed call to the main model. It was 124,889 with Flash.
+        - **The total:** the same question, asked again, got "The assistant has reached its limit of questions for today. Please try again in 20 hours." and has no row.
+        - **The count:** the `all` row went from 2 to 5, one more than the two questions seen on the page. The developer's terminal lines weren't kept, so the third question isn't identified. The code counts each question once: a test checks it, Claude's local run took the row from 400 to 403 with 3 questions, and the Supabase client only resends reads, never this call.
 
 6. **Verify and open the PR** (all criteria).
    - `/verify-spec 50` fills Verification, then `/spec-page 50` updates the page. Both are committed and pushed before the merge.

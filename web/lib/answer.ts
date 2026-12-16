@@ -5,6 +5,7 @@ import {
   DIMENSIONS,
   DONT_KNOW,
   EMBEDDING_MODEL,
+  GEMINI_WAIT_MS,
   isCovered,
   isDontKnow,
   parseQuestion,
@@ -67,20 +68,31 @@ type Started = {
   result: ReturnType<typeof streamText>;
 };
 
-/** Calls a model and waits for its first text. Null, and a line in the log, when it fails before that. */
+/** Calls a model once and waits for its first text. Null, and a line in the log, when it fails before that. */
 async function startAnswer(
   stage: Started["stage"],
   name: string,
   call: Parameters<typeof streamText>[0],
 ): Promise<Started | null> {
-  // onError replaces the default, which logs the upstream error's text.
-  const result = streamText({ ...call, onError: () => {} });
+  const slow = new AbortController();
+  // Our own timer: the SDK's firstChunkMs starts only once the model has opened its reply.
+  const timer = setTimeout(() => slow.abort(), GEMINI_WAIT_MS);
+  const result = streamText({
+    ...call,
+    // No retries: the SDK may wait up to a minute before each one.
+    maxRetries: 0,
+    abortSignal: slow.signal,
+    // Replaces the default, which logs the upstream error's text.
+    onError: () => {},
+  });
   const parts: ModelParts = result.fullStream[Symbol.asyncIterator]();
   try {
     return { stage, name, text: await firstText(parts), parts, result };
   } catch (error) {
-    logFailure(stage, error);
+    logFailure(slow.signal.aborted ? `${stage} (no text in ${GEMINI_WAIT_MS / 1000} s)` : stage, error);
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -143,8 +155,7 @@ export async function handleAsk(request: Request, edges: Edges): Promise<Respons
   if (isCovered(chunks, threshold)) {
     const prompt = buildPrompt(question, chunks);
     started =
-      // No retries: the fallback is the retry, and it starts at once.
-      (await startAnswer("model", edges.modelName, { model: edges.model, ...prompt, maxRetries: 0 })) ??
+      (await startAnswer("model", edges.modelName, { model: edges.model, ...prompt })) ??
       (await startAnswer("fallback", edges.fallbackName, { model: edges.fallback, ...prompt }));
     if (!started) return errorResponse(502, TEXTS.upstream);
   }

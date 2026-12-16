@@ -253,7 +253,7 @@ test("counts every visitor in one row", async () => {
 });
 
 // Spec 050, AC4
-test.fails("gives up on the embedding after 15 seconds", async () => {
+test("gives up on the embedding after 15 seconds", async () => {
   const limit = new AbortController();
   const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(limit.signal);
   // Gemini asks for almost a minute before each retry, as it may once the day's quota is used up.
