@@ -214,6 +214,8 @@ RATE_LIMIT_TOTAL_PER_DAY=400
    - ADR 0015 gives the reason, the alternative (Flash first) and what would change the choice: the M4 eval. ADR 0006 keeps its text and gets a line that points to it.
    - Architecture §6, PRD §7, the README's stack table and `CLAUDE.md` name the models in the new order. Architecture §10 lists the new record, and the open point in "Spike results" is closed.
    - `models_in_docs` (Claude): a search for both names across the repo. Every file agrees, and no file in `web/lib/` or `web/app/` outside the tests names an answer model.
+   - The numbers behind the choice (20 and 500 requests a day) are the ones read on 2026-12-07. The developer chose on 2026-12-16 to record them with that date rather than read them again first.
+   - Result of `models_in_docs` (2026-12-16, Claude): architecture §6, PRD §7, `README.md`, `CLAUDE.md` and `web/.env.example` all name Flash-Lite first and Flash as the fallback, and ADR 0015 says why. The old order is left only in ADR 0006, which now points to 0015, and in the spike's results, which record what was tested. No file in `web/lib/`, `web/app/` or `web/components/` outside the tests names a Gemini answer model. `api/.env.example` still has Flash (v2, out of scope).
    - Commit: `docs(adr): use Flash-Lite first and Flash as the fallback` / `Refs #50`
 
 5. **Check on staging and in a browser** (AC7, AC8). No commit: results go into Verification at step 6.
@@ -224,6 +226,8 @@ RATE_LIMIT_TOTAL_PER_DAY=400
      4. run the `select` again, and expect the first question's row with `gemini-3.8-flash`, no row for the second, and the `all` row two higher;
      5. put both variables back.
    - Claude checks the total's message in Chrome at 1024px and 320px, with a throwaway database.
+   - Result of the Chrome check (2026-12-16, Claude), on step 3's code. The built app ran with a throwaway database whose `all` row was already at 400, so nothing called Gemini. Over HTTP: `429`, `Retry-After: 73368` and "in 21 hours". At 1024x700 and 320x568, the text shows in `rgb(146, 64, 14)` on `rgb(254, 243, 199)`, the question box stays usable and nothing scrolls sideways. The three refused questions took the `all` row to 403, and no `questions` row was saved.
+   - Result of `fallback_on_staging`: not run yet.
 
 6. **Verify and open the PR** (all criteria).
    - `/verify-spec 50` fills Verification, then `/spec-page 50` updates the page. Both are committed and pushed before the merge.
