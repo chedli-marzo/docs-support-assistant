@@ -195,6 +195,13 @@ RATE_LIMIT_PER_DAY=5
    - `count_question` deletes the rows of earlier windows, then adds 1 with one upsert and returns the new count. The grants and revokes follow `0002`.
    - Claude runs `migration_0005_twice` in a throwaway container and records the result here: two runs, 20 calls at once, the cleanup, and what each role can and can't do.
    - The developer applies it to staging, then runs the privilege query Claude gives.
+   - Result in the throwaway container (2026-12-16, Claude), with spec 012's `roles_012.sql` and `0001` to `0004` first:
+     - Two runs, both exit 0.
+     - With 5,000 rows of the day before in the table, 20 calls at once as `service_role` returned 1 to 20 with no repeat. One row was left, with a count of 20.
+     - Another visitor started at 1. The first call of the next day returned 1 and deleted both rows of the earlier day.
+     - `service_role` can call the function, and select, insert, update and delete on `rate_limits`. `anon` and `authenticated` can do none of it: `permission denied` for the function and for the table.
+     - It also runs on a plain Postgres, without Supabase's roles.
+   - Result on staging (2026-12-16, the developer): applied. The privilege query printed `anon|f|f|f|f|f`, `authenticated|f|f|f|f|f` and `service_role|t|t|t|t|t` (call the function, then select, insert, update and delete on `rate_limits`), the same as in the throwaway run.
    - Commit: `feat(db): count questions per visitor and day` / `Refs #18`
 
 3. **The limit in the route** (AC1 to AC4, AC6). Files: `web/lib/limit.ts`, `web/lib/edges.ts`, `web/lib/answer.ts`, `web/.env.example`, `docs/architecture.md`.
