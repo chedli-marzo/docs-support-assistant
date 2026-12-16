@@ -298,9 +298,41 @@ Not part of this ticket. Raise them when drafting these specs.
 - **#16:** `questions.model` shows when the fallback answered. Failures of the main model appear only in the server log.
 - **v2:** FastAPI needs the same order (main once, then the fallback), the same time limits, and the same two model names in `api/.env.example`.
 
+## Verification
+
+Checked on 2026-12-16 by /verify-spec, on `123917c`. Claude ran the tests, the lint, the type check, the marker search, the search for model names, 19 deliberate breaks in a scratch copy, the real route and clients on a fake network, and the built app in a browser. The developer ran what needs staging and the Gemini key: `fallback_on_staging`, twice (steps 5 and 5d). Those results are the developer's, as recorded in the Plan; Claude didn't rerun them.
+
+- **PR:** not opened yet, and the branch isn't on GitHub yet, so there is no CI run.
+- **Files:** `git diff --stat develop...HEAD` lists 15 files: the 13 the Plan names, this spec and its page. No package, migration, page or component changed.
+- **Tests:** `vitest run --reporter=verbose` in `web/` gives 139 passed: 60 in `answer.test.ts`, 15 in `edges.test.ts`, 8 in `ask.test.ts`, 4 in `limit.test.ts`, 16 in `feedback.test.ts`, 30 in `page.test.tsx` and 6 in `design-system.test.ts`. No `fails`, `skip`, `only` or `todo` is left. `pnpm lint` and `pnpm typecheck` are clean, and `next build` passes in a copy without an env file. `api/` and `ingest/` aren't touched, so their tests weren't run.
+- **Tests came first:** rerun in scratch copies, `126db53` gives 120 passed and 15 expected fails, and `a25df85` gives 135 passed and 4 expected fails, as the Plan says.
+- **No real I/O in tests:** they use fake edges, the SDK's mock models and a fake `fetch`. All 139 also pass with outbound network blocked.
+- **The tests catch breakage:** 18 of the 19 breaks made at least one test fail. Among them: question 400 refused, the total counted before the visitor's own limit, the SDK's retries back on, the main model's name saved for the fallback's answer, a limit of 9 s or 20 s, the limit put on the whole answer, and no limit on the embedding. The one not caught is outside the criteria: the log line of a fallback that stops mid-answer could name the main model instead.
+- **Real route and clients, fake network:** `POST` with the real Gemini and Supabase clients and a fake `fetch`, in 14 cases with the real clock. Results are under AC2 to AC7.
+- **Real run:** `fallback_on_staging`, by the developer. Results are under AC8.
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| AC1 | ✅ | **`models_in_docs`, rerun today:** architecture §6, PRD §7, `README.md`, `CLAUDE.md` and `web/.env.example` all name `gemini-3.1-flash-lite` first and `gemini-3.5-flash-lite` as the fallback. ADR 0015 says why, and ADR 0006 points to it. No file in `web/lib/`, `web/app/` or `web/components/` outside the tests names an answer model. |
+| AC2 | ✅ | `calls the fallback named by GEMINI_FALLBACK_MODEL`, `refuses a missing fallback by name` and `refuses a missing or malformed total by name` (missing, `0`, `2.5`, `400 a day`, and the whole message, so no value) pass. They check the thrown error. The `500` and the log line are tested for `RATE_LIMIT_PER_DAY`, through the same code. **Through the real route:** each variable missing, and a total of `4e2`, gave `500`, one log line that names the variable without its value, and no call at all. The developer saw both "is not set" lines on a real run (step 5). |
+| AC3 | ✅ | `the fallback answers when the main model fails before its first text` (3 cases: the same prompt, the whole answer, 3 sources, `finish`), `the main model is tried once, without waiting`, `the fallback is not called when the main model answers`, `the fallback answers when the main model sends no text in 15 seconds` (still waiting at 14.9 s, answered at 15.1 s) and `an answer that has started is not cut off` (first text at 9.6 s, 40 s more to finish) pass. **Through the real clients:** with `404`, `429` or `503` and `Retry-After: 57`, the main model was called once and the fallback's answer started in under 50 ms. With a main model that never replies, it started after 15.0 s. |
+| AC4 | ✅ | `returns 502 when both models fail` (one call each, the exact body, the two log lines without the upstream's text, no row), `returns 502 when neither model sends text in time`, `a model that stops mid-answer is not replaced`, `gives up on the embedding after 15 seconds` (the call is dropped) and `returns 502 when the embedding fails` (that becomes a `502`) pass. **Through the real clients:** both models silent gave `502` after 30.0 s. An embedding that never came back, or got `429` with `Retry-After: 57`, gave `502` after 15.0 s. A fallback that stopped mid-answer ended with the `error` part, no row, and no second call to the main model. |
+| AC5 | ✅ | `saves the model that answered, with its tokens and latency` passes: the fallback's name, 412 and 9 tokens, and 800 ms, of which 700 are the failed try. **Through the real clients:** the row had the fallback's name and tokens, and a `latency_ms` of 15,007 after a silent main model. |
+| AC6 | ✅ | `answers the last question within the total and refuses the next` (from 399: `200`, then `429` for another visitor), `a visitor over their own limit does not add to the total`, `the total starts again the next day` (`429` at 07:59:59, `200` at 08:00:00), `counts every visitor in one row` (the exact request, with `all`) and `returns 500 when the total can't be counted` (no embedding, no model call) pass. |
+| AC7 | ✅ | `returns 429 over the total and calls nothing else` (the exact body, `Retry-After` of 77,400 at 10:30 UTC, and no embedding, search, threshold, model or save) and `chat page shows the limit as a warning` (also with the total's text, in a scratch copy) pass. **Built app, rerun today** with a fake database whose total was already at 400: `429`, `Retry-After: 70789` and "in 20 hours", and only the two counts reached the database. In Chromium at 1024x700 and 320x568, the text shows in `rgb(146, 64, 14)` on `rgb(254, 243, 199)`, the question box stays usable and nothing scrolls sideways. |
+| AC8 | ✅ | **`fallback_on_staging`** (the developer, step 5d, 2026-12-16), with a `GEMINI_MODEL` that doesn't exist: the first question got a normal answer with 3 links, and its row has `gemini-3.5-flash-lite` and a `latency_ms` of 2,247. The next one got the total's message and has no row. The `all` row holds 5. The first run (step 5) logged `ask: model failed (HTTP 404)` for the main model. |
+
+**Gaps:** none.
+
+**Deviations from the plan:**
+
+- **One staging question is unexplained.** The `all` row went from 2 to 5, but only two questions were seen on the page, and the terminal lines weren't kept. It doesn't change AC8's result. Claude found no double count: in the real route and in the built app, each question made exactly one call for `all`, and the Supabase client resends only `GET`, `HEAD` and `OPTIONS`.
+- **Step 5d ran before step 5c was committed.** The staging row is from 12:11 UTC and `123917c` from 12:14, so the run used the working copy. AC8 doesn't depend on the time limit, which was checked on the commit itself.
+- **A slow embedding leaves no reason in the log** (not in the spec). When the 15 seconds run out, the line is `ask: embed failed`, even if Gemini had answered `429` and the SDK was waiting to retry. Before step 5c, that line ended with `(HTTP 429)`. #16 or #19 may want it back, since ingest uses up the embedding quota each day.
+
 ## Done when
 
-- [ ] All criteria have passing tests
-- [ ] Lint passes
-- [ ] `/verify-spec` shows no gaps
+- [x] All criteria have passing tests
+- [x] Lint passes
+- [x] `/verify-spec` shows no gaps
 - [ ] PR into `develop` with `Closes #50`
