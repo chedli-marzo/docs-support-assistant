@@ -177,10 +177,10 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
   <header class="spec-header">
     <div class="spec-eyebrow">
       <span class="spec-id">Spec 018</span>
-      <span class="status-pill status-draft">Spec approved · 2026-12-16</span>
+      <span class="status-pill status-approved">Verified · 2026-12-16</span>
     </div>
     <h1 class="spec-title">Limit each visitor to 5 questions a day</h1>
-    <p class="lead">Today <code>POST /api/ask</code> (built in #12) answers every question it gets, so one visitor could use up the day's free Gemini quota for everyone. The <code>rate_limits</code> table has been there since #7, and nothing fills it. This ticket counts each visitor's questions per day in that table and, after 5, answers "try again later" without calling Gemini. The site can then go public (#19) without one person emptying it.</p>
+    <p class="lead">Before this ticket, <code>POST /api/ask</code> (built in #12) answered every question it got, so one visitor could use up the day's free Gemini quota for everyone. The <code>rate_limits</code> table had been there since #7, and nothing filled it. Now each visitor's questions are counted per day in that table and, after 5, the reply is "try again later", without calling Gemini. The site can then go public (#19) without one person using up the quota.</p>
     <div class="meta-strip">
       <span><strong>Ticket:</strong> #18</span>
       <span><strong>Milestone:</strong> M3</span>
@@ -221,13 +221,15 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
         <table class="stack">
           <thead><tr><th>Name</th><th>What it is</th></tr></thead>
           <tbody>
-            <tr><td data-l="Name"><code>POST /api/ask</code></td><td data-l="What it is">Changes. The address the chat page sends a question to. It gets the check, after the question is validated and before Gemini is used. Architecture §5 already lists the <code>429</code> reply.</td></tr>
+            <tr><td data-l="Name"><code>POST /api/ask</code></td><td data-l="What it is">Changed, in <code>web/lib/answer.ts</code>. The address the chat page sends a question to. It now counts the question first, after checking that it is valid and before using Gemini.</td></tr>
+            <tr><td data-l="Name"><code>web/lib/limit.ts</code></td><td data-l="What it is">New. Works out when the day starts, the visitor's code and the text of the message.</td></tr>
+            <tr><td data-l="Name"><code>web/lib/edges.ts</code></td><td data-l="What it is">Changed. Reads the two new variables and asks the database to count.</td></tr>
             <tr><td data-l="Name"><code>rate_limits</code></td><td data-l="What it is">Exists since #7, filled from now on: <code>ip_hash</code>, <code>window_start</code> and <code>request_count</code>.</td></tr>
             <tr><td data-l="Name"><code>db/migrations/0005_count_question.sql</code></td><td data-l="What it is">New. The database function that counts a question and deletes the rows of earlier days, and the server's right to use it.</td></tr>
-            <tr><td data-l="Name">The chat page</td><td data-l="What it is">Changes. It shows the "try again" message in amber, not in red like an error.</td></tr>
+            <tr><td data-l="Name"><code>web/app/page.tsx</code>, <code>web/lib/chat.ts</code></td><td data-l="What it is">Changed. The chat page shows the limit's message in amber. Errors stay red.</td></tr>
             <tr><td data-l="Name"><code>RATE_LIMIT_SECRET</code></td><td data-l="What it is">New env variable, server only. The secret that turns an IP address into a code.</td></tr>
-            <tr><td data-l="Name"><code>RATE_LIMIT_PER_DAY</code></td><td data-l="What it is">New env variable, server only. How many questions a visitor gets per day: 5.</td></tr>
-            <tr><td data-l="Name"><code>docs/architecture.md</code>, <code>docs/design-system.md</code></td><td data-l="What it is">Change. They describe the limit and its message as built.</td></tr>
+            <tr><td data-l="Name"><code>RATE_LIMIT_PER_DAY</code></td><td data-l="What it is">New env variable, server only. How many questions a visitor gets per day: 5 in <code>web/.env.example</code>.</td></tr>
+            <tr><td data-l="Name"><code>docs/architecture.md</code>, <code>docs/design-system.md</code></td><td data-l="What it is">Changed. They describe the limit and its message as built.</td></tr>
           </tbody>
         </table>
       </div>
@@ -244,12 +246,12 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
       <div class="card scope-card-in">
         <h3 class="card-title">Done in this ticket</h3>
         <ul>
-          <li>The check in <code>POST /api/ask</code>, before Gemini is used.</li>
-          <li>Telling visitors apart by a coded IP address, never the address itself.</li>
-          <li>The <code>429</code> reply, which says how many hours are left.</li>
-          <li>The amber message on the chat page.</li>
-          <li>The migration that counts questions and cleans up old rows.</li>
-          <li>The two env variables, in <code>web/.env.example</code>, and the two documents.</li>
+          <li>Added the check to <code>POST /api/ask</code>, before Gemini is used.</li>
+          <li>Told visitors apart by a coded IP address. The address itself is never stored.</li>
+          <li>Added the <code>429</code> reply, which says how many hours are left.</li>
+          <li>Showed that reply in amber on the chat page.</li>
+          <li>Added <code>0005_count_question.sql</code>, which counts questions and deletes old rows.</li>
+          <li>Added the two env variables to <code>web/.env.example</code>, and described the limit in the two documents.</li>
         </ul>
       </div>
       <div class="card scope-card-out">
@@ -268,7 +270,7 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
   <section class="spec-page" data-page="1" id="sec-1">
     <div class="section-banner theme-data"><span class="sec-tag">Section 2</span><h2>Words to know</h2></div>
     <div class="terms">
-      <div class="term"><b>Rate limit</b><p>The most questions one visitor can ask in a day. It is set in <code>RATE_LIMIT_PER_DAY</code>, and 5 is the planned value.</p><span class="like">Like "5 samples per person" on the bakery's counter.</span></div>
+      <div class="term"><b>Rate limit</b><p>The most questions one visitor can ask in a day. It is set in <code>RATE_LIMIT_PER_DAY</code>: 5 for the public site, more for local work or the eval.</p><span class="like">Like "5 samples per person" on the bakery's counter.</span></div>
       <div class="term"><b>IP address</b><p>The number a visitor's internet connection has. Vercel writes it in the request's <code>x-forwarded-for</code> header and replaces anything the visitor puts there.</p><span class="like">Like the return address on an envelope. Everyone in one building may share it.</span></div>
       <div class="term"><b>Keyed hash (HMAC)</b><p>A one-way code made from the IP address and <code>RATE_LIMIT_SECRET</code>. It is stored as <code>ip_hash</code>. Without the secret, nobody can find the address by trying them all.</p><span class="like">Like a nickname only the clerk knows how to make: the same guest always gets the same one.</span></div>
       <div class="term"><b>Window</b><p>The period a count applies to. Here it is one day that starts at 08:00 UTC, stored in <code>window_start</code>. In winter, that is when Gemini's quota restarts.</p><span class="like">Like a tally sheet that is replaced with a clean one every morning.</span></div>
@@ -280,29 +282,34 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
   <section class="spec-page" data-page="2" id="sec-2">
     <div class="section-banner theme-plan"><span class="sec-tag">Section 3</span><h2>What we did, step by step</h2></div>
     <ol class="step-list">
-      <li class="step-card"><span class="step-marker">1</span><div class="card"><h3 class="card-title">Nothing is built yet</h3><p>The plan comes with <code>/plan-from-spec</code>, the next step. <code>/spec-page</code> fills this section when the work is done. <span class="who">Claude</span></p></div></li>
+      <li class="step-card"><span class="step-marker">1</span><div class="card"><h3 class="card-title">Tried the design before planning it</h3><p>The whole change was built in a throwaway copy of <code>web/</code>, with 17 bugs put in on purpose to see whether the tests caught them. They caught all 17. The plan was written from that, and steps 4 and 5 reuse its code. <span class="who">Claude</span></p></div></li>
+      <li class="step-card"><span class="step-marker">2</span><div class="card"><h3 class="card-title">Wrote the tests first</h3><p>15 tests in <code>web/lib/</code> and <code>web/app/page.test.tsx</code>. 14 were marked as "expected to fail", because the code didn't exist yet. The last one passed already: it checks that other errors stay red. <span class="who">Claude</span></p></div></li>
+      <li class="step-card"><span class="step-marker">3</span><div class="card"><h3 class="card-title">Added the counting function to the database</h3><p><code>0005_count_question.sql</code> was run twice in a throwaway database, with 20 questions sent at once, then applied to staging. The rights on staging are the same as in the throwaway run. <span class="who">Claude, then Developer</span></p></div></li>
+      <li class="step-card"><span class="step-marker">4</span><div class="card"><h3 class="card-title">Put the limit in the route</h3><p><code>handleAsk</code> in <code>web/lib/answer.ts</code> counts each valid question, and replies <code>429</code> over the limit. If counting fails, it replies <code>500</code> and doesn't call Gemini. 13 of the 14 marked tests now passed. <span class="who">Claude</span></p></div></li>
+      <li class="step-card"><span class="step-marker">5</span><div class="card"><h3 class="card-title">Showed the limit in amber</h3><p>The chat page recognises a <code>429</code> with <code>isOverLimit</code> in <code>web/lib/chat.ts</code> and uses the amber look. All 118 tests passed. <span class="who">Claude</span></p></div></li>
+      <li class="step-card"><span class="step-marker">6</span><div class="card"><h3 class="card-title">Checked it in a browser and on staging</h3><p>Claude checked the page in Chrome, at 1024px and 320px wide, on a throwaway database. The developer then asked 3 questions against staging with a limit of 2: two replies, then the amber message. <span class="who">Claude and Developer</span></p></div></li>
     </ol>
   </section>
 
   <section class="spec-page" data-page="3" id="sec-3">
     <div class="section-banner theme-criteria"><span class="sec-tag">Section 4</span><h2>How we checked it</h2></div>
     <div class="card">
-      <div class="tally"><b>0 of 8</b><span>checks passed</span></div>
-      <div class="bar"><i style="width:0%"></i></div>
-      <p>Nothing has been checked yet. The plan is automated tests in <code>web/</code> that never call Gemini or Supabase, one run of the migration on a throwaway database, and one run against staging.</p>
+      <div class="tally"><b>8 of 8</b><span>checks passed</span></div>
+      <div class="bar"><i style="width:100%"></i></div>
+      <p>118 automated tests pass in <code>web/</code>, and none of them calls Gemini or Supabase. 18 bugs put in on purpose were all caught. The built app also ran against a throwaway database with a limit of 2, and the developer ran it against staging.</p>
     </div>
     <div class="table-wrap">
       <table class="stack">
-        <thead><tr><th>What we want</th><th>How we will prove it</th><th>Result</th></tr></thead>
+        <thead><tr><th>What we wanted</th><th>How we proved it</th><th>Result</th></tr></thead>
         <tbody>
-          <tr><td data-l="What we want"><span class="ac">AC1</span> With a limit of 5, the fifth question is answered and the sixth is refused. Another visitor isn't affected.</td><td data-l="How we will prove it">Planned: <code>answers the last question within the limit and refuses the next</code>, <code>counts each visitor on their own</code> and <code>counts a question through count_question</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we want"><span class="ac">AC2</span> A refused visitor can ask again from 08:00 UTC, and not a second before.</td><td data-l="How we will prove it">Planned: <code>the day starts at 08:00 UTC</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we want"><span class="ac">AC3</span> A visitor is known only by a code. The IP address and the secret are never stored, logged or sent back. Requests with no IP address share one count.</td><td data-l="How we will prove it">Planned: <code>identifies a visitor by a keyed hash of their IP address</code>, <code>uses the first address in x-forwarded-for</code> and <code>requests without an IP address share one count</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we want"><span class="ac">AC4</span> Over the limit, the reply is <code>429</code> with the limit and the hours left. Gemini isn't called, and no question is saved.</td><td data-l="How we will prove it">Planned: <code>returns 429 over the limit and calls nothing else</code> and <code>says how many hours are left</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we want"><span class="ac">AC5</span> The chat page shows the message in amber and reads it out to screen readers. The conversation stays, and other errors stay red.</td><td data-l="How we will prove it">Planned: <code>chat page shows the limit as a warning</code> and <code>chat page shows other errors in red</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we want"><span class="ac">AC6</span> An invalid question isn't counted. If counting fails or a variable is missing, the reply is <code>500</code>, Gemini isn't called and no secret gets out.</td><td data-l="How we will prove it">Planned: <code>a rejected body is not counted</code>, <code>returns 500 when the count fails</code> and <code>refuses a missing or malformed limit setting by name</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we want"><span class="ac">AC7</span> The migration can run twice. 20 questions at once are all counted, old rows are deleted, and the public key can't touch the table.</td><td data-l="How we will prove it">Planned: <code>migration_0005_twice</code>, on a throwaway database, then the rights are checked again on staging.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we want"><span class="ac">AC8</span> On a local run with a limit of 2, the third question gets the warning, and the table holds one row with a count of 3 and a code.</td><td data-l="How we will prove it">Planned: <code>limit_on_staging</code>, run by the developer before that day's ingest run.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC1</span> With a limit of 5, the fifth question is answered and the sixth is refused. Another visitor isn't affected.</td><td data-l="How we proved it">3 tests, such as <code>answers the last question within the limit and refuses the next</code>. On the built app with a limit of 2: two answers, then <code>429</code>, while another address was still answered.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC2</span> A refused visitor can ask again from 08:00 UTC, and not a second before.</td><td data-l="How we proved it"><code>the day starts at 08:00 UTC</code> and <code>a refused visitor is answered again once the next day starts</code>: refused at 07:59:59, answered at 08:00:00.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC3</span> A visitor is known only by a code. The IP address and the secret are never stored, logged or sent back. Requests with no IP address share one count.</td><td data-l="How we proved it">4 tests, one of them against a code made with another tool, <code>openssl</code>. On the built app, neither the address nor the secret was in the replies, the log or the logged database calls.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC4</span> Over the limit, the reply is <code>429</code> with the limit and the hours left. Gemini isn't called, and no question is saved.</td><td data-l="How we proved it"><code>returns 429 over the limit and calls nothing else</code> and <code>says how many hours are left</code>. The built app replied <code>429</code> with "in 22 hours", and Gemini got no call.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC5</span> The chat page shows the message in amber and reads it out to screen readers. The conversation stays, and other errors stay red.</td><td data-l="How we proved it"><code>chat page shows the limit as a warning</code> and <code>chat page shows other errors in red</code>. In a browser at 1024px and 320px, both looks were right and nothing scrolled sideways.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC6</span> An invalid question isn't counted. If counting fails or a variable is missing, the reply is <code>500</code>, Gemini isn't called and no secret gets out.</td><td data-l="How we proved it">3 tests, such as <code>returns 500 when the count fails</code>. With the database's API stopped, the built app replied <code>500</code>, and its log named only the step that failed.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC7</span> The migration can run twice. 20 questions at once are all counted, old rows are deleted, and the public key can't touch the table.</td><td data-l="How we proved it"><code>migration_0005_twice</code>, on a throwaway database: 20 calls at once returned 1 to 20 with no repeat, and 5,000 old rows were deleted. The rights on staging match.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC8</span> On a local run with a limit of 2, the third question gets the warning, and the table holds one row with a count of 3 and a code.</td><td data-l="How we proved it"><code>limit_on_staging</code>, run by the developer: one row with a count of 3 and a 64-character code, two new saved questions, and the amber message for the third.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
         </tbody>
       </table>
     </div>
@@ -310,6 +317,10 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
 
   <section class="spec-page" data-page="4" id="sec-4">
     <div class="section-banner theme-decisions"><span class="sec-tag">Section 5</span><h2>Surprises and decisions</h2></div>
+    <div class="callout callout-warn">
+      <span class="callout-title">The surprise: our own quality test would have been blocked</span>
+      <p>The M4 eval sends 40 questions to <code>/api/ask</code> from one machine, so a limit of 5 written in the code would have stopped it at the sixth. The limit became a setting, <code>RATE_LIMIT_PER_DAY</code>. The eval's server can allow more, while the public site stays at 5.</p>
+    </div>
     <div class="card">
       <h3 class="card-title">Decisions made on 2026-12-16</h3>
       <ol>
@@ -327,10 +338,10 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
   <section class="spec-page" data-page="5" id="sec-5">
     <div class="section-banner theme-next"><span class="sec-tag">Section 6</span><h2>What comes next</h2></div>
     <div class="grid-2">
-      <div class="card"><h3 class="card-title">After this ticket</h3><p>The spec is approved. The plan comes next, then the tests, each approved by the developer before the code. The work goes into <code>develop</code> in a pull request that closes #18. The developer applies the migration to staging before the new route runs there.</p></div>
+      <div class="card"><h3 class="card-title">After this ticket</h3><p>The developer opens a pull request into <code>develop</code> that closes #18. Staging's database already has the migration. The database production uses gets it at the M3 release, before the new route is deployed there (#19).</p></div>
       <div class="card"><h3 class="card-title">For later tickets</h3><ul>
         <li><strong>Fallback model and cap for all visitors (no ticket yet):</strong> count answers across everyone, because this limit doesn't cap the total.</li>
-        <li><strong>#19, deploy v1:</strong> set both variables on Vercel with a different secret per environment, apply <code>0005_count_question.sql</code> to production's database first, and check that two networks get two different codes.</li>
+        <li><strong>#19, deploy v1:</strong> set both variables on Vercel, with a different secret per environment. Without them, every question gets an error. Then check that two networks get two different codes.</li>
         <li><strong>M4 eval:</strong> run it against a server whose <code>RATE_LIMIT_PER_DAY</code> is above 40.</li>
         <li><strong>v2:</strong> keep the check in Next.js, because FastAPI would only see the address of Vercel's servers.</li>
       </ul></div>

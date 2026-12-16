@@ -230,7 +230,16 @@ RATE_LIMIT_PER_DAY=5
      - **The limit,** at 1024x700 and 320x568: the `429` text in `rgb(146, 64, 14)` on `rgb(254, 243, 199)`, in an element with the `alert` role. The question box stays usable, and nothing scrolls sideways.
      - **Another failure,** with the database's API stopped: "Something went wrong. Please try again." in `rgb(220, 38, 38)` on white, in place of the amber message. The focus stays in the question box. The log says `ask: count failed (HTTP 0)`, with no secret and no IP address.
      - The two refused questions were counted too, from 5 to 7, and no `questions` row was saved.
-   - Result of `limit_on_staging`: not run yet.
+   - Result of `limit_on_staging` (2026-12-16, the developer), on step 4's code with `RATE_LIMIT_PER_DAY=2`:
+     - `rate_limits` holds one row, with a 64-character hash, a count of 3 and the window `2026-12-16 08:00:00+00`.
+     - `questions` has two new rows, and none for the third question:
+
+       | Question | `model` | Saved at (UTC) |
+       | --- | --- | --- |
+       | How do I copy a workflow from one n8n to another? | `gemini-3.1-flash-lite` | 10:42:25 |
+       | What is the capital of Australia? | null | 10:42:32 |
+
+     - The third question showed the amber message, "You've reached the limit of 2 questions a day. Please try again in 22 hours." (confirmed by the developer).
 
 6. **Verify and open the PR** (all criteria).
    - `/verify-spec 18` fills Verification, then `/spec-page 18` updates the page. Both are committed and pushed before the merge.
@@ -269,9 +278,40 @@ Not part of this ticket. Raise them when drafting these specs.
 - **M4 eval:** run it against a server whose `RATE_LIMIT_PER_DAY` is above 40.
 - **v2:** keep this check in Next.js, before the question is forwarded. FastAPI would only see the address of Vercel's servers.
 
+## Verification
+
+Checked on 2026-12-16 by /verify-spec, on `7622b72`. Claude ran the tests, the lint, the type check, the marker search, the migration in a throwaway container, the built app against a throwaway database (with `curl` and in a browser) and 18 deliberate breaks in a scratch copy. The developer ran what needs staging: applying `0005` with its privilege query (step 2) and `limit_on_staging` (step 5). Those results are taken from the plan's notes and weren't rerun.
+
+- **PR:** not opened yet, and the branch isn't on GitHub yet, so there is no CI run.
+- **Files:** `git diff --stat develop...HEAD` lists 15 files: the 13 the Plan names, this spec and its page. No package changed.
+- **Tests:** `vitest run --reporter=verbose` in `web/` gives 118 passed: 4 in `limit.test.ts`, 8 in `ask.test.ts`, 10 in `edges.test.ts`, 16 in `feedback.test.ts`, 44 in `answer.test.ts`, 30 in `page.test.tsx` and 6 in `design-system.test.ts`. No `fails`, `skip`, `only` or `todo` is left. `pnpm lint` and `pnpm typecheck` are clean, and `next build` passes in a copy without an env file. `api/` and `ingest/` aren't touched.
+- **No real I/O in tests:** they use fake edges, a fake `fetch` under the real Supabase client, and a stubbed `fetch` on the page. All 118 also pass with outbound network blocked.
+- **The tests catch breakage:** each of the 18 breaks made at least one test fail. Among them: the 5th question refused, the 6th allowed, the raw IP address sent to the database, a hash without the secret, a day starting at midnight UTC, the embedding before the count, no `Retry-After`, a failed count ignored, the setting's value in the log, and every error in amber.
+- **Built app against a real database:** `next start` with the real Supabase client, PostgREST 16.8 and Postgres with `0001` to `0005`, all local, with `RATE_LIMIT_PER_DAY=2`. Gemini's embedding was faked and no chunk was stored, so every answer was "I don't know" and no quota was used. Results are under AC1 and AC3 to AC6.
+- **Real run:** `limit_on_staging`, by the developer. Results are under AC8.
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| AC1 | ✅ | `answers the last question within the limit and refuses the next` (from 4: `200` and a saved row, then `429` and no new row), `counts each visitor on their own` and `counts a question through count_question` (the exact request, and the count it returns) pass. **Over HTTP,** with a limit of 2: `200`, `200`, `429`, and another address still got `200`. |
+| AC2 | ✅ | `the day starts at 08:00 UTC` (07:59:59, 08:00:00, 08:00:01, midnight, and part of a second before the start) and `a refused visitor is answered again once the next day starts` (through the route: `429` at 07:59:59, `200` at 08:00:00) pass. |
+| AC3 | ✅ | `identifies a visitor by a keyed hash of their IP address` (against a value made with `openssl`, then another address and another secret), `uses the first address in x-forwarded-for`, `requests without an IP address share one count` and `counts a question through count_question` (the request holds the hash, and its error doesn't hold the address) pass. **Over HTTP:** the stored hash has 64 characters and starts with the same 23 as `openssl`'s. Neither the address nor the secret was in the replies, the app's log or the logged database calls. |
+| AC4 | ✅ | `returns 429 over the limit and calls nothing else` (the exact body, `Retry-After` of 77,400 at 10:30 UTC, and no embedding, search, threshold, model or save) and `says how many hours are left` (7 hours, 1 hour, rounded up) pass. **Over HTTP:** `429`, `Retry-After: 76118` and "in 22 hours". The database got only the `count_question` call, Gemini got none, and no `questions` row was saved. |
+| AC5 | ✅ | `chat page shows the limit as a warning` (the text in the `warning` Alert with `role="alert"`, the earlier answer still there, and the message gone after a send that works) and `chat page shows other errors in red` (a `502`, and an answer that stopped early) pass. **In Chromium, rerun today** at 1024x700 and 320x568: 2 answers, then the limit's text in `rgb(146, 64, 14)` on `rgb(254, 243, 199)`. Both answers stay, the question box keeps the focus and stays usable, and nothing scrolls sideways. With the database's API stopped, "Something went wrong. Please try again." shows in `rgb(220, 38, 38)` on white. |
+| AC6 | ✅ | `a rejected body is not counted` (6 bad bodies), `returns 500 when the count fails` (the exact body and log line, no embedding, no model call) and `refuses a missing or malformed limit setting by name` (each variable missing, 6 malformed limits, and the route's `500` and log line) pass. **Over HTTP:** a blank question got `400` with no database call. With the database's API stopped: `500`, and the log says only `ask: count failed (HTTP 502)`. Each variable missing, and a limit of `0` or `2.5`, gave `500` and a log line with the variable's name and no value. |
+| AC7 | ✅ | **`migration_0005_twice`, rerun today** in `pgvector/pgvector:0.8.2-pg17` with Supabase's three roles, after `0001` to `0004`: two runs, both exit 0. With 5,000 rows of the day before, 20 calls at once as `service_role` returned 1 to 20 with no repeat, and left one row. Another visitor started at 1, and the next day's first call returned 1 and deleted the earlier rows. `anon` and `authenticated` get `permission denied` for the function and the table. It also runs on a Postgres without these roles. **Staging** (the developer, step 2): the same privileges. |
+| AC8 | ✅ | **`limit_on_staging`** (the developer, step 5, 2026-12-16): one `rate_limits` row with a count of 3 and a 64-character hash, and two new `questions` rows, none for the third question. The third question showed the amber message, as the developer confirmed the same day. The same three questions on the local database showed it too (AC5). |
+
+**Gaps:** none. The first check left AC8 open, because what the page showed on staging wasn't recorded yet. The developer confirmed it on 2026-12-16.
+
+**Deviations from the plan:**
+
+- **One test beyond the test plan:** `a refused visitor is answered again once the next day starts` (listed in step 1).
+- **The results of step 5 were written under that step,** not kept for this section. They aren't committed yet, and go in with this section.
+- **The first commit (`a5d6573`) has no `Refs #18` line.** The squash commit takes the PR description, so `develop` still gets `Closes #18`.
+
 ## Done when
 
-- [ ] All criteria have passing tests
-- [ ] Lint passes
-- [ ] `/verify-spec` shows no gaps
+- [x] All criteria have passing tests
+- [x] Lint passes
+- [x] `/verify-spec` shows no gaps
 - [ ] PR into `develop` with `Closes #18`
