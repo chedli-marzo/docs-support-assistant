@@ -217,6 +217,7 @@ RATE_LIMIT_PER_DAY=5
    - `isOverLimit(error)` is true for a `429`. The page's Alert then takes the `warning` variant, and keeps its `alert` role.
    - The guide's Alert row says that the limit uses `warning`.
    - Removes the last marker. Expected: 118 passed, and CI's marker search finds nothing.
+   - Result (2026-12-16): as expected, 118 passed, and the marker search finds nothing. Lint and type check are clean.
    - Commit: `feat(web): show the question limit as a warning` / `Refs #18`
 
 5. **Check on staging** (AC8). No commit: results go into Verification at step 6.
@@ -225,6 +226,11 @@ RATE_LIMIT_PER_DAY=5
      2. ask 3 questions, and expect two answers and then the amber message;
      3. run the `select` Claude gives, and expect one row with a count of 3 and a 64-character hash, and two new `questions` rows.
    - Claude checks the page again in Chrome at 1024px and 320px, on the final code.
+   - Result of the Chrome check (2026-12-16, Claude), on step 4's files. The built app ran with a throwaway database whose count was already at 5, so nothing called Gemini:
+     - **The limit,** at 1024x700 and 320x568: the `429` text in `rgb(146, 64, 14)` on `rgb(254, 243, 199)`, in an element with the `alert` role. The question box stays usable, and nothing scrolls sideways.
+     - **Another failure,** with the database's API stopped: "Something went wrong. Please try again." in `rgb(220, 38, 38)` on white, in place of the amber message. The focus stays in the question box. The log says `ask: count failed (HTTP 0)`, with no secret and no IP address.
+     - The two refused questions were counted too, from 5 to 7, and no `questions` row was saved.
+   - Result of `limit_on_staging`: not run yet.
 
 6. **Verify and open the PR** (all criteria).
    - `/verify-spec 18` fills Verification, then `/spec-page 18` updates the page. Both are committed and pushed before the merge.

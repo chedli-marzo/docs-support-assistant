@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { MAX_QUESTION } from "@/lib/ask";
-import { errorText, isUnanswered, messageText, questionText } from "@/lib/chat";
+import { errorText, isOverLimit, isUnanswered, messageText, questionText } from "@/lib/chat";
 
 /** A message of the conversation. An answer's question_id comes in its stream's first part (architecture §5). */
 type ChatMessage = UIMessage<{ question_id: string }>;
@@ -88,7 +88,7 @@ export default function Home() {
       <div className="border-t">
         <div className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-4">
           {error && (
-            <Alert variant="destructive">
+            <Alert variant={isOverLimit(error) ? "warning" : "destructive"}>
               <AlertDescription>{errorText(error)}</AlertDescription>
             </Alert>
           )}

@@ -677,7 +677,7 @@ test("a failed rating shows an error and keeps the earlier rating", async () => 
 
 const OVER_LIMIT = "You've reached the limit of 5 questions a day. Please try again in 7 hours.";
 
-test.fails("chat page shows the limit as a warning", async () => {
+test("chat page shows the limit as a warning", async () => {
   stubFetch(
     streamOf(answer(ANSWER)),
     Response.json({ error: OVER_LIMIT }, { status: 429, headers: { "Retry-After": "25200" } }),
