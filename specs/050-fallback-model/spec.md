@@ -1,6 +1,6 @@
 # Spec 050: `Add a fallback answer model and a daily cap for all visitors`
 
-**Issue:** #50 · **Milestone:** M3 · **Status:** Tests approved (2026-12-16)
+**Issue:** #50 · **Milestone:** M3 · **Status:** Tests approved (2026-12-16); plan change approved (decisions 1, 3, 4 and 6, 2026-12-16)
 
 ## Goal
 
@@ -24,6 +24,7 @@ The asker still gets an answer when the main Gemini model fails or has no free q
   - The AI SDK retries a failed call twice by default, after 2 s and then 4 s. A fallback that waited for those retries would start after 6 s or more.
   - Every answer recorded in specs 012 to 014 came from `gemini-3.1-flash-lite`. No run of this route with `gemini-3.8-flash` is recorded. The first word took between 1.7 s and 9.6 s, locally.
   - `rate_limits.request_count` also counts refused questions, so adding up the rows gives more than the number of questions answered.
+  - **Added after the staging run (step 5):** `gemini-3.8-flash` took 18 to 125 s to send its first word. `gemini-3.1-flash-lite` took 0.6 to 3.7 s and `gemini-3.5-flash-lite` 3.9 to 5.7 s, with 500 free requests a day each. The SDK can wait up to 60 s before each retry, when Gemini sends `Retry-After`.
 - **Used by:** #19 (puts the site in public), the M4 eval.
 
 ## Scope
@@ -31,7 +32,8 @@ The asker still gets an answer when the main Gemini model fails or has no free q
 **In:**
 
 - Choosing the main and the fallback model, and recording it: architecture §6, PRD §7, `README.md`, `CLAUDE.md` and a new decision record, `docs/adr/0015-*.md`, since ADR 0006 names the models the other way round.
-- The fallback in `POST /api/ask`, when the main model fails before its first word.
+- The fallback in `POST /api/ask`, when the main model fails before its first word, or sends none within 15 seconds.
+- The same 15 seconds as a limit on the question's embedding (decision 6).
 - The daily total for all visitors, and its `429` reply.
 - Two server-only env variables in `web/.env.example`: `GEMINI_FALLBACK_MODEL` and `RATE_LIMIT_TOTAL_PER_DAY`.
 - `docs/architecture.md` §4, §5 and "Spike results" (the total, the two `429` messages, the open point closed).
@@ -40,7 +42,6 @@ The asker still gets an answer when the main Gemini model fails or has no free q
 
 - A fallback for the question embedding: another embedding model gives vectors that can't be compared with the index (ADR 0012). A failed embedding stays a `502`.
 - Keeping embeddings for questions while the first full index fills (until about 2026-12-26): each daily ingest run uses up the 1,000 a day, and a fallback answer model doesn't change that. #19 decides what to do about it.
-- Switching when the main model is slow but hasn't failed (decision 4).
 - Comparing the two models' answers: the M4 eval.
 - `api/` and its `.env.example`: v2.
 - Setting the new variables in Vercel: #19.
@@ -52,7 +53,7 @@ The asker still gets an answer when the main Gemini model fails or has no free q
 | Variable | Value in `.env.example` | Role |
 | --- | --- | --- |
 | `GEMINI_MODEL` | `gemini-3.1-flash-lite` | Tried first, for every question the docs cover |
-| `GEMINI_FALLBACK_MODEL` | `gemini-3.8-flash` | Tried only when the first one fails before its first word |
+| `GEMINI_FALLBACK_MODEL` | `gemini-3.5-flash-lite` | Tried only when the first one fails before its first word |
 
 Both are required, with no default in code.
 
@@ -63,11 +64,12 @@ The request, the stream format and the error bodies stay as in architecture §5.
 1. **Validate the body.** A `400` isn't counted.
 2. **Count the question for this visitor** (#18). Over their limit: `429`, as today.
 3. **Count it in the day's total.** Over the total: `429` with the message below. Nothing is embedded or searched, no model is called and no row is saved. A question refused at step 2 never reaches this step, so one visitor can't use up the total by insisting.
-4. **Embed, search and apply the gate,** as today.
-5. **Call the main model,** once, without the SDK's retries. If it fails before its first text, the fallback gets the same prompt at once, with the SDK's usual retries.
-   - A failure is any error, such as a used-up quota (`429`), or an answer that ends with no text.
+4. **Embed, search and apply the gate,** as today. The embedding keeps the SDK's retries, but has 15 seconds in all: after that, `502`.
+5. **Call the main model,** once, without the SDK's retries. If it fails before its first text, the fallback gets the same prompt at once, also once.
+   - A failure is any error, such as a used-up quota (`429`), an answer that ends with no text, or no text within 15 seconds.
+   - The limit is on the first text only. An answer that has started is never cut off.
    - The asker sees nothing of it: the stream is the same as for any answer.
-   - Each failure is logged with its stage and HTTP status, as today.
+   - Each failure is logged with its stage and HTTP status, as today. A model that was too slow is logged as `ask: model (no text in 15 s) failed`.
 6. **Both fail before the first text:** `502`, as today.
 7. **A model that fails after its first word** still ends the stream with the `error` part. The other model isn't called, because part of the answer has already been read.
 
@@ -92,7 +94,7 @@ The chat page already shows any `429` in amber (#18), so it doesn't change.
 
 **Known limits:**
 
-- The fallback has 20 answers a day. If the main model is down for a whole day, the 21st covered question gets a `502`.
+- When the main model is too slow rather than failing, the asker waits 15 seconds and then for the fallback. When both are too slow, the `502` comes after 30 seconds.
 - 80 visitors who ask 5 questions each reach the total. After that, everyone waits for the next day.
 
 ## Data changes
@@ -112,12 +114,12 @@ The chat page already shows any `429` in amber (#18), so it doesn't change.
 
 - **AC1:** Given the repo, then architecture §6, PRD §7, `README.md`, `CLAUDE.md` and `web/.env.example` name the same main and fallback model, a decision record says why, and no file in `web/lib/` or `web/app/` outside the tests names an answer model.
 - **AC2:** Given `GEMINI_FALLBACK_MODEL`, then the fallback is the model it names. Given either new variable missing, or `RATE_LIMIT_TOTAL_PER_DAY` not a whole number of 1 or more, then `500`, and the log names the variable without its value (added).
-- **AC3:** Given a covered question and a main model that fails before its first text, with a used-up quota, another error or an empty answer (added), when the asker sends it, then the fallback gets the same prompt and its answer streams with its sources, like any answer. The main model is called once, with no wait for retries (added). Given a main model that works, then the fallback isn't called (added).
-- **AC4:** Given both models failing before their first text, then `502`, no row is saved, and the log has one line per failed model without a secret or the upstream's own text. Given a model that fails after its first word, then the stream ends with the `error` part and the other model isn't called.
+- **AC3:** Given a covered question and a main model that fails before its first text, with a used-up quota, another error, an empty answer (added) or no text within 15 seconds (decision 4), when the asker sends it, then the fallback gets the same prompt and its answer streams with its sources, like any answer. The main model is called once, with no wait for retries (added). Given a main model that works, then the fallback isn't called, and an answer that has started isn't cut off, however long it takes (added).
+- **AC4:** Given both models failing before their first text, or sending none within 15 seconds each, then each was called once, `502`, no row is saved, and the log has one line per failed model without a secret or the upstream's own text. Given a model that fails after its first word, then the stream ends with the `error` part and the other model isn't called. Given a question whose embedding isn't back within 15 seconds, then `502` (decision 6).
 - **AC5:** Given an answer from the fallback, then its `questions` row has the fallback's name and token counts, and a `latency_ms` that includes the failed try (added).
 - **AC6:** Given a total of 400 and 399 questions counted today from all visitors, when a visitor within their own limit asks, then the question is answered, and the next one, from anyone, is refused. Given a visitor over their own limit, then their questions aren't added to the total (added). Given the next day at 08:00 UTC, then questions are answered again (added). Given a total that can't be counted, then `500` and Gemini isn't called (added).
 - **AC7:** Given the total reached, then the response is `429` with the message above, the hours left and `Retry-After`. Nothing is embedded or searched, no model is called and no row is saved. The chat page shows the text in amber.
-- **AC8 (added):** Given `web/` running locally against staging with a `GEMINI_MODEL` that doesn't exist and a total one above the day's count, when the developer asks a covered question and then another one, then the first is answered and its row holds the fallback's name, and the second shows the total's message. `rate_limits` holds the `all` row.
+- **AC8 (added):** Given `web/` running locally against staging with a `GEMINI_MODEL` that doesn't exist and a total one above the day's count, when the developer asks a covered question and then another one, then the first is answered within seconds and its row holds the fallback's name, and the second shows the total's message. `rate_limits` holds the `all` row.
 
 ## Test plan
 
@@ -127,12 +129,12 @@ Route and `lib/` tests use Vitest with fake edges, the SDK's mock models and a f
 | --- | --- |
 | AC1 | Evidence: `models_in_docs` (a search for both model names across the repo) |
 | AC2 | `calls the fallback named by GEMINI_FALLBACK_MODEL`; `refuses a missing fallback or a malformed total by name` |
-| AC3 | `the fallback answers when the main model fails before its first text` (one case per failure); `the main model is tried once, without waiting`; `the fallback is not called when the main model answers` |
-| AC4 | `returns 502 when both models fail` (also checks the log and the body); `a model that stops mid-answer is not replaced` |
+| AC3 | `the fallback answers when the main model fails before its first text` (one case per failure); `the main model is tried once, without waiting`; `the fallback is not called when the main model answers`; `the fallback answers when the main model sends no text in 15 seconds`; `an answer that has started is not cut off` |
+| AC4 | `returns 502 when both models fail` (also checks the log and the body); `a model that stops mid-answer is not replaced`; `returns 502 when neither model sends text in time`; `gives up on the embedding after 15 seconds` |
 | AC5 | `saves the model that answered, with its tokens and latency` |
 | AC6 | `answers the last question within the total and refuses the next`; `a visitor over their own limit does not add to the total`; `the total starts again the next day`; `counts every visitor in one row`; `returns 500 when the total can't be counted` |
 | AC7 | `returns 429 over the total and calls nothing else`; `chat page shows the limit as a warning` (from spec 018, for any `429`) |
-| AC8 | Evidence: `fallback_on_staging`. 1 question embedding and 1 Flash answer, before that day's ingest run. |
+| AC8 | Evidence: `fallback_on_staging`. 1 question embedding and 1 answer from the fallback, before that day's ingest run. |
 
 ## Plan
 
@@ -153,7 +155,7 @@ web/lib/answer.ts         the total, then the fallback                          
 web/lib/edges.ts          the total's row, the fallback model, the two settings      steps 1, 2, 3
 web/.env.example          the two new variables, and the new GEMINI_MODEL            steps 2, 3
 docs/architecture.md      §4 and §5 (steps 2, 3), §6, §10 and "Spike results" (step 4)
-docs/adr/0015-flash-lite-first-flash-as-fallback.md (new), docs/adr/0006-*.md        step 4
+docs/adr/0015-flash-lite-models-for-answers.md (new), docs/adr/0006-*.md             steps 4, 5a
 docs/prd.md, README.md, CLAUDE.md                                                    step 4
 web/lib/answer.test.ts, web/lib/edges.test.ts                                        step 1
 ```
@@ -165,7 +167,7 @@ web/lib/answer.test.ts, web/lib/edges.test.ts                                   
 ```text
 # The answer models: the first one answers, and the fallback takes over when it fails before its first word.
 GEMINI_MODEL=gemini-3.1-flash-lite
-GEMINI_FALLBACK_MODEL=gemini-3.8-flash
+GEMINI_FALLBACK_MODEL=gemini-3.5-flash-lite
 # All visitors together, per day. Every environment that uses the same database shares this count.
 RATE_LIMIT_TOTAL_PER_DAY=400
 ```
@@ -210,7 +212,7 @@ RATE_LIMIT_TOTAL_PER_DAY=400
    - Result (2026-12-16): as expected, 135 passed, and the marker search finds nothing. Lint and type check are clean. The code is the scratch copy's, so the plan's check with the real clients applies to it.
    - Commit: `feat(web): answer with a fallback model when the main one fails` / `Refs #50`
 
-4. **Record the choice of models** (AC1). Files: `docs/adr/0015-flash-lite-first-flash-as-fallback.md`, `docs/adr/0006-gemini-as-model-provider.md`, `docs/architecture.md`, `docs/prd.md`, `README.md`, `CLAUDE.md`.
+4. **Record the choice of models** (AC1). Files: `docs/adr/0015-flash-lite-first-flash-as-fallback.md` (renamed in step 5a), `docs/adr/0006-gemini-as-model-provider.md`, `docs/architecture.md`, `docs/prd.md`, `README.md`, `CLAUDE.md`.
    - ADR 0015 gives the reason, the alternative (Flash first) and what would change the choice: the M4 eval. ADR 0006 keeps its text and gets a line that points to it.
    - Architecture §6, PRD §7, the README's stack table and `CLAUDE.md` name the models in the new order. Architecture §10 lists the new record, and the open point in "Spike results" is closed.
    - `models_in_docs` (Claude): a search for both names across the repo. Every file agrees, and no file in `web/lib/` or `web/app/` outside the tests names an answer model.
@@ -227,7 +229,33 @@ RATE_LIMIT_TOTAL_PER_DAY=400
      5. put both variables back.
    - Claude checks the total's message in Chrome at 1024px and 320px, with a throwaway database.
    - Result of the Chrome check (2026-12-16, Claude), on step 3's code. The built app ran with a throwaway database whose `all` row was already at 400, so nothing called Gemini. Over HTTP: `429`, `Retry-After: 73368` and "in 21 hours". At 1024x700 and 320x568, the text shows in `rgb(146, 64, 14)` on `rgb(254, 243, 199)`, the question box stays usable and nothing scrolls sideways. The three refused questions took the `all` row to 403, and no `questions` row was saved.
-   - Result of `fallback_on_staging`: not run yet.
+   - Result of `fallback_on_staging` (2026-12-16, the developer), on step 4's code, with `GEMINI_MODEL=gemini-does-not-exist` and a total of 1:
+     - **The switch and the total work.** The log said `ask: model failed (HTTP 404)`. The first question's row has `gemini-3.8-flash`. The second question got the total's message, has no row, and the `all` row holds 2.
+     - **The wait doesn't.** That first row has a `latency_ms` of 124,889: the asker looked at the loading card for 125 s. It used 729 tokens in and 750 out.
+     - **Flash itself is slow to start.** The developer then called it directly the same day, with a script that uses neither the SDK nor retries, and a prompt of about the same size. The first word took 39.4 s with its default thinking (492 thinking tokens) and 18.2 s at the "low" level (0 thinking tokens). So neither the retries nor the thinking explains most of the wait. Whether retries added to the 125 s isn't known: the log doesn't show a retry that works.
+     - **Two other models, timed the same way** (3 calls each): `gemini-3.1-flash-lite` took 1.0 s, 0.6 s and 3.7 s, and `gemini-3.5-flash-lite` 5.1 s, 5.7 s and 3.9 s. AI Studio shows 500 requests a day for each on this key (the developer, 2026-12-16).
+   - Two tries before it got `500` with `ask: GEMINI_FALLBACK_MODEL is not set` and `ask: RATE_LIMIT_TOTAL_PER_DAY is not set`: each missing variable was named in the log, and nothing was counted.
+
+   **Added on 2026-12-16, after the staging run** (decisions 1, 3, 4 and 6):
+
+   5a. **Change the fallback model** (AC1). Files: `docs/adr/0015-flash-lite-models-for-answers.md` (renamed), `docs/adr/0006-gemini-as-model-provider.md`, `docs/architecture.md`, `docs/prd.md`, `README.md`, `CLAUDE.md`, `web/.env.example`, this spec.
+      - `GEMINI_FALLBACK_MODEL` becomes `gemini-3.5-flash-lite`. ADR 0015 holds the timings and the reasons.
+      - Commit: `docs(adr): use 3.5 Flash-Lite as the fallback` / `Refs #50`
+
+   5b. **Failing tests for the time limits** (AC3, AC4). Files: `web/lib/answer.test.ts`, `web/lib/edges.test.ts`. Stop for approval.
+      - 4 tests marked `test.fails`: `the fallback answers when the main model sends no text in 15 seconds`, `returns 502 when neither model sends text in time`, `gives up on the embedding after 15 seconds`, and `returns 502 when both models fail`, which now expects one call to the fallback instead of three.
+      - 1 test unmarked, because it passes already: `an answer that has started is not cut off`. It keeps step 5c from limiting the whole answer.
+      - Expected: 135 passed and 4 expected fails.
+      - Result (2026-12-16): as expected, 135 passed and 4 expected fails. Lint and type check are clean. With step 5c tried in the scratch copy, all 139 tests pass, and 6 deliberate breaks, such as limiting the whole answer or using the SDK's own limit, each made at least one test fail.
+      - Commit: `test(web): add failing tests for the time limits on Gemini` / `Refs #50`
+
+   5c. **The time limits** (AC3, AC4). Files: `web/lib/ask.ts`, `web/lib/answer.ts`, `web/lib/edges.ts`, `docs/architecture.md`.
+      - `startAnswer` calls a model once and stops it when no text has come after 15 seconds. It has its own timer: the SDK's `firstChunkMs` starts only once the model has begun its reply, and Flash was slow before that.
+      - The embedding call gets the same limit, over all its tries.
+      - Architecture §5 says both. Expected: 139 passed, and CI's marker search finds nothing.
+      - Commit: `feat(web): stop waiting for Gemini after 15 seconds` / `Refs #50`
+
+   5d. **Run `fallback_on_staging` again** (AC8), as in step 5, with `GEMINI_FALLBACK_MODEL=gemini-3.5-flash-lite`. No commit: the result goes into Verification at step 6.
 
 6. **Verify and open the PR** (all criteria).
    - `/verify-spec 50` fills Verification, then `/spec-page 50` updates the page. Both are committed and pushed before the merge.
@@ -236,24 +264,25 @@ RATE_LIMIT_TOTAL_PER_DAY=400
 
 | Criterion | Steps |
 | --- | --- |
-| AC1 | 4 |
+| AC1 | 4, 5a |
 | AC2 | 1, 2, 3 |
-| AC3 | 1, 3 |
-| AC4 | 1, 3 |
+| AC3 | 1, 3, 5b, 5c |
+| AC4 | 1, 3, 5b, 5c |
 | AC5 | 1, 3 |
 | AC6 | 1, 2 |
 | AC7 | 1, 2, 5 |
-| AC8 | 5 |
+| AC8 | 5, 5d |
 
 ## Open questions
 
 None open. The developer decided the following on 2026-12-16, taking each recommendation, and the spec above uses each decision.
 
-1. **The models are swapped:** `gemini-3.1-flash-lite` first, and `gemini-3.8-flash` as the fallback. With Flash first, every question after the 20th of the day would start with a call that fails. Flash-Lite allows 500 a day, and every recorded answer came from it. The risk: nobody has compared their answers yet. The M4 eval will, and swapping back is a change of two variables.
-2. **The daily total is 400,** for the reasons under "The daily total". The eval and local runs count too, because they use the same quota.
-3. **The main model gets no retries before the fallback.** The fallback is the retry, and it starts at once instead of after 6 s.
-4. **A slow main model isn't a failure:** only an error or an empty answer is. First words have taken up to 9.6 s, so a time limit would often switch models and use both quotas. #19 measures the real times once deployed.
+1. **The main model is `gemini-3.1-flash-lite`, and the fallback `gemini-3.5-flash-lite`.** Each allows 500 free requests a day and starts within seconds. Nobody has compared the models' answers yet: the M4 eval will. *Changed the same day, after the staging run:* the fallback was `gemini-3.8-flash`, which took 18 to 125 s to start and allows 20 requests a day.
+2. **The daily total is 400,** for the reasons under "The daily total". The eval and local runs count too, because they use the same quota. AI Studio still shows 500 for `gemini-3.1-flash-lite` (the developer, 2026-12-16).
+3. **Neither model gets retries.** The fallback is the main model's retry, and it starts at once. *Changed the same day:* the fallback kept the SDK's two retries, which can wait up to 60 s each.
+4. **A model that sends no text within 15 seconds has failed.** The slowest first word recorded from the main model is 9.6 s, so normal answers stay within it. *Changed the same day:* a slow model was never a failure, and the asker waited 125 s. #19 measures the real times once deployed.
 5. **The wording:** "The assistant has reached its limit of questions for today. Please try again in 7 hours."
+6. **The question's embedding has 15 seconds too** (added the same day). It has no fallback, so it keeps the SDK's retries, but those can no longer hold an asker for minutes, such as after ingest has used up the day's quota.
 
 ## Notes for other tickets
 
@@ -262,7 +291,7 @@ Not part of this ticket. Raise them when drafting these specs.
 - **#19:** set `GEMINI_FALLBACK_MODEL` and `RATE_LIMIT_TOTAL_PER_DAY` in Vercel. If staging and production get separate databases, each has its own total while the Gemini quota stays shared, so split the 400 between them. Until the first full index is complete, every question after the daily ingest run gets a `502`, because the embedding quota is used up: decide how to handle it before going public.
 - **M4 eval:** its 40 questions count in the total. `questions.model` says which model gave each answer, so check that one run used only one.
 - **#16:** `questions.model` shows when the fallback answered. Failures of the main model appear only in the server log.
-- **v2:** FastAPI needs the same order (main once, then the fallback), and `api/.env.example` needs the same two model names.
+- **v2:** FastAPI needs the same order (main once, then the fallback), the same time limits, and the same two model names in `api/.env.example`.
 
 ## Done when
 

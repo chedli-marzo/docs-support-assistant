@@ -175,7 +175,7 @@ Every `/api/admin/*` route checks the Supabase Auth session on the server. Witho
 
 ## 6. Models
 
-- Answers: `gemini-3.1-flash-lite`, fallback `gemini-3.8-flash`, read from `.env` (`GEMINI_MODEL` and `GEMINI_FALLBACK_MODEL`). Flash-Lite comes first because its free tier allows 500 answers a day, against Flash's 20 ([ADR 0015](adr/0015-flash-lite-first-flash-as-fallback.md)).
+- Answers: `gemini-3.1-flash-lite`, fallback `gemini-3.5-flash-lite`, read from `.env` (`GEMINI_MODEL` and `GEMINI_FALLBACK_MODEL`). Each allows 500 free answers a day and starts within seconds. Flash allows 20 and took 18 seconds or more to start ([ADR 0015](adr/0015-flash-lite-models-for-answers.md)).
 - v1 embeddings: `gemini-embedding-2` at 768 dimensions. Its default is 3072, which pgvector can't index, so both ingest and the ask route request `output_dimensionality=768`.
 - v2 embeddings: all-MiniLM-L6-v2, exported once from sentence-transformers to ONNX. The ingest job and the API use the same file, so vectors match.
 
@@ -216,7 +216,7 @@ Each decision has a record in [`adr/`](adr/), with its context, the alternatives
 12. [`embedding_v1` at 768 dimensions](adr/0012-embedding-v1-at-768-dimensions.md)
 13. [Answer model required in `GEMINI_MODEL`, with no default](adr/0013-answer-model-required-with-no-default.md)
 14. [Tailwind CSS and shadcn/ui for the web app](adr/0014-tailwind-and-shadcn-ui.md)
-15. [Flash-Lite as the answer model, with Flash as the fallback](adr/0015-flash-lite-first-flash-as-fallback.md)
+15. [Flash-Lite models for answers: 3.1 first, 3.5 as the fallback](adr/0015-flash-lite-models-for-answers.md)
 
 ## Spike results (#3, 2026-12-07)
 
@@ -238,7 +238,7 @@ What follows:
 - The eval must space its calls: 12 s apart on Flash, 4 s on Flash Lite.
 - Embeddings allow 30,000 tokens a minute, about 150 chunks of 200 tokens, which caps the ingest rate. In v1 the 1,000 requests a day are shared by ingest and every question asked.
 - **Measured on 2026-12-10 (#10):** each embedded text counts as one request, even inside a batch call. So the free tier embeds at most 100 texts a minute and 1,000 a day, and a full index (about 15,700 chunks) would take about 16 days. ADR 0008 moved ingest to a paid key; [ADR 0009](adr/0009-free-gemini-key-for-ingest.md) went back to the free key on 2026-12-11, so a first full index fills over daily runs, and while it fills, questions share the same 1,000 a day.
-- **Settled on 2026-12-16 (#50):** the main and fallback answer models are swapped ([ADR 0015](adr/0015-flash-lite-first-flash-as-fallback.md)), and a daily total for all visitors stands next to the per-visitor limit (§5).
+- **Settled on 2026-12-16 (#50):** `gemini-3.1-flash-lite` is the answer model and `gemini-3.5-flash-lite` the fallback ([ADR 0015](adr/0015-flash-lite-models-for-answers.md)), and a daily total for all visitors stands next to the per-visitor limit (§5).
 
 ## Revision history
 
@@ -254,4 +254,4 @@ What follows:
 - Dec 15, 2026: "I don't know" as built (#13): the reply's text, and the two guards that give it.
 - Dec 16, 2026: the rate limit as built (#18): 5 questions per visitor and day, what counts, and the `429` body.
 - Dec 16, 2026: a daily total of 400 questions for all visitors together (#50).
-- Dec 16, 2026: the fallback answer model as built, with Flash-Lite first and Flash as the fallback (ADR 0015, #50).
+- Dec 16, 2026: the fallback answer model as built, with 3.1 Flash-Lite first and 3.5 Flash-Lite as the fallback (ADR 0015, #50).

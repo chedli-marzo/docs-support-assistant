@@ -52,7 +52,7 @@ Full design: [docs/architecture.md](docs/architecture.md) · Requirements: [docs
 | --- | --- | --- |
 | Frontend | Next.js | Next.js (unchanged) |
 | Answer path | Next.js API routes + Vercel AI SDK | FastAPI on Google Cloud Run |
-| Answer model | Gemini (`gemini-3.1-flash-lite`, fallback `gemini-3.8-flash`) | same |
+| Answer model | Gemini (`gemini-3.1-flash-lite`, fallback `gemini-3.5-flash-lite`) | same |
 | Embeddings | Gemini embeddings | all-MiniLM-L6-v2 on ONNX Runtime |
 | Database and admin login | Supabase (Postgres + pgvector + Auth) | same |
 | Ingest | Python, GitHub Actions | same |
