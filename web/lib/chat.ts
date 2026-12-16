@@ -1,4 +1,4 @@
-import type { UIMessage } from "ai";
+import { APICallError, type UIMessage } from "ai";
 
 /** All the text of a message: "" when there is no message, or no text in it yet. */
 export function messageText(message: UIMessage | undefined): string {
@@ -34,4 +34,9 @@ export function errorText(error: Error): string {
     // Not JSON: an `error` part's errorText, shown as it is.
   }
   return error.message;
+}
+
+/** Whether a request was refused because the visitor is over the day's limit (429, architecture §5). */
+export function isOverLimit(error: Error): boolean {
+  return APICallError.isInstance(error) && error.statusCode === 429;
 }

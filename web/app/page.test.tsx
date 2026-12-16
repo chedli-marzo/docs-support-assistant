@@ -672,3 +672,45 @@ test("a failed rating shows an error and keeps the earlier rating", async () => 
   expect(screen.queryByText(NOT_SAVED)).toBeNull();
   expect(ratings(fetch)).toHaveLength(4);
 });
+
+// Spec 018, AC5
+
+const OVER_LIMIT = "You've reached the limit of 5 questions a day. Please try again in 7 hours.";
+
+test("chat page shows the limit as a warning", async () => {
+  stubFetch(
+    streamOf(answer(ANSWER)),
+    Response.json({ error: OVER_LIMIT }, { status: 429, headers: { "Retry-After": "25200" } }),
+    streamOf(answer("Five seconds.", SOURCES, NEXT_ID)),
+  );
+  const user = userEvent.setup();
+  render(<Home />);
+  await send(user, QUESTION);
+  await untilReady(user);
+
+  await send(user, "How long between tries?");
+  // role="alert": screen readers announce it at once.
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toBe(OVER_LIMIT);
+  expect(warning(OVER_LIMIT)).toBe(alert);
+  // The conversation stays, and the asker can send again.
+  expect(screen.getByText(ANSWER)).toBeDefined();
+  await send(user, "How long between tries?");
+  await screen.findByText("Five seconds.");
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("chat page shows other errors in red", async () => {
+  stubFetch(
+    Response.json({ error: TEXTS.upstream }, { status: 502 }),
+    streamOf([...answer("Turn on", []).slice(0, 3), { type: "error", errorText: TEXTS.stoppedEarly }]),
+  );
+  const user = userEvent.setup();
+  render(<Home />);
+  for (const text of [TEXTS.upstream, TEXTS.stoppedEarly]) {
+    await send(user, QUESTION);
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe(text));
+    expect(screen.getByRole("alert").className).toContain("text-destructive");
+    expect(warning(text)).toBeNull();
+  }
+});

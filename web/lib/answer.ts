@@ -15,10 +15,15 @@ import {
   type Chunk,
   type QuestionRow,
 } from "@/lib/ask";
+import { clientIp, dayOf, limitText } from "@/lib/limit";
 import { failureLog } from "@/lib/log";
 
 /** Everything handleAsk talks to. Tests pass fakes; edges.ts builds the real ones. */
 export type Edges = {
+  /** Questions a visitor may ask per day. */
+  limit: number;
+  /** Counts a question for this IP address on the day that starts then, and returns the day's count. */
+  count: (ip: string, dayStart: Date) => Promise<number>;
   embed: (text: string) => Promise<number[]>;
   search: (vector: number[], count: number) => Promise<Chunk[]>;
   /** The lowest best similarity that gets an answer, for EMBEDDING_MODEL. */
@@ -53,6 +58,21 @@ export async function handleAsk(request: Request, edges: Edges): Promise<Respons
 
   const question = parseQuestion(await request.text());
   if (question === null) return errorResponse(400, TEXTS.badRequest);
+
+  // Counted before anything uses Gemini's quota. A question that fails later stays counted (spec 018).
+  const { start, secondsLeft } = dayOf(received);
+  let count: number;
+  try {
+    count = await edges.count(clientIp(request.headers.get("x-forwarded-for")), start);
+  } catch (error) {
+    logFailure("count", error);
+    return errorResponse(500, TEXTS.serverError);
+  }
+  if (count > edges.limit) {
+    const error = limitText(edges.limit, secondsLeft);
+    return Response.json({ error }, { status: 429, headers: { "Retry-After": String(secondsLeft) } });
+  }
+
   // Made before the row exists, so start can carry it (decision 7).
   const questionId = crypto.randomUUID();
 

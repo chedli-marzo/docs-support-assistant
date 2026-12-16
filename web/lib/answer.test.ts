@@ -122,6 +122,8 @@ function fakeEdges(overrides: Partial<Edges> = {}) {
   const saved: QuestionRow[] = [];
   const model = answering("Open the node's settings ", "and turn on Retry On Fail.");
   const edges = {
+    limit: 5,
+    count: vi.fn<Edges["count"]>(async () => 1),
     embed: vi.fn<Edges["embed"]>(async () => VECTOR),
     search: vi.fn<Edges["search"]>(async () => CHUNKS),
     threshold: vi.fn<Edges["threshold"]>(async () => 0.7),
@@ -589,4 +591,107 @@ test("keeps the sources of an answer that holds the reply among other words", as
   const parts = await partsOf(await handleAsk(askQuestion(), edges));
   expect(ofType(parts, "source-url")).toHaveLength(3);
   expect(saved[0].sources).toEqual(SOURCES);
+});
+
+// Spec 018: the limit on questions per visitor and day.
+
+const IP = "203.0.113.7";
+const OVER_LIMIT = "You've reached the limit of 5 questions a day. Please try again in 22 hours.";
+
+/** A question sent from this IP address, as Vercel passes it on. */
+function askFrom(ip?: string) {
+  const request = askQuestion();
+  if (ip !== undefined) request.headers.set("x-forwarded-for", ip);
+  return request;
+}
+
+/** Counts like rate_limits does: one count per IP address and day. */
+function counting(asked: Record<string, number> = {}) {
+  const counts = new Map(Object.entries(asked));
+  return vi.fn<Edges["count"]>(async (ip, dayStart) => {
+    const key = `${ip} ${dayStart.toISOString()}`;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+    return counts.get(key)!;
+  });
+}
+
+/** Edges whose clock stands still at this time. */
+const at = (time: string, overrides: Partial<Edges> = {}) =>
+  fakeEdges({ now: () => Date.parse(time), ...overrides });
+
+const NOON = "2026-12-16T12:00:00Z";
+const TODAY = "2026-12-16T08:00:00.000Z";
+
+const ask = async (edges: Edges, ip?: string) => {
+  const response = await handleAsk(askFrom(ip), edges);
+  await response.text();
+  return response.status;
+};
+
+// Spec 018, AC1
+test("answers the last question within the limit and refuses the next", async () => {
+  const { edges, saved } = at(NOON, { count: counting({ [`${IP} ${TODAY}`]: 4 }) });
+  expect(await ask(edges, IP)).toBe(200);
+  expect(saved).toHaveLength(1);
+  expect(await ask(edges, IP)).toBe(429);
+  expect(saved).toHaveLength(1);
+  expect(edges.count).toHaveBeenCalledWith(IP, new Date(TODAY));
+});
+
+test("counts each visitor on their own", async () => {
+  const { edges } = at(NOON, { count: counting({ [`${IP} ${TODAY}`]: 5 }) });
+  expect(await ask(edges, IP)).toBe(429);
+  expect(await ask(edges, "198.51.100.4")).toBe(200);
+});
+
+// Spec 018, AC2
+test("a refused visitor is answered again once the next day starts", async () => {
+  const count = counting({ [`${IP} ${TODAY}`]: 5 });
+  expect(await ask(at("2026-12-17T07:59:59Z", { count }).edges, IP)).toBe(429);
+  expect(await ask(at("2026-12-17T08:00:00Z", { count }).edges, IP)).toBe(200);
+});
+
+// Spec 018, AC3
+test("requests without an IP address share one count", async () => {
+  const { edges } = at(NOON, { limit: 1, count: counting() });
+  expect(await ask(edges)).toBe(200);
+  expect(await ask(edges)).toBe(429);
+  expect(await ask(edges, IP)).toBe(200);
+});
+
+// Spec 018, AC4
+test("returns 429 over the limit and calls nothing else", async () => {
+  const { edges, model } = at("2026-12-16T10:30:00Z", { count: async () => 6 });
+  const response = await handleAsk(askFrom(IP), edges);
+  expect(response.status).toBe(429);
+  expect(response.headers.get("retry-after")).toBe(String(21.5 * 3600));
+  expect(await response.json()).toEqual({ error: OVER_LIMIT });
+  expect(edges.embed).not.toHaveBeenCalled();
+  expect(edges.search).not.toHaveBeenCalled();
+  expect(edges.threshold).not.toHaveBeenCalled();
+  expect(model.doStreamCalls).toHaveLength(0);
+  expect(edges.save).not.toHaveBeenCalled();
+});
+
+// Spec 018, AC6
+test("a rejected body is not counted", async () => {
+  const { edges } = fakeEdges();
+  for (const [, body] of BAD_BODIES) expect((await handleAsk(post(body), edges)).status).toBe(400);
+  expect(edges.count).not.toHaveBeenCalled();
+  // A valid one is, so the check above can fail.
+  expect(await ask(edges, IP)).toBe(200);
+  expect(edges.count).toHaveBeenCalledOnce();
+});
+
+test("returns 500 when the count fails", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  // As edges.ts throws it, but with a text that quotes what must stay out.
+  const denied = Object.assign(new Error(`${UPSTREAM}, from ${IP}`), { statusCode: 403, code: "42501" });
+  const { edges, model } = fakeEdges({ count: async () => Promise.reject(denied) });
+  const response = await handleAsk(askFrom(IP), edges);
+  expect(response.status).toBe(500);
+  expect(await response.json()).toEqual(SERVER_ERROR);
+  expect(log).toHaveBeenCalledExactlyOnceWith("ask: count failed (HTTP 403, 42501)");
+  expect(edges.embed).not.toHaveBeenCalled();
+  expect(model.doStreamCalls).toHaveLength(0);
 });

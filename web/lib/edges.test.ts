@@ -1,4 +1,5 @@
-import { expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
+import { POST } from "@/app/api/ask/route";
 import type { QuestionRow } from "@/lib/ask";
 import { edgesFromEnv, rateFromEnv } from "@/lib/edges";
 
@@ -7,6 +8,8 @@ const ENV = {
   GEMINI_MODEL: "gemini-3.8-flash",
   NEXT_PUBLIC_SUPABASE_URL: "https://project-ref.supabase.co",
   SUPABASE_SECRET_KEY: "sb_secret_fake",
+  RATE_LIMIT_SECRET: "fake-limit-secret",
+  RATE_LIMIT_PER_DAY: "5",
 };
 const VECTOR = Array.from({ length: 768 }, (_, i) => (i + 1) / 768);
 const QUERY = "task: search result | query: How do I retry a failed node?";
@@ -41,6 +44,11 @@ function fakeFetch(status: number, body?: unknown) {
 
 const jsonBody = (init: RequestInit) => JSON.parse(String(init.body)) as Record<string, unknown>;
 const withoutQuery = (url: string) => url.split("?")[0];
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
 
 // AC3
 
@@ -159,4 +167,52 @@ test("writes only the rating, on the question with that id", async () => {
   );
   expect(error).toMatchObject({ statusCode: 403, code: "42501" });
   expect(error.message).not.toContain("permission denied");
+});
+
+// Spec 018
+
+// AC1 and AC3
+test("counts a question through count_question", async () => {
+  const ip = "203.0.113.7";
+  const { fetchImpl, calls } = fakeFetch(200, 3);
+  const edges = edgesFromEnv(ENV, fetchImpl);
+  expect(edges.limit).toBe(5);
+  expect(await edges.count(ip, new Date("2026-12-16T08:00:00Z"))).toBe(3);
+  expect(calls).toHaveLength(1);
+  expect(calls[0].url).toBe("https://project-ref.supabase.co/rest/v1/rpc/count_question");
+  expect(calls[0].init.method).toBe("POST");
+  expect(new Headers(calls[0].init.headers).get("apikey")).toBe("sb_secret_fake");
+  expect(jsonBody(calls[0].init)).toEqual({
+    // printf 203.0.113.7 | openssl dgst -sha256 -hmac fake-limit-secret
+    p_ip_hash: "ca329035122b1b6da4916ff081e13528e426eeaae9ce88fbaded88f2c48a5a49",
+    p_window_start: "2026-12-16T08:00:00.000Z",
+  });
+
+  const denied = fakeFetch(403, { code: "42501", message: `permission denied for ${ip}` });
+  const error = await edgesFromEnv(ENV, denied.fetchImpl).count(ip, new Date()).then(
+    () => expect.unreachable("should reject"),
+    (reason: unknown) => reason as Error,
+  );
+  expect(error).toMatchObject({ statusCode: 403, code: "42501" });
+  expect(error.message).not.toContain(ip);
+});
+
+// AC6
+test("refuses a missing or malformed limit setting by name", async () => {
+  expect(() => edgesFromEnv({ ...ENV, RATE_LIMIT_SECRET: "" })).toThrow("RATE_LIMIT_SECRET is not set");
+  expect(() => edgesFromEnv({ ...ENV, RATE_LIMIT_PER_DAY: undefined })).toThrow("RATE_LIMIT_PER_DAY is not set");
+  for (const value of ["0", "-5", "2.5", "5 a day", "five", "1e3"]) {
+    expect(() => edgesFromEnv({ ...ENV, RATE_LIMIT_PER_DAY: value })).toThrow(
+      /^RATE_LIMIT_PER_DAY is not a whole number of 1 or more$/,
+    );
+  }
+
+  // The route answers 500 and logs the name, never the value.
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  for (const [name, value] of Object.entries({ ...ENV, RATE_LIMIT_PER_DAY: "five" })) vi.stubEnv(name, value);
+  const body = JSON.stringify({ question: "How do I retry a failed node?" });
+  const response = await POST(new Request("http://localhost/api/ask", { method: "POST", body }));
+  expect(response.status).toBe(500);
+  expect(await response.json()).toEqual({ error: "Something went wrong. Please try again." });
+  expect(log).toHaveBeenCalledExactlyOnceWith("ask: RATE_LIMIT_PER_DAY is not a whole number of 1 or more");
 });
