@@ -108,7 +108,8 @@ data: [DONE]
 - **"I don't know":** the same stream, with the fixed reply "I don't know. I couldn't find an answer to this in the docs." as its text and **no** `source-url` part. Zero sources is the one signal the chat page, the admin "no source" filter and the eval use. It comes from one of two guards:
   - **The threshold:** when the best similarity is below it, or no chunk is found, the answer model is not called. The reply is the only `text-delta`, and the `questions` row has a null `model`.
   - **The prompt rule:** the model is told to give the same reply when the chunks don't answer the question. The reply may then take several `text-delta` parts. It counts only when it is the whole answer: an answer in other words keeps its sources.
-- **Failure after the stream started:** an error part, such as `data: {"type":"error","errorText":"The answer stopped early. Please try again."}`, replaces `finish`, and the stream ends.
+- **The fallback:** when the answer model fails before its first text, with an error or with no text at all, the fallback model gets the same prompt at once. The client sees the same stream, and the `questions` row has the fallback's name and token counts. The first model isn't retried, because the AI SDK's retries would delay the fallback by 6 seconds or more.
+- **Failure after the stream started:** an error part, such as `data: {"type":"error","errorText":"The answer stopped early. Please try again."}`, replaces `finish`, and the stream ends. The other model isn't called, because part of the answer has already been read.
 
 This is the AI SDK 5 UI message stream, unchanged in AI SDK 7 (checked with 7.1.4), the format `useChat` reads. It replaced AI SDK 4's data stream lines (`0:"Hello "`, `d:{…}`, `e:{…}`). Token usage is not sent to the browser; it is logged in `questions.input_tokens` and `output_tokens`.
 
@@ -252,3 +253,4 @@ What follows:
 - Dec 15, 2026: "I don't know" as built (#13): the reply's text, and the two guards that give it.
 - Dec 16, 2026: the rate limit as built (#18): 5 questions per visitor and day, what counts, and the `429` body.
 - Dec 16, 2026: a daily total of 400 questions for all visitors together (#50).
+- Dec 16, 2026: the fallback answer model as built (#50).

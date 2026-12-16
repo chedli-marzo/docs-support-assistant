@@ -50,6 +50,7 @@ export function edgesFromEnv(
   const google = createGoogleGenerativeAI({ apiKey: required(env, "GEMINI_API_KEY"), fetch: fetchImpl });
   const supabase = supabaseFromEnv(env, fetchImpl);
   const modelName = required(env, "GEMINI_MODEL");
+  const fallbackName = required(env, "GEMINI_FALLBACK_MODEL");
   const secret = required(env, "RATE_LIMIT_SECRET");
   const limit = wholeNumber(env, "RATE_LIMIT_PER_DAY");
   const total = wholeNumber(env, "RATE_LIMIT_TOTAL_PER_DAY");
@@ -89,9 +90,8 @@ export function edgesFromEnv(
     },
     model: google(modelName),
     modelName,
-    // Stubs until spec 050's step 3: handleAsk doesn't use them yet.
-    fallback: google(modelName),
-    fallbackName: "not implemented",
+    fallback: google(fallbackName),
+    fallbackName,
     save: async (row) => {
       const { error, status } = await supabase.from("questions").insert(row);
       if (error) throw supabaseError("questions insert", status, error.code);

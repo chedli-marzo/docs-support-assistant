@@ -207,6 +207,7 @@ RATE_LIMIT_TOTAL_PER_DAY=400
    - The log says `ask: model failed (…)` for the main model and `ask: fallback failed (…)` for the fallback.
    - `.env.example` gets `GEMINI_FALLBACK_MODEL`, and `GEMINI_MODEL` becomes Flash-Lite. Architecture §5 says when the fallback answers and when it doesn't.
    - Removes the last 8 markers: 6 in `answer.test.ts`, 2 in `edges.test.ts`. Expected: 135 passed, and CI's marker search finds nothing.
+   - Result (2026-12-16): as expected, 135 passed, and the marker search finds nothing. Lint and type check are clean. The code is the scratch copy's, so the plan's check with the real clients applies to it.
    - Commit: `feat(web): answer with a fallback model when the main one fails` / `Refs #50`
 
 4. **Record the choice of models** (AC1). Files: `docs/adr/0015-flash-lite-first-flash-as-fallback.md`, `docs/adr/0006-gemini-as-model-provider.md`, `docs/architecture.md`, `docs/prd.md`, `README.md`, `CLAUDE.md`.

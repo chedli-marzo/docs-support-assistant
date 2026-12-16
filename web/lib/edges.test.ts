@@ -220,13 +220,13 @@ test("refuses a missing or malformed limit setting by name", async () => {
 });
 
 // Spec 050, AC2
-test.fails("calls the fallback named by GEMINI_FALLBACK_MODEL", () => {
+test("calls the fallback named by GEMINI_FALLBACK_MODEL", () => {
   const edges = edgesFromEnv(ENV, fakeFetch(200).fetchImpl);
   expect(edges.fallbackName).toBe("gemini-fallback");
   expect(typeof edges.fallback === "string" ? edges.fallback : edges.fallback.modelId).toBe("gemini-fallback");
 });
 
-test.fails("refuses a missing fallback by name", () => {
+test("refuses a missing fallback by name", () => {
   expect(() => edgesFromEnv({ ...ENV, GEMINI_FALLBACK_MODEL: "" })).toThrow("GEMINI_FALLBACK_MODEL is not set");
 });
 

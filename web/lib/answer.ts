@@ -58,6 +58,32 @@ async function firstText(parts: ModelParts): Promise<string> {
   }
 }
 
+/** An answer whose first text has arrived: from which model, and the rest of its stream. */
+type Started = {
+  stage: "model" | "fallback";
+  name: string;
+  text: string;
+  parts: ModelParts;
+  result: ReturnType<typeof streamText>;
+};
+
+/** Calls a model and waits for its first text. Null, and a line in the log, when it fails before that. */
+async function startAnswer(
+  stage: Started["stage"],
+  name: string,
+  call: Parameters<typeof streamText>[0],
+): Promise<Started | null> {
+  // onError replaces the default, which logs the upstream error's text.
+  const result = streamText({ ...call, onError: () => {} });
+  const parts: ModelParts = result.fullStream[Symbol.asyncIterator]();
+  try {
+    return { stage, name, text: await firstText(parts), parts, result };
+  } catch (error) {
+    logFailure(stage, error);
+    return null;
+  }
+}
+
 /** POST /api/ask: architecture §5. */
 export async function handleAsk(request: Request, edges: Edges): Promise<Response> {
   const now = edges.now ?? Date.now;
@@ -111,23 +137,18 @@ export async function handleAsk(request: Request, edges: Edges): Promise<Respons
     return errorResponse(500, TEXTS.serverError);
   }
 
-  // When the docs don't cover the question, the model isn't called: the fixed reply is the whole answer (spec 013).
-  // onError replaces the default, which logs the upstream error's text; failures are handled below.
-  const result = isCovered(chunks, threshold)
-    ? streamText({ model: edges.model, ...buildPrompt(question, chunks), onError: () => {} })
-    : null;
-  const parts: ModelParts | undefined = result?.fullStream[Symbol.asyncIterator]();
-
-  // Nothing is sent until the first text: a failure before it is still a 502.
-  let answer = DONT_KNOW;
-  if (parts) {
-    try {
-      answer = await firstText(parts);
-    } catch (error) {
-      logFailure("model", error);
-      return errorResponse(502, TEXTS.upstream);
-    }
+  // When the docs don't cover the question, no model is called: the fixed reply is the whole answer (spec 013).
+  // Nothing is sent until the first text, so the fallback can still take over, and a failure of both is a 502 (spec 050).
+  let started: Started | null = null;
+  if (isCovered(chunks, threshold)) {
+    const prompt = buildPrompt(question, chunks);
+    started =
+      // No retries: the fallback is the retry, and it starts at once.
+      (await startAnswer("model", edges.modelName, { model: edges.model, ...prompt, maxRetries: 0 })) ??
+      (await startAnswer("fallback", edges.fallbackName, { model: edges.fallback, ...prompt }));
+    if (!started) return errorResponse(502, TEXTS.upstream);
   }
+  let answer = started?.text ?? DONT_KNOW;
   const latency = Math.round(now() - received);
 
   const stream = createUIMessageStream({
@@ -135,10 +156,10 @@ export async function handleAsk(request: Request, edges: Edges): Promise<Respons
       writer.write({ type: "start", messageId: questionId, messageMetadata: { question_id: questionId } });
       writer.write({ type: "text-start", id: "answer" });
       writer.write({ type: "text-delta", id: "answer", delta: answer });
-      let stage = "model";
+      let stage: string = started?.stage ?? "save";
       try {
-        while (parts) {
-          const { done, value } = await parts.next();
+        while (started) {
+          const { done, value } = await started.parts.next();
           if (done) break;
           if (value.type === "error") throw value.error;
           if (value.type === "text-delta" && value.text) {
@@ -151,7 +172,7 @@ export async function handleAsk(request: Request, edges: Edges): Promise<Respons
         const sources = isDontKnow(answer) ? [] : pickSources(chunks);
         sources.forEach((source, i) => writer.write({ type: "source-url", sourceId: String(i + 1), ...source }));
 
-        const usage = await result?.usage;
+        const usage = await started?.result.usage;
         stage = "save";
         // Saved before finish, so a client that got finish can rate this question_id (#14).
         await edges.save({
@@ -163,7 +184,7 @@ export async function handleAsk(request: Request, edges: Edges): Promise<Respons
           latency_ms: latency,
           input_tokens: usage?.inputTokens ?? null,
           output_tokens: usage?.outputTokens ?? null,
-          model: result ? edges.modelName : null,
+          model: started?.name ?? null,
           embedding_model: EMBEDDING_MODEL,
         });
       } catch (error) {

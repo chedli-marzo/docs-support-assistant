@@ -796,7 +796,7 @@ const MAIN_FAILURES: [string, () => MockLanguageModelV4][] = [
 ];
 
 for (const [name, failure] of MAIN_FAILURES) {
-  test.fails(`the fallback answers when the main model fails before its first text: ${name}`, async () => {
+  test(`the fallback answers when the main model fails before its first text: ${name}`, async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const { edges, model, fallback } = fakeEdges({ model: failure() });
     const response = await handleAsk(askQuestion(), edges);
@@ -811,7 +811,7 @@ for (const [name, failure] of MAIN_FAILURES) {
   });
 }
 
-test.fails("the main model is tried once, without waiting", async () => {
+test("the main model is tried once, without waiting", async () => {
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
   const { edges, model } = fakeEdges({ model: refusing(429) });
   await (await handleAsk(askQuestion(), edges)).text();
@@ -826,7 +826,7 @@ test("the fallback is not called when the main model answers", async () => {
 });
 
 // Spec 050, AC4
-test.fails("returns 502 when both models fail", async () => {
+test("returns 502 when both models fail", async () => {
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
   const { edges, fallback } = fakeEdges({ model: refusing(429), fallback: refusing(503) });
   const response = await handleAsk(askQuestion(), edges);
@@ -849,7 +849,7 @@ test("a model that stops mid-answer is not replaced", async () => {
 });
 
 // Spec 050, AC5
-test.fails("saves the model that answered, with its tokens and latency", async () => {
+test("saves the model that answered, with its tokens and latency", async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   let clock = Date.parse(NOON);
   const model = new MockLanguageModelV4({
