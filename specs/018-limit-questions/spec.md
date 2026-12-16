@@ -1,6 +1,6 @@
 # Spec 018: `Limit questions per visitor`
 
-**Issue:** #18 · **Milestone:** M3 · **Status:** Plan approved (2026-12-16)
+**Issue:** #18 · **Milestone:** M3 · **Status:** Tests approved (2026-12-16)
 
 ## Goal
 
@@ -187,6 +187,7 @@ RATE_LIMIT_PER_DAY=5
    - **One test beyond the test plan:** `a refused visitor is answered again once the next day starts`. It checks AC2 through the route, not only the date calculation.
    - No existing test changes. Two helpers do: `fakeEdges` gets a limit and a count, and the fake settings get the two variables.
    - Expected: `pnpm test` gives 104 passed and 14 expected fails. Lint and type check are clean.
+   - Result (2026-12-16): as expected, 104 passed and 14 expected fails. Lint and type check are clean. With the scratch copy's implementation, all 118 tests pass.
    - The spec's Status becomes `Tests approved (<date>)` in this commit.
    - Commit: `test(web): add failing tests for the question limit` / `Refs #18`
 

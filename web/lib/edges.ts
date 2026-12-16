@@ -42,6 +42,11 @@ export function edgesFromEnv(
   const modelName = required(env, "GEMINI_MODEL");
 
   return {
+    // Stubs until spec 018's step 3: handleAsk doesn't use them yet.
+    limit: 0,
+    count: async () => {
+      throw new Error("not implemented");
+    },
     embed: async (text) => {
       const { embedding } = await embed({
         model: google.embedding(EMBEDDING_MODEL),

@@ -19,6 +19,10 @@ import { failureLog } from "@/lib/log";
 
 /** Everything handleAsk talks to. Tests pass fakes; edges.ts builds the real ones. */
 export type Edges = {
+  /** Questions a visitor may ask per day. */
+  limit: number;
+  /** Counts a question for this IP address on the day that starts then, and returns the day's count. */
+  count: (ip: string, dayStart: Date) => Promise<number>;
   embed: (text: string) => Promise<number[]>;
   search: (vector: number[], count: number) => Promise<Chunk[]>;
   /** The lowest best similarity that gets an answer, for EMBEDDING_MODEL. */
