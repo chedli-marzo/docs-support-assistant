@@ -1,6 +1,6 @@
 # Spec 018: `Limit questions per visitor`
 
-**Issue:** #18 · **Milestone:** M3 · **Status:** Spec approved (2026-12-16)
+**Issue:** #18 · **Milestone:** M3 · **Status:** Plan approved (2026-12-16)
 
 ## Goal
 
@@ -133,7 +133,105 @@ Route and `lib/` tests use Vitest with fake edges and a fixed clock, or a fake `
 
 ## Plan
 
-<Filled by /plan-from-spec once the spec is approved: numbered steps, each with the files it touches and the criteria it covers.>
+About half a day to a day, in one PR into `develop` with `Closes #18`. No split is needed.
+
+**Checked on 2026-12-16,** in a scratch copy of `web/` (without its env files) and throwaway containers. Nothing from it is committed.
+
+- **It works with fakes.** With every step below applied, 118 tests pass (103 today, 15 new), and lint, type check and `next build` are clean. The steps were applied in order, and each one turned exactly the tests it names green.
+- **The tests can fail.** 17 deliberate breaks, such as refusing the 5th question, storing the raw IP address, starting the day at midnight UTC or showing every error in amber, each made at least one test fail.
+- **The migration counts correctly.** After `0001` to `0004`, two runs both exit 0. 20 calls at once returned 1 to 20 with no repeat, and 5,000 rows of the day before were deleted. It also runs on a plain Postgres, without Supabase's roles.
+- **The real client works.** The built app ran against PostgREST, which is Supabase's API, as `service_role`. A visitor already at 5 got `429`, the text and `Retry-After`, their row went to 6, and no `questions` row was saved. A bad body got `400` and wasn't counted.
+- **The page can tell a `429` from other errors.** The AI SDK's error carries the HTTP status, so the contract needs no extra field.
+- **It looks right in Chrome** at 1024px and 320px: `rgb(146, 64, 14)` on `rgb(254, 243, 199)`, the design system's warning pair. Nothing scrolls sideways.
+
+**Files.**
+
+```text
+db/migrations/0005_count_question.sql    the counting function and its privileges       step 2
+web/lib/limit.ts                         the day, the IP address, the hash, the text    steps 1, 3
+web/lib/answer.ts                        the check, before the embedding                steps 1, 3
+web/lib/edges.ts                         count_question and the two settings            steps 1, 3
+web/.env.example                         the two variables                              step 3
+docs/architecture.md                     the window, what counts, the 429 body          step 3
+web/lib/chat.ts                          tells the limit from other errors              step 4
+web/app/page.tsx                         shows it as a warning                          step 4
+docs/design-system.md                    Alert's warning for the limit                  step 4
+web/lib/limit.test.ts (new), web/lib/answer.test.ts, web/lib/edges.test.ts, web/app/page.test.tsx    step 1
+```
+
+**New dependencies:** none. The hash uses Node's own `node:crypto`.
+
+**New env variables,** in `web/.env.example` (step 3):
+
+```text
+# The limit on questions per visitor and day. Server only.
+# The secret hides visitors' IP addresses: make one per environment with `openssl rand -hex 32`. A new one restarts every count.
+RATE_LIMIT_SECRET=
+# Raise it for local work or the eval.
+RATE_LIMIT_PER_DAY=5
+```
+
+### Steps
+
+0. **Commit this plan.** No code. The spec and its page are committed already. The Status becomes `Plan approved (<date>)`.
+   - Commit: `docs(specs): add the plan for spec 018` / `Refs #18`
+
+1. **Failing tests** (AC1 to AC6). Stop for approval.
+   - Typed stubs that throw `not implemented`: `dayOf`, `clientIp`, `hashIp` and `limitText` in `lib/limit.ts`, and `count` in `edgesFromEnv`. `Edges` gets `limit` and `count`. Nothing calls them yet, so the app behaves as today and needs no new variable.
+   - **14 tests marked `test.fails`:**
+     - `limit.test.ts`, 4 tests: AC2 `the day starts at 08:00 UTC`; AC3 `identifies a visitor by a keyed hash of their IP address` (against a value made with `openssl`) and `uses the first address in x-forwarded-for`; AC4 `says how many hours are left`.
+     - `answer.test.ts`, 7 tests: AC1 `answers the last question within the limit and refuses the next` and `counts each visitor on their own`; AC2 `a refused visitor is answered again once the next day starts`; AC3 `requests without an IP address share one count`; AC4 `returns 429 over the limit and calls nothing else`; AC6 `a rejected body is not counted` and `returns 500 when the count fails`.
+     - `edges.test.ts`, 2 tests: AC1 and AC3 `counts a question through count_question` (the request holds the hash and never the IP address); AC6 `refuses a missing or malformed limit setting by name` (also through the route: `500`, and the log names the variable).
+     - `page.test.tsx`, 1 test: AC5 `chat page shows the limit as a warning`.
+   - **1 test unmarked, because it passes already:** AC5 `chat page shows other errors in red`. It keeps step 4 from turning every error amber.
+   - **One test beyond the test plan:** `a refused visitor is answered again once the next day starts`. It checks AC2 through the route, not only the date calculation.
+   - No existing test changes. Two helpers do: `fakeEdges` gets a limit and a count, and the fake settings get the two variables.
+   - Expected: `pnpm test` gives 104 passed and 14 expected fails. Lint and type check are clean.
+   - The spec's Status becomes `Tests approved (<date>)` in this commit.
+   - Commit: `test(web): add failing tests for the question limit` / `Refs #18`
+
+2. **The migration** (AC7). File: `db/migrations/0005_count_question.sql`.
+   - `count_question` deletes the rows of earlier windows, then adds 1 with one upsert and returns the new count. The grants and revokes follow `0002`.
+   - Claude runs `migration_0005_twice` in a throwaway container and records the result here: two runs, 20 calls at once, the cleanup, and what each role can and can't do.
+   - The developer applies it to staging, then runs the privilege query Claude gives.
+   - Commit: `feat(db): count questions per visitor and day` / `Refs #18`
+
+3. **The limit in the route** (AC1 to AC4, AC6). Files: `web/lib/limit.ts`, `web/lib/edges.ts`, `web/lib/answer.ts`, `web/.env.example`, `docs/architecture.md`.
+   - **Before running the app,** the developer applies step 2 to staging and adds both variables to `web/.env.local`. Without them, every question gets a `500`. A value such as `RATE_LIMIT_PER_DAY=1000` keeps local work going.
+   - `limit.ts` is the pure part. The secret and the hashing stay in `edges.ts`, so `answer.ts` never sees the secret and the database never sees the IP address.
+   - `handleAsk` counts after the body check and before the embedding. Ratings don't need the new variables.
+   - Architecture §4 says what a window is and when old rows go. §5 gets the `429` body, what counts and when the day starts, and the revision history gets a line.
+   - Removes 13 markers: 4 in `limit.test.ts`, 7 in `answer.test.ts`, 2 in `edges.test.ts`. Expected: 117 passed and 1 expected fail.
+   - Commit: `feat(web): limit questions per visitor and day` / `Refs #18`
+
+4. **The warning on the chat page** (AC5). Files: `web/lib/chat.ts`, `web/app/page.tsx`, `docs/design-system.md`.
+   - `isOverLimit(error)` is true for a `429`. The page's Alert then takes the `warning` variant, and keeps its `alert` role.
+   - The guide's Alert row says that the limit uses `warning`.
+   - Removes the last marker. Expected: 118 passed, and CI's marker search finds nothing.
+   - Commit: `feat(web): show the question limit as a warning` / `Refs #18`
+
+5. **Check on staging** (AC8). No commit: results go into Verification at step 6.
+   - `limit_on_staging` (the developer, before that day's ingest run), with `pnpm dev` and `RATE_LIMIT_PER_DAY=2`:
+     1. if a question was already asked that day, set a new `RATE_LIMIT_SECRET` first: it starts a new count, with nothing to delete;
+     2. ask 3 questions, and expect two answers and then the amber message;
+     3. run the `select` Claude gives, and expect one row with a count of 3 and a 64-character hash, and two new `questions` rows.
+   - Claude checks the page again in Chrome at 1024px and 320px, on the final code.
+
+6. **Verify and open the PR** (all criteria).
+   - `/verify-spec 18` fills Verification, then `/spec-page 18` updates the page. Both are committed and pushed before the merge.
+   - Commit: `docs(specs): record verification for spec 018` / `Refs #18`
+   - PR into `develop`: title `feat(web): limit questions per visitor`, description with `Closes #18`.
+
+| Criterion | Steps |
+| --- | --- |
+| AC1 | 1, 3 |
+| AC2 | 1, 3 |
+| AC3 | 1, 3 |
+| AC4 | 1, 3 |
+| AC5 | 1, 4, 5 |
+| AC6 | 1, 3 |
+| AC7 | 2 |
+| AC8 | 5 |
 
 ## Open questions
 
