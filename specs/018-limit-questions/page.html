@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Spec 018 explained</title>
+<style>
+/* Design tokens: shared by every spec page. Do not change per spec. */
+:root{
+  --bg-canvas:#f8fafc;--bg-surface:#ffffff;--bg-subtle:#f1f5f9;--bg-code:#0f172a;
+  --text-primary:#0f172a;--text-secondary:#334155;--text-muted:#64748b;--text-inverse:#f8fafc;
+  --border-light:#e2e8f0;--border-strong:#cbd5e1;
+  --shadow-sm:0 1px 2px rgba(15,23,42,.05);
+  --sec-overview:#2563eb;--sec-overview-bg:#eff6ff;
+  --sec-data:#7c3aed;--sec-data-bg:#f5f3ff;
+  --sec-plan:#d97706;--sec-plan-bg:#fffbeb;
+  --sec-criteria:#059669;--sec-criteria-bg:#ecfdf5;
+  --sec-decisions:#0891b2;--sec-decisions-bg:#ecfeff;
+  --sec-next:#db2777;--sec-next-bg:#fdf2f8;
+  --lock:#dc2626;--lock-bg:#fef2f2;
+  --status-approved-bg:#dcfce7;--status-approved-fg:#166534;
+  --status-draft-bg:#fef3c7;--status-draft-fg:#92400e;
+  --status-blocked-bg:#fee2e2;--status-blocked-fg:#991b1b;
+  --radius-sm:6px;--radius-md:10px;--radius-lg:14px;--radius-pill:9999px;
+  --font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --font-mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono",monospace;
+}
+*,*::before,*::after{box-sizing:border-box;min-width:0}
+body{margin:0;font-family:var(--font-sans);font-size:16px;line-height:1.65;color:var(--text-primary);background:var(--bg-canvas);-webkit-font-smoothing:antialiased;overflow-x:clip}
+.app-shell{display:grid;grid-template-columns:270px minmax(0,1fr);min-height:100vh;max-width:1360px;margin:0 auto}
+/* Sidebar */
+.sidebar{background:var(--bg-surface);border-right:1px solid var(--border-light);padding:1.75rem 1.25rem;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;justify-content:space-between;overflow-y:auto}
+.brand-tag{font-size:.8rem;font-weight:600;color:var(--text-muted);margin-bottom:.35rem}
+.sidebar-title{font-size:1.05rem;font-weight:700;margin:0 0 1.5rem;line-height:1.35}
+.nav-list{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:.4rem}
+.nav-item-btn{width:100%;min-height:44px;appearance:none;background:transparent;border:1px solid transparent;border-radius:var(--radius-md);padding:.65rem .85rem;text-align:left;cursor:pointer;display:flex;align-items:center;gap:.7rem;font:600 .92rem var(--font-sans);color:var(--text-secondary);transition:background .15s ease}
+.nav-item-btn:hover{background:var(--bg-subtle);color:var(--text-primary)}
+.nav-item-btn:focus-visible,.btn-nav:focus-visible{outline:2px solid var(--sec-overview);outline-offset:2px}
+.nav-item-btn.active{background:var(--bg-subtle);color:var(--text-primary);border-color:var(--border-strong);box-shadow:var(--shadow-sm)}
+.nav-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.sidebar-footer{padding-top:1.25rem;border-top:1px solid var(--border-light);font-size:.82rem;color:var(--text-muted)}
+.kbd{display:inline-block;padding:.1rem .4rem;font:.72rem var(--font-mono);background:var(--bg-subtle);border:1px solid var(--border-strong);border-radius:4px;color:var(--text-primary)}
+/* Main and header */
+.main-area{padding:2rem 2.75rem 4rem;max-width:960px;width:100%}
+.spec-header{background:var(--bg-surface);border:1px solid var(--border-light);border-radius:var(--radius-lg);padding:1.5rem 1.75rem;margin-bottom:1.75rem;box-shadow:var(--shadow-sm)}
+.spec-eyebrow{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem;margin-bottom:.6rem}
+.spec-id{font:700 .82rem var(--font-mono);color:var(--sec-overview);background:var(--sec-overview-bg);padding:.2rem .6rem;border-radius:var(--radius-sm)}
+.status-pill{display:inline-flex;align-items:center;gap:.4rem;font-size:.82rem;font-weight:700;padding:.22rem .75rem;border-radius:var(--radius-pill);white-space:nowrap}
+.status-approved{background:var(--status-approved-bg);color:var(--status-approved-fg)}
+.status-draft{background:var(--status-draft-bg);color:var(--status-draft-fg)}
+.status-blocked{background:var(--status-blocked-bg);color:var(--status-blocked-fg)}
+.spec-title{font-size:clamp(1.5rem,3vw,1.9rem);font-weight:800;margin:0 0 .6rem;letter-spacing:-.015em;line-height:1.2;text-wrap:balance}
+.lead{font-size:1.05rem;color:var(--text-secondary);margin:0 0 .9rem}
+.meta-strip{display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;font-size:.88rem;color:var(--text-muted);padding-top:.85rem;border-top:1px solid var(--border-light)}
+.meta-strip strong{color:var(--text-primary)}
+/* Pages */
+.spec-page{display:none;animation:pageEnter .2s ease-out}
+.spec-page.active{display:block}
+@keyframes pageEnter{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.spec-page{animation:none}}
+.section-banner{display:flex;align-items:center;flex-wrap:wrap;gap:.75rem;padding:.85rem 1.15rem;border-radius:var(--radius-md);margin-bottom:1.5rem;border-left:5px solid currentColor}
+.section-banner h2{margin:0;font-size:1.25rem;font-weight:700;color:var(--text-primary)}
+.section-banner .sec-tag{font:700 .78rem var(--font-mono);padding:.15rem .55rem;border-radius:var(--radius-sm);background:rgba(255,255,255,.85)}
+.theme-overview{color:var(--sec-overview);background:var(--sec-overview-bg)}
+.theme-data{color:var(--sec-data);background:var(--sec-data-bg)}
+.theme-plan{color:var(--sec-plan);background:var(--sec-plan-bg)}
+.theme-criteria{color:var(--sec-criteria);background:var(--sec-criteria-bg)}
+.theme-decisions{color:var(--sec-decisions);background:var(--sec-decisions-bg)}
+.theme-next{color:var(--sec-next);background:var(--sec-next-bg)}
+/* Components */
+.card{background:var(--bg-surface);border:1px solid var(--border-light);border-radius:var(--radius-md);padding:1.35rem 1.5rem;margin-bottom:1.25rem;box-shadow:var(--shadow-sm)}
+.card-title{font-size:1.08rem;font-weight:700;margin:0 0 .75rem}
+.grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.25rem;margin-bottom:1.25rem}
+.grid-2>.card{margin-bottom:0}
+.scope-card-in{border-top:3px solid var(--sec-criteria)}
+.scope-card-out{border-top:3px solid var(--text-muted);background:#fcfcfd}
+.callout{padding:1rem 1.2rem;border-radius:var(--radius-md);border-left:4px solid var(--sec-overview);background:var(--sec-overview-bg);margin:1rem 0;font-size:.95rem}
+.callout-warn{border-left-color:var(--lock);background:var(--lock-bg)}
+.callout-title{font-weight:700;display:block;margin-bottom:.25rem}
+/* The picture: an everyday analogy as 2 to 4 stations */
+.stations{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;position:relative}
+.stations::before{content:"";position:absolute;left:12%;right:12%;top:70px;height:6px;border-radius:3px;background:var(--border-strong)}
+.station{position:relative;background:var(--bg-surface);border:1px solid var(--border-light);border-radius:var(--radius-md);padding:1rem;text-align:center}
+.station svg{width:120px;height:140px;display:block;margin:0 auto .5rem}
+.station .tag{display:inline-block;font-size:.8rem;font-weight:700;border-radius:var(--radius-sm);padding:.1rem .55rem;margin-bottom:.35rem}
+.station.lock .tag{background:var(--lock-bg);color:var(--lock)}
+.station.data .tag{background:var(--sec-overview-bg);color:var(--sec-overview)}
+.station h3{font-size:1rem;margin:0 0 .3rem}
+.station p{font-size:.92rem;margin:0;color:var(--text-secondary)}
+.staff{margin:1rem 0 0;border:1px dashed var(--border-strong);border-radius:var(--radius-md);padding:.75rem 1rem;font-size:.95rem;text-align:center;background:var(--bg-surface)}
+/* Words to know */
+.terms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+.term{background:var(--bg-surface);border:1px solid var(--border-light);border-left:4px solid var(--sec-data);border-radius:var(--radius-md);padding:1rem 1.2rem}
+.term b{display:block;font-size:1.02rem;margin-bottom:.25rem}
+.term p{margin:0;font-size:.95rem}
+.term .like{display:block;margin-top:.4rem;color:var(--sec-data);font-size:.92rem}
+/* Steps */
+.step-list{list-style:none;padding:0;margin:0;position:relative}
+.step-list::before{content:"";position:absolute;left:15px;top:8px;bottom:8px;width:2px;background:var(--border-strong)}
+.step-card{position:relative;padding-left:2.75rem;margin-bottom:1rem}
+.step-card .card{margin-bottom:0}
+.step-marker{position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--bg-surface);border:2px solid var(--sec-plan);color:var(--sec-plan);font:700 .8rem var(--font-mono);display:flex;align-items:center;justify-content:center;z-index:1}
+.who{display:inline-block;font-size:.8rem;font-weight:600;color:var(--text-muted);background:var(--bg-subtle);padding:.05rem .5rem;border-radius:var(--radius-pill);margin-left:.25rem;white-space:nowrap}
+/* Checks */
+.tally{display:flex;align-items:baseline;gap:.6rem;margin-bottom:1rem}
+.tally b{font-size:2.4rem;line-height:1;color:var(--sec-criteria)}
+.bar{height:10px;border-radius:5px;background:var(--bg-subtle);overflow:hidden;margin-bottom:1.25rem}
+.bar i{display:block;height:100%;background:var(--sec-criteria)}
+.table-wrap{overflow-x:auto;border:1px solid var(--border-light);border-radius:var(--radius-md);background:var(--bg-surface);margin:1rem 0 1.25rem}
+table{width:100%;border-collapse:collapse;font-size:.93rem;text-align:left}
+th,td{padding:.75rem 1rem;border-bottom:1px solid var(--border-light);vertical-align:top}
+th{background:var(--bg-subtle);font-weight:700;white-space:nowrap}
+tr:last-child td{border-bottom:none}
+.res{white-space:nowrap;font-weight:700;font-size:.82rem;padding:.15rem .6rem;border-radius:var(--radius-pill)}
+.res.pass{background:var(--status-approved-bg);color:var(--status-approved-fg)}
+.res.fail{background:var(--status-blocked-bg);color:var(--status-blocked-fg)}
+.res.todo{background:var(--status-draft-bg);color:var(--status-draft-fg)}
+.ac{font:700 .78rem var(--font-mono);color:var(--sec-criteria)}
+p{margin:0 0 .85rem}p:last-child{margin-bottom:0}
+ul,ol{margin:0 0 .85rem;padding-left:1.35rem}li{margin-bottom:.45rem}
+code{font-family:var(--font-mono);font-size:.85em;background:var(--bg-subtle);color:#be185d;padding:.12rem .38rem;border-radius:4px;border:1px solid var(--border-light);overflow-wrap:anywhere}
+/* Pager */
+.page-nav-bar{display:flex;justify-content:space-between;align-items:center;gap:.75rem;margin-top:2.5rem;padding-top:1.25rem;border-top:1px solid var(--border-strong)}
+.btn-nav{appearance:none;min-height:44px;background:var(--bg-surface);border:1px solid var(--border-strong);color:var(--text-primary);padding:.6rem 1.1rem;border-radius:var(--radius-md);font:600 .9rem var(--font-sans);cursor:pointer;box-shadow:var(--shadow-sm)}
+.btn-nav:hover:not(:disabled){border-color:var(--sec-overview);color:var(--sec-overview)}
+.btn-nav:disabled{opacity:.4;cursor:not-allowed}
+#page-status{font-size:.85rem;color:var(--text-muted);font-weight:600;white-space:nowrap}
+footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
+@media (max-width:860px){
+  .app-shell{grid-template-columns:minmax(0,1fr)}
+  .sidebar{position:static;height:auto;border-right:none;border-bottom:1px solid var(--border-light);padding:1.25rem 1rem}
+  .sidebar-footer{display:none}
+  .nav-list{flex-direction:row;flex-wrap:wrap}
+  .nav-item-btn{width:auto}
+  .grid-2,.terms{grid-template-columns:minmax(0,1fr)}
+  .main-area{padding:1.5rem 1rem 3rem}
+}
+@media (max-width:640px){
+  .stations{grid-template-columns:minmax(0,1fr)}
+  .stations::before{left:50%;right:auto;width:6px;height:auto;top:0;bottom:0;margin-left:-3px}
+  .stack thead{display:none}
+  .stack tr{display:grid;padding:.6rem .8rem;border-bottom:1px solid var(--border-light)}
+  .stack td{border:0;padding:.2rem 0}
+  .stack td::before{content:attr(data-l);display:block;font-size:.78rem;font-weight:600;color:var(--text-muted)}
+  .btn-nav{padding:.6rem .8rem}
+  .btn-nav span{display:none}
+}
+@media print{
+  .sidebar,.page-nav-bar{display:none!important}
+  .app-shell{display:block}
+  .spec-page{display:block!important;page-break-after:always}
+}
+</style>
+</head>
+<body>
+<div class="app-shell">
+
+<aside class="sidebar">
+  <div>
+    <div class="brand-tag">Project 1 · Docs support assistant</div>
+    <h2 class="sidebar-title">Spec 018: Limit each visitor to 5 questions a day</h2>
+    <nav aria-label="Sections">
+      <ul class="nav-list">
+        <li><button class="nav-item-btn active" data-target="0" id="nav-0"><span class="nav-dot" style="background:var(--sec-overview)"></span>The big picture</button></li>
+        <li><button class="nav-item-btn" data-target="1" id="nav-1"><span class="nav-dot" style="background:var(--sec-data)"></span>Words to know</button></li>
+        <li><button class="nav-item-btn" data-target="2" id="nav-2"><span class="nav-dot" style="background:var(--sec-plan)"></span>What we did</button></li>
+        <li><button class="nav-item-btn" data-target="3" id="nav-3"><span class="nav-dot" style="background:var(--sec-criteria)"></span>How we checked</button></li>
+        <li><button class="nav-item-btn" data-target="4" id="nav-4"><span class="nav-dot" style="background:var(--sec-decisions)"></span>Surprises and decisions</button></li>
+        <li><button class="nav-item-btn" data-target="5" id="nav-5"><span class="nav-dot" style="background:var(--sec-next)"></span>What comes next</button></li>
+      </ul>
+    </nav>
+  </div>
+  <div class="sidebar-footer">Move between sections with <span class="kbd">&larr;</span> <span class="kbd">&rarr;</span> or click one. Printing shows every section.</div>
+</aside>
+
+<div class="main-area">
+  <header class="spec-header">
+    <div class="spec-eyebrow">
+      <span class="spec-id">Spec 018</span>
+      <span class="status-pill status-draft">Spec approved · 2026-12-16</span>
+    </div>
+    <h1 class="spec-title">Limit each visitor to 5 questions a day</h1>
+    <p class="lead">Today <code>POST /api/ask</code> (built in #12) answers every question it gets, so one visitor could use up the day's free Gemini quota for everyone. The <code>rate_limits</code> table has been there since #7, and nothing fills it. This ticket counts each visitor's questions per day in that table and, after 5, answers "try again later" without calling Gemini. The site can then go public (#19) without one person emptying it.</p>
+    <div class="meta-strip">
+      <span><strong>Ticket:</strong> #18</span>
+      <span><strong>Milestone:</strong> M3</span>
+      <span><strong>Code and database:</strong> <code>web/</code> folder, staging Supabase project</span>
+      <span><strong>Pull request:</strong> not opened yet</span>
+    </div>
+  </header>
+
+  <section class="spec-page active" data-page="0" id="sec-0">
+    <div class="section-banner theme-overview"><span class="sec-tag">Section 1</span><h2>The big picture: free samples at a bakery</h2></div>
+    <div class="card">
+      <p>The assistant runs on Gemini's free tier, which gives the main model 20 answers a day for all visitors together. Picture a bakery with one small tray of free samples a day: the clerk gives each person up to 5, so the first one in can't take the whole tray.</p>
+      <div class="stations">
+        <div class="station lock">
+          <svg viewBox="0 0 120 140" aria-hidden="true"><circle cx="60" cy="34" r="17" fill="var(--lock-bg)" stroke="var(--lock)" stroke-width="4"/><path d="M32 88 v-10 a20 20 0 0 1 20 -20 h16 a20 20 0 0 1 20 20 v10" fill="var(--lock-bg)" stroke="var(--lock)" stroke-width="4"/><rect x="16" y="88" width="88" height="42" rx="5" fill="var(--bg-surface)" stroke="var(--lock)" stroke-width="4"/><rect x="36" y="104" width="48" height="6" rx="3" fill="var(--lock)"/><rect x="14" y="130" width="92" height="5" rx="2.5" fill="var(--border-strong)"/></svg>
+          <span class="tag">The clerk at the counter</span>
+          <h3>The check in <code>POST /api/ask</code></h3>
+          <p>Counts the question before anything else is done with it. Like a clerk who looks at the tally before reaching for the tray.</p>
+        </div>
+        <div class="station data">
+          <svg viewBox="0 0 120 140" aria-hidden="true"><rect x="22" y="16" width="76" height="106" rx="6" fill="var(--bg-surface)" stroke="var(--sec-overview)" stroke-width="4"/><rect x="34" y="32" width="26" height="6" rx="3" fill="var(--border-strong)"/><path d="M68 28 v14 M75 28 v14 M82 28 v14" stroke="var(--sec-overview)" stroke-width="3.5" stroke-linecap="round"/><rect x="34" y="62" width="26" height="6" rx="3" fill="var(--border-strong)"/><path d="M66 58 v14 M72 58 v14 M78 58 v14 M84 58 v14 M62 70 l26 -10" stroke="var(--sec-overview)" stroke-width="3.5" stroke-linecap="round"/><rect x="34" y="92" width="26" height="6" rx="3" fill="var(--border-strong)"/><path d="M68 88 v14" stroke="var(--sec-overview)" stroke-width="3.5" stroke-linecap="round"/><rect x="14" y="130" width="92" height="5" rx="2.5" fill="var(--border-strong)"/></svg>
+          <span class="tag">The tally sheet</span>
+          <h3>The <code>rate_limits</code> table</h3>
+          <p>One row per visitor per day, with a count. Like tick marks next to a code instead of a name: the sheet never says who came.</p>
+        </div>
+        <div class="station data">
+          <svg viewBox="0 0 120 140" aria-hidden="true"><circle cx="38" cy="78" r="11" fill="var(--sec-overview-bg)" stroke="var(--sec-overview)" stroke-width="4"/><circle cx="60" cy="78" r="11" fill="var(--sec-overview-bg)" stroke="var(--sec-overview)" stroke-width="4"/><circle cx="82" cy="78" r="11" fill="var(--sec-overview-bg)" stroke="var(--sec-overview)" stroke-width="4"/><circle cx="49" cy="58" r="11" fill="var(--sec-overview-bg)" stroke="var(--sec-overview)" stroke-width="4"/><circle cx="71" cy="58" r="11" fill="var(--sec-overview-bg)" stroke="var(--sec-overview)" stroke-width="4"/><path d="M14 92 h92 l-8 14 h-76 z" fill="var(--bg-surface)" stroke="var(--sec-overview)" stroke-width="4" stroke-linejoin="round"/><rect x="54" y="106" width="12" height="24" fill="var(--sec-overview)"/><rect x="14" y="130" width="92" height="5" rx="2.5" fill="var(--border-strong)"/></svg>
+          <span class="tag">The tray</span>
+          <h3>Gemini's free quota</h3>
+          <p>20 answers a day on <code>gemini-3.8-flash</code>, shared by everyone. Like a tray that is filled once a day, and not again when it is empty.</p>
+        </div>
+      </div>
+      <p class="staff">After the fifth sample, the clerk says when to come back and doesn't touch the tray: the route replies <code>429</code> and Gemini isn't called.</p>
+    </div>
+    <div class="card">
+      <h3 class="card-title">What this ticket touches</h3>
+      <div class="table-wrap" style="margin:0">
+        <table class="stack">
+          <thead><tr><th>Name</th><th>What it is</th></tr></thead>
+          <tbody>
+            <tr><td data-l="Name"><code>POST /api/ask</code></td><td data-l="What it is">Changes. The address the chat page sends a question to. It gets the check, after the question is validated and before Gemini is used. Architecture §5 already lists the <code>429</code> reply.</td></tr>
+            <tr><td data-l="Name"><code>rate_limits</code></td><td data-l="What it is">Exists since #7, filled from now on: <code>ip_hash</code>, <code>window_start</code> and <code>request_count</code>.</td></tr>
+            <tr><td data-l="Name"><code>db/migrations/0005_count_question.sql</code></td><td data-l="What it is">New. The database function that counts a question and deletes the rows of earlier days, and the server's right to use it.</td></tr>
+            <tr><td data-l="Name">The chat page</td><td data-l="What it is">Changes. It shows the "try again" message in amber, not in red like an error.</td></tr>
+            <tr><td data-l="Name"><code>RATE_LIMIT_SECRET</code></td><td data-l="What it is">New env variable, server only. The secret that turns an IP address into a code.</td></tr>
+            <tr><td data-l="Name"><code>RATE_LIMIT_PER_DAY</code></td><td data-l="What it is">New env variable, server only. How many questions a visitor gets per day: 5.</td></tr>
+            <tr><td data-l="Name"><code>docs/architecture.md</code>, <code>docs/design-system.md</code></td><td data-l="What it is">Change. They describe the limit and its message as built.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card">
+      <h3 class="card-title">Why it matters</h3>
+      <p>The PRD asks for a limit per visitor to protect the free quota, without storing personal data.</p>
+      <ul>
+        <li><strong>#19, deploy v1:</strong> the site can be put in public with this check in place.</li>
+        <li><strong>The M4 eval:</strong> it sends 40 questions from one machine. Because the limit is a setting, its server can allow more than 5.</li>
+      </ul>
+    </div>
+    <div class="grid-2">
+      <div class="card scope-card-in">
+        <h3 class="card-title">Done in this ticket</h3>
+        <ul>
+          <li>The check in <code>POST /api/ask</code>, before Gemini is used.</li>
+          <li>Telling visitors apart by a coded IP address, never the address itself.</li>
+          <li>The <code>429</code> reply, which says how many hours are left.</li>
+          <li>The amber message on the chat page.</li>
+          <li>The migration that counts questions and cleans up old rows.</li>
+          <li>The two env variables, in <code>web/.env.example</code>, and the two documents.</li>
+        </ul>
+      </div>
+      <div class="card scope-card-out">
+        <h3 class="card-title">Left out on purpose</h3>
+        <ul>
+          <li>A cap for all visitors together, and the fallback model: their own ticket, not created yet, to do before #19. Without the cap, 4 visitors can still use the 20 answers.</li>
+          <li>A limit on ratings: the architecture limits questions only, and a rating doesn't use Gemini.</li>
+          <li>Showing how many questions are left: not in the PRD.</li>
+          <li>Asker accounts: out of scope in the PRD.</li>
+          <li>Setting the new variables on Vercel: #19.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="spec-page" data-page="1" id="sec-1">
+    <div class="section-banner theme-data"><span class="sec-tag">Section 2</span><h2>Words to know</h2></div>
+    <div class="terms">
+      <div class="term"><b>Rate limit</b><p>The most questions one visitor can ask in a day. It is set in <code>RATE_LIMIT_PER_DAY</code>, and 5 is the planned value.</p><span class="like">Like "5 samples per person" on the bakery's counter.</span></div>
+      <div class="term"><b>IP address</b><p>The number a visitor's internet connection has. Vercel writes it in the request's <code>x-forwarded-for</code> header and replaces anything the visitor puts there.</p><span class="like">Like the return address on an envelope. Everyone in one building may share it.</span></div>
+      <div class="term"><b>Keyed hash (HMAC)</b><p>A one-way code made from the IP address and <code>RATE_LIMIT_SECRET</code>. It is stored as <code>ip_hash</code>. Without the secret, nobody can find the address by trying them all.</p><span class="like">Like a nickname only the clerk knows how to make: the same guest always gets the same one.</span></div>
+      <div class="term"><b>Window</b><p>The period a count applies to. Here it is one day that starts at 08:00 UTC, stored in <code>window_start</code>. In winter, that is when Gemini's quota restarts.</p><span class="like">Like a tally sheet that is replaced with a clean one every morning.</span></div>
+      <div class="term"><b><code>429</code></b><p>The standard reply for "too many requests". Its <code>Retry-After</code> header holds the seconds left until the next day.</p><span class="like">Like a "come back at 8" sign on the counter.</span></div>
+      <div class="term"><b><code>count_question</code></b><p>The database function that adds 1 to a visitor's count and returns the new count, in a single action. Two questions sent at once are both counted.</p><span class="like">Like one clerk holding the only pen, so two ticks are never written as one.</span></div>
+    </div>
+  </section>
+
+  <section class="spec-page" data-page="2" id="sec-2">
+    <div class="section-banner theme-plan"><span class="sec-tag">Section 3</span><h2>What we did, step by step</h2></div>
+    <ol class="step-list">
+      <li class="step-card"><span class="step-marker">1</span><div class="card"><h3 class="card-title">Nothing is built yet</h3><p>The plan comes with <code>/plan-from-spec</code>, the next step. <code>/spec-page</code> fills this section when the work is done. <span class="who">Claude</span></p></div></li>
+    </ol>
+  </section>
+
+  <section class="spec-page" data-page="3" id="sec-3">
+    <div class="section-banner theme-criteria"><span class="sec-tag">Section 4</span><h2>How we checked it</h2></div>
+    <div class="card">
+      <div class="tally"><b>0 of 8</b><span>checks passed</span></div>
+      <div class="bar"><i style="width:0%"></i></div>
+      <p>Nothing has been checked yet. The plan is automated tests in <code>web/</code> that never call Gemini or Supabase, one run of the migration on a throwaway database, and one run against staging.</p>
+    </div>
+    <div class="table-wrap">
+      <table class="stack">
+        <thead><tr><th>What we want</th><th>How we will prove it</th><th>Result</th></tr></thead>
+        <tbody>
+          <tr><td data-l="What we want"><span class="ac">AC1</span> With a limit of 5, the fifth question is answered and the sixth is refused. Another visitor isn't affected.</td><td data-l="How we will prove it">Planned: <code>answers the last question within the limit and refuses the next</code>, <code>counts each visitor on their own</code> and <code>counts a question through count_question</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we want"><span class="ac">AC2</span> A refused visitor can ask again from 08:00 UTC, and not a second before.</td><td data-l="How we will prove it">Planned: <code>the day starts at 08:00 UTC</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we want"><span class="ac">AC3</span> A visitor is known only by a code. The IP address and the secret are never stored, logged or sent back. Requests with no IP address share one count.</td><td data-l="How we will prove it">Planned: <code>identifies a visitor by a keyed hash of their IP address</code>, <code>uses the first address in x-forwarded-for</code> and <code>requests without an IP address share one count</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we want"><span class="ac">AC4</span> Over the limit, the reply is <code>429</code> with the limit and the hours left. Gemini isn't called, and no question is saved.</td><td data-l="How we will prove it">Planned: <code>returns 429 over the limit and calls nothing else</code> and <code>says how many hours are left</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we want"><span class="ac">AC5</span> The chat page shows the message in amber and reads it out to screen readers. The conversation stays, and other errors stay red.</td><td data-l="How we will prove it">Planned: <code>chat page shows the limit as a warning</code> and <code>chat page shows other errors in red</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we want"><span class="ac">AC6</span> An invalid question isn't counted. If counting fails or a variable is missing, the reply is <code>500</code>, Gemini isn't called and no secret gets out.</td><td data-l="How we will prove it">Planned: <code>a rejected body is not counted</code>, <code>returns 500 when the count fails</code> and <code>refuses a missing or malformed limit setting by name</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we want"><span class="ac">AC7</span> The migration can run twice. 20 questions at once are all counted, old rows are deleted, and the public key can't touch the table.</td><td data-l="How we will prove it">Planned: <code>migration_0005_twice</code>, on a throwaway database, then the rights are checked again on staging.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we want"><span class="ac">AC8</span> On a local run with a limit of 2, the third question gets the warning, and the table holds one row with a count of 3 and a code.</td><td data-l="How we will prove it">Planned: <code>limit_on_staging</code>, run by the developer before that day's ingest run.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="spec-page" data-page="4" id="sec-4">
+    <div class="section-banner theme-decisions"><span class="sec-tag">Section 5</span><h2>Surprises and decisions</h2></div>
+    <div class="card">
+      <h3 class="card-title">Decisions made on 2026-12-16</h3>
+      <ol>
+        <li><strong>5 questions per visitor per day.</strong> That is a quarter of the main model's 20 free answers.</li>
+        <li><strong>The cap for all visitors gets its own ticket.</strong> It goes with the fallback model, before #19.</li>
+        <li><strong>The IP address is hashed with a secret.</strong> Without one, the address could be found by trying them all.</li>
+        <li><strong>The limit's value is the env variable <code>RATE_LIMIT_PER_DAY</code>.</strong> The eval's server can allow 40 questions while the public site stays at 5.</li>
+        <li><strong>The day starts at 08:00 UTC.</strong> That is when Gemini's quota restarts in winter. In summer they are an hour apart.</li>
+        <li><strong>A question that fails on our side counts.</strong> It may already have used quota. The cost: a visitor can lose one of their 5 to an outage.</li>
+        <li><strong>The wording.</strong> "You've reached the limit of 5 questions a day. Please try again in 7 hours."</li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="spec-page" data-page="5" id="sec-5">
+    <div class="section-banner theme-next"><span class="sec-tag">Section 6</span><h2>What comes next</h2></div>
+    <div class="grid-2">
+      <div class="card"><h3 class="card-title">After this ticket</h3><p>The spec is approved. The plan comes next, then the tests, each approved by the developer before the code. The work goes into <code>develop</code> in a pull request that closes #18. The developer applies the migration to staging before the new route runs there.</p></div>
+      <div class="card"><h3 class="card-title">For later tickets</h3><ul>
+        <li><strong>Fallback model and cap for all visitors (no ticket yet):</strong> count answers across everyone, because this limit doesn't cap the total.</li>
+        <li><strong>#19, deploy v1:</strong> set both variables on Vercel with a different secret per environment, apply <code>0005_count_question.sql</code> to production's database first, and check that two networks get two different codes.</li>
+        <li><strong>M4 eval:</strong> run it against a server whose <code>RATE_LIMIT_PER_DAY</code> is above 40.</li>
+        <li><strong>v2:</strong> keep the check in Next.js, because FastAPI would only see the address of Vercel's servers.</li>
+      </ul></div>
+    </div>
+    <footer>A plain-language summary of spec 018, not word for word. The full spec, with every command and result, is <code>specs/018-limit-questions/spec.md</code> in the repo.</footer>
+  </section>
+
+  <nav class="page-nav-bar" aria-label="Pages">
+    <button class="btn-nav" id="btn-prev">&larr; <span>Previous</span></button>
+    <span id="page-status">Section 1 of 6</span>
+    <button class="btn-nav" id="btn-next"><span>Next</span> &rarr;</button>
+  </nav>
+</div>
+</div>
+
+<script>
+{
+  const navButtons = Array.from(document.querySelectorAll('.nav-item-btn'));
+  const pages = Array.from(document.querySelectorAll('.spec-page'));
+  const prevBtn = document.getElementById('btn-prev');
+  const nextBtn = document.getElementById('btn-next');
+  const statusEl = document.getElementById('page-status');
+  let active = 0;
+  const go = (i, scroll) => {
+    if (i < 0 || i >= pages.length) return;
+    active = i;
+    navButtons.forEach((b, n) => { b.classList.toggle('active', n === i); b.setAttribute('aria-current', n === i ? 'true' : 'false'); });
+    pages.forEach((p, n) => p.classList.toggle('active', n === i));
+    prevBtn.disabled = i === 0;
+    nextBtn.disabled = i === pages.length - 1;
+    statusEl.textContent = 'Section ' + (i + 1) + ' of ' + pages.length;
+    if (scroll) window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  navButtons.forEach(b => b.addEventListener('click', () => go(Number(b.dataset.target), true)));
+  prevBtn.addEventListener('click', () => go(active - 1, true));
+  nextBtn.addEventListener('click', () => go(active + 1, true));
+  document.addEventListener('keydown', e => {
+    const t = document.activeElement && document.activeElement.tagName;
+    if (t === 'INPUT' || t === 'TEXTAREA') return;
+    if (e.key === 'ArrowRight') go(active + 1, false);
+    if (e.key === 'ArrowLeft') go(active - 1, false);
+  });
+  go(0, false);
+}
+</script>
+</body>
+</html>
