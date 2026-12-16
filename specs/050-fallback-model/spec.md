@@ -293,7 +293,7 @@ None open. The developer decided the following on 2026-12-16, taking each recomm
 
 Not part of this ticket. Raise them when drafting these specs.
 
-- **#19:** set `GEMINI_FALLBACK_MODEL` and `RATE_LIMIT_TOTAL_PER_DAY` in Vercel. If staging and production get separate databases, each has its own total while the Gemini quota stays shared, so split the 400 between them. Until the first full index is complete, every question after the daily ingest run gets a `502`, because the embedding quota is used up: decide how to handle it before going public.
+- **#19:** set `GEMINI_FALLBACK_MODEL` and `RATE_LIMIT_TOTAL_PER_DAY` in Vercel. If staging and production get separate databases, each has its own total while the Gemini quota stays shared, so split the 400 between them. Until the first full index is complete, every question after the daily ingest run gets a `502`, because the embedding quota is used up: decide how to handle it before going public. With it, bring back the reason in the log: when the embedding runs into its 15 seconds, the line says only `ask: embed failed`, even after a `429` (see Deviations). Measure the first word's real times too (decision 4).
 - **M4 eval:** its 40 questions count in the total. `questions.model` says which model gave each answer, so check that one run used only one.
 - **#16:** `questions.model` shows when the fallback answered. Failures of the main model appear only in the server log.
 - **v2:** FastAPI needs the same order (main once, then the fallback), the same time limits, and the same two model names in `api/.env.example`.

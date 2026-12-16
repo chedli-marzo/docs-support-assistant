@@ -177,10 +177,10 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
   <header class="spec-header">
     <div class="spec-eyebrow">
       <span class="spec-id">Spec 050</span>
-      <span class="status-pill status-draft">Spec approved · 2026-12-16</span>
+      <span class="status-pill status-approved">Verified · 2026-12-16</span>
     </div>
     <h1 class="spec-title">Add a second answer model, and a daily total for all visitors</h1>
-    <p class="lead">Today <code>POST /api/ask</code> (built in #12) uses one Gemini model, so when that model fails, the asker gets an error. Each visitor is limited to 5 questions a day (#18), but nothing limits all visitors together. This ticket adds a second model that takes over when the first one fails, and a total of 400 questions a day for everyone. The assistant can then go public (#19) without stopping at the first failure.</p>
+    <p class="lead">Before this ticket, <code>POST /api/ask</code> (built in #12) used one Gemini model, so when that model failed, the asker got an error. Each visitor was limited to 5 questions a day (#18), but nothing limited all visitors together. Now a second model takes over when the first one fails or takes more than 15 seconds to start, and everyone together gets 400 questions a day. The assistant can go public (#19) without stopping at the first failure.</p>
     <div class="meta-strip">
       <span><strong>Ticket:</strong> #50</span>
       <span><strong>Milestone:</strong> M3</span>
@@ -210,7 +210,7 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
           <svg viewBox="0 0 120 140" aria-hidden="true"><path d="M40 40 a12 12 0 0 1 4 -23 a17 17 0 0 1 32 0 a12 12 0 0 1 4 23 z" fill="var(--bg-surface)" stroke="var(--sec-overview)" stroke-width="4" stroke-linejoin="round" stroke-dasharray="7 6"/><circle cx="60" cy="56" r="15" fill="var(--bg-surface)" stroke="var(--sec-overview)" stroke-width="4" stroke-dasharray="7 6"/><path d="M28 130 v-28 a22 22 0 0 1 22 -22 h20 a22 22 0 0 1 22 22 v28" fill="var(--bg-surface)" stroke="var(--sec-overview)" stroke-width="4" stroke-dasharray="7 6"/><rect x="14" y="130" width="92" height="5" rx="2.5" fill="var(--border-strong)"/></svg>
           <span class="tag">The second cook</span>
           <h3><code>GEMINI_FALLBACK_MODEL</code></h3>
-          <p><code>gemini-3.8-flash</code>, with 20 free answers a day. Like a cook on call, who comes only when the first one can't work.</p>
+          <p><code>gemini-3.5-flash-lite</code>, with its own 500 free answers a day. Like a cook on call, who comes when the first one can't work or takes too long.</p>
         </div>
       </div>
       <p class="staff">Once the first words are served, nobody swaps cooks: if a model stops in the middle of an answer, the asker is told that it stopped early, as today.</p>
@@ -221,13 +221,16 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
         <table class="stack">
           <thead><tr><th>Name</th><th>What it is</th></tr></thead>
           <tbody>
-            <tr><td data-l="Name"><code>POST /api/ask</code></td><td data-l="What it is">Changes, in <code>web/lib/answer.ts</code>. The address the chat page sends a question to. It checks the daily total, and calls the second model when the first one fails.</td></tr>
-            <tr><td data-l="Name"><code>GEMINI_MODEL</code></td><td data-l="What it is">Existing env variable. Its value in <code>web/.env.example</code> becomes <code>gemini-3.1-flash-lite</code>.</td></tr>
+            <tr><td data-l="Name"><code>POST /api/ask</code></td><td data-l="What it is">Changed, in <code>web/lib/answer.ts</code>. The address the chat page sends a question to. It checks the daily total, calls the second model when the first one fails, and stops waiting after 15 seconds.</td></tr>
+            <tr><td data-l="Name"><code>web/lib/edges.ts</code></td><td data-l="What it is">Changed. Reads the new variables, counts the total and limits the wait for the search model.</td></tr>
+            <tr><td data-l="Name"><code>web/lib/ask.ts</code>, <code>web/lib/limit.ts</code></td><td data-l="What it is">Changed. The first holds the 15 seconds, the second the total's message.</td></tr>
+            <tr><td data-l="Name"><code>GEMINI_MODEL</code></td><td data-l="What it is">Existing env variable. Its value in <code>web/.env.example</code> is now <code>gemini-3.1-flash-lite</code>.</td></tr>
             <tr><td data-l="Name"><code>GEMINI_FALLBACK_MODEL</code></td><td data-l="What it is">New env variable, server only. The name of the second model.</td></tr>
             <tr><td data-l="Name"><code>RATE_LIMIT_TOTAL_PER_DAY</code></td><td data-l="What it is">New env variable, server only. How many questions all visitors get per day together: 400.</td></tr>
-            <tr><td data-l="Name"><code>rate_limits</code></td><td data-l="What it is">Existing table. It gets one more row per day, named <code>all</code>, for the total. No migration is needed.</td></tr>
+            <tr><td data-l="Name"><code>rate_limits</code></td><td data-l="What it is">Existing table. It has one more row per day, named <code>all</code>, for the total. No migration was needed.</td></tr>
             <tr><td data-l="Name"><code>questions.model</code></td><td data-l="What it is">Existing column. It holds the model that really answered.</td></tr>
-            <tr><td data-l="Name">The docs</td><td data-l="What it is">Change: <code>docs/architecture.md</code>, <code>docs/prd.md</code>, <code>README.md</code> and <code>CLAUDE.md</code>, plus a new decision record that says why the two models swap places.</td></tr>
+            <tr><td data-l="Name"><code>docs/adr/0015-flash-lite-models-for-answers.md</code></td><td data-l="What it is">New. The decision record that says why we use these two models, with the timings.</td></tr>
+            <tr><td data-l="Name">The other docs</td><td data-l="What it is">Changed: <code>docs/architecture.md</code>, <code>docs/prd.md</code>, <code>README.md</code> and <code>CLAUDE.md</code> name the two models.</td></tr>
           </tbody>
         </table>
       </div>
@@ -244,10 +247,11 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
       <div class="card scope-card-in">
         <h3 class="card-title">Done in this ticket</h3>
         <ul>
-          <li>Choosing the first and the second model, and writing down why.</li>
-          <li>Calling the second model when the first one fails before its first word.</li>
-          <li>The daily total for all visitors, with its own "try again" message.</li>
-          <li>The two new env variables, in <code>web/.env.example</code>.</li>
+          <li>Chose the first and the second model, and wrote down why in ADR 0015.</li>
+          <li>Called the second model when the first one fails before its first word.</li>
+          <li>Gave each model, and the search model, 15 seconds to reply.</li>
+          <li>Added the daily total for all visitors, with its own "try again" message.</li>
+          <li>Added the two new env variables to <code>web/.env.example</code>.</li>
         </ul>
       </div>
       <div class="card scope-card-out">
@@ -255,7 +259,6 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
         <ul>
           <li>A second model for searching the docs: its results couldn't be compared with the index we have.</li>
           <li>Keeping quota for questions while the docs are still being loaded (until about 2026-12-26): #19 decides.</li>
-          <li>Switching when the first model is only slow: normal answers can be slow too, so it would often use both models.</li>
           <li>Comparing the quality of the two models: the M4 eval.</li>
           <li>Setting the new variables on Vercel: #19.</li>
         </ul>
@@ -267,40 +270,46 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
     <div class="section-banner theme-data"><span class="sec-tag">Section 2</span><h2>Words to know</h2></div>
     <div class="terms">
       <div class="term"><b>Answer model</b><p>The AI that writes the answer from the docs. Its name comes from <code>GEMINI_MODEL</code>, never from the code.</p><span class="like">Like the name on the kitchen's rota: you change the rota, not the kitchen.</span></div>
-      <div class="term"><b>Fallback</b><p>The second model, named in <code>GEMINI_FALLBACK_MODEL</code>. It gets the same question when the first one fails before its first word.</p><span class="like">Like a cook on call.</span></div>
-      <div class="term"><b>Free quota</b><p>How many calls Gemini gives for free per day: 500 for Flash-Lite, 20 for Flash and 1,000 for searching the docs. Everything we run shares it.</p><span class="like">Like the food delivered each morning: when it's gone, it's gone until tomorrow.</span></div>
+      <div class="term"><b>Fallback</b><p>The second model, named in <code>GEMINI_FALLBACK_MODEL</code>. It gets the same question when the first one fails, or sends no word within 15 seconds.</p><span class="like">Like a cook on call.</span></div>
+      <div class="term"><b>Free quota</b><p>How many calls Gemini gives for free per day: 500 for each of our two answer models, and 1,000 for searching the docs. Everything we run shares it.</p><span class="like">Like the food delivered each morning: when it's gone, it's gone until tomorrow.</span></div>
       <div class="term"><b>Daily total</b><p>The most questions all visitors can ask in a day, set in <code>RATE_LIMIT_TOTAL_PER_DAY</code>. The day starts at 08:00 UTC.</p><span class="like">Like "400 meals a day" on the restaurant's door.</span></div>
-      <div class="term"><b>Retry</b><p>Calling the same model again after it fails. Our tool does it twice by default, after 2 and then 4 seconds. The first model won't get retries, so the second one starts at once.</p><span class="like">Like knocking again on a closed kitchen door, instead of calling the other cook.</span></div>
-      <div class="term"><b><code>502</code> and <code>429</code></b><p>Two standard replies. <code>502</code> means that both models failed. <code>429</code> means that a limit was reached, and says when to come back.</p><span class="like">Like "the kitchen has a problem" and "we're full today".</span></div>
+      <div class="term"><b>Retry</b><p>Calling the same model again after it fails. Our tool does it twice by default, and can wait up to a minute before each try. We turned that off for both answer models, so the second one starts at once.</p><span class="like">Like knocking again on a closed kitchen door, instead of calling the other cook.</span></div>
+      <div class="term"><b><code>502</code> and <code>429</code></b><p>Two standard replies. <code>502</code> means that Gemini couldn't answer: both models failed, or the search did. <code>429</code> means that a limit was reached, and says when to come back.</p><span class="like">Like "the kitchen has a problem" and "we're full today".</span></div>
     </div>
   </section>
 
   <section class="spec-page" data-page="2" id="sec-2">
     <div class="section-banner theme-plan"><span class="sec-tag">Section 3</span><h2>What we did, step by step</h2></div>
     <ol class="step-list">
-      <li class="step-card"><span class="step-marker">1</span><div class="card"><h3 class="card-title">Nothing is built yet</h3><p>The plan comes with <code>/plan-from-spec</code>, the next step. <code>/spec-page</code> fills this section when the work is done. <span class="who">Claude</span></p></div></li>
+      <li class="step-card"><span class="step-marker">1</span><div class="card"><h3 class="card-title">Wrote the tests first</h3><p>17 tests in <code>answer.test.ts</code> and <code>edges.test.ts</code>. 15 were marked as "expected to fail", because the code didn't exist yet. <span class="who">Claude</span></p></div></li>
+      <li class="step-card"><span class="step-marker">2</span><div class="card"><h3 class="card-title">Added the daily total</h3><p><code>handleAsk</code> adds each question to the <code>all</code> row, once the visitor's own limit has let it through. Over 400, it replies <code>429</code>. <span class="who">Claude</span></p></div></li>
+      <li class="step-card"><span class="step-marker">3</span><div class="card"><h3 class="card-title">Added the second model</h3><p>When the first model fails before its first word, <code>startAnswer</code> calls the second one with the same question. The saved row names the model that answered. <span class="who">Claude</span></p></div></li>
+      <li class="step-card"><span class="step-marker">4</span><div class="card"><h3 class="card-title">Tried it on staging, and found a long wait</h3><p>With a first model that doesn't exist, the second one did answer, but after 125 seconds. It was <code>gemini-3.8-flash</code> then. <span class="who">Developer</span></p></div></li>
+      <li class="step-card"><span class="step-marker">5</span><div class="card"><h3 class="card-title">Timed the models and changed the second one</h3><p>A small script called each model directly. Flash took 18 and 39 seconds to start, and <code>gemini-3.5-flash-lite</code> 4 to 6. It became the second model, in ADR 0015 and the other docs. <span class="who">Claude and Developer</span></p></div></li>
+      <li class="step-card"><span class="step-marker">6</span><div class="card"><h3 class="card-title">Stopped waiting after 15 seconds</h3><p>Tests first again, then the code: each answer model has 15 seconds for its first word, and so has the search. An answer that has started is never cut off. All 139 tests passed. <span class="who">Claude</span></p></div></li>
+      <li class="step-card"><span class="step-marker">7</span><div class="card"><h3 class="card-title">Repeated the staging check</h3><p>The second model's first word came after 2.2 seconds. The next question got the daily total's message. <span class="who">Developer</span></p></div></li>
     </ol>
   </section>
 
   <section class="spec-page" data-page="3" id="sec-3">
     <div class="section-banner theme-criteria"><span class="sec-tag">Section 4</span><h2>How we checked it</h2></div>
     <div class="card">
-      <div class="tally"><b>0 of 8</b><span>checks passed</span></div>
-      <div class="bar"><i style="width:0%"></i></div>
-      <p>Nothing has been checked yet. The plan is automated tests in <code>web/</code> that never call Gemini or Supabase, a search through the docs, and one run against staging.</p>
+      <div class="tally"><b>8 of 8</b><span>checks passed</span></div>
+      <div class="bar"><i style="width:100%"></i></div>
+      <p>139 automated tests pass in <code>web/</code>, and none of them calls Gemini or Supabase. Of 19 bugs put in on purpose, the tests caught 18. The last one is about a log line that no criterion covers. The real code also ran on a fake network, and the developer ran it against staging.</p>
     </div>
     <div class="table-wrap">
       <table class="stack">
-        <thead><tr><th>What we want</th><th>How we will prove it</th><th>Result</th></tr></thead>
+        <thead><tr><th>What we wanted</th><th>How we proved it</th><th>Result</th></tr></thead>
         <tbody>
-          <tr><td data-l="What we want"><span class="ac">AC1</span> The docs and the settings name the same two models, a decision record says why, and no model name is written in the code.</td><td data-l="How we will prove it">Planned: <code>models_in_docs</code>, a search for both names across the repo.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we want"><span class="ac">AC2</span> The second model is the one named in its variable. A missing or wrong variable gives an error that names it in the log.</td><td data-l="How we will prove it">Planned: <code>calls the fallback named by GEMINI_FALLBACK_MODEL</code> and <code>refuses a missing fallback or a malformed total by name</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we want"><span class="ac">AC3</span> When the first model fails before its first word, the second one answers at once, and the asker sees a normal answer. When the first one works, the second isn't called.</td><td data-l="How we will prove it">Planned: 3 tests, such as <code>the fallback answers when the main model fails before its first text</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we want"><span class="ac">AC4</span> Only when both fail does the asker get <code>502</code>. A model that stops in the middle of an answer isn't replaced.</td><td data-l="How we will prove it">Planned: <code>returns 502 when both models fail</code> and <code>a model that stops mid-answer is not replaced</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we want"><span class="ac">AC5</span> The saved question names the model that answered, with its own figures.</td><td data-l="How we will prove it">Planned: <code>saves the model that answered, with its tokens and latency</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we want"><span class="ac">AC6</span> Question 400 of the day is answered and question 401 is refused, whoever asks. A visitor over their own limit doesn't use up the total. It starts again at 08:00 UTC.</td><td data-l="How we will prove it">Planned: 5 tests, such as <code>answers the last question within the total and refuses the next</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we want"><span class="ac">AC7</span> Over the total, the reply is <code>429</code> with the hours left, shown in amber. Gemini isn't called, and no question is saved.</td><td data-l="How we will prove it">Planned: <code>returns 429 over the total and calls nothing else</code>, and <code>chat page shows the limit as a warning</code> from #18.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we want"><span class="ac">AC8</span> On a local run with a first model that doesn't exist, the real second model answers. The next question shows the total's message.</td><td data-l="How we will prove it">Planned: <code>fallback_on_staging</code>, run by the developer before that day's ingest run.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC1</span> The docs and the settings name the same two models, a decision record says why, and no model name is written in the code.</td><td data-l="How we proved it"><code>models_in_docs</code>, a search for the names across the repo: every current document agrees, and only tests name a model.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC2</span> The second model is the one named in its variable. A missing or wrong variable gives an error that names it in the log.</td><td data-l="How we proved it">3 tests, such as <code>refuses a missing fallback by name</code>. The developer also saw both messages on a real run, when the variables were missing.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC3</span> When the first model fails, or sends no word within 15 seconds, the second one answers, and the asker sees a normal answer. When the first one works, the second isn't called.</td><td data-l="How we proved it">7 tests, such as <code>the fallback answers when the main model sends no text in 15 seconds</code>. On a fake network, the second model started in under 50 ms after an error, and after 15.0 seconds of silence.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC4</span> Only when both fail does the asker get <code>502</code>. A model that stops in the middle of an answer isn't replaced. A search that takes over 15 seconds gives <code>502</code> too.</td><td data-l="How we proved it">5 tests, such as <code>returns 502 when both models fail</code>. On a fake network, two silent models gave <code>502</code> after 30.0 seconds, and a stuck search after 15.0.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC5</span> The saved question names the model that answered, with its own figures.</td><td data-l="How we proved it"><code>saves the model that answered, with its tokens and latency</code>: the second model's name and tokens, and a time that includes the failed try.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC6</span> Question 400 of the day is answered and question 401 is refused, whoever asks. A visitor over their own limit doesn't use up the total. It starts again at 08:00 UTC.</td><td data-l="How we proved it">5 tests, such as <code>answers the last question within the total and refuses the next</code>.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC7</span> Over the total, the reply is <code>429</code> with the hours left, shown in amber. Gemini isn't called, and no question is saved.</td><td data-l="How we proved it"><code>returns 429 over the total and calls nothing else</code>. In a browser at 1024px and 320px, the message showed in amber and nothing scrolled sideways.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC8</span> On a local run with a first model that doesn't exist, the real second model answers within seconds. The next question shows the total's message.</td><td data-l="How we proved it"><code>fallback_on_staging</code>, run by the developer: an answer with 3 links after 2.2 seconds, saved under <code>gemini-3.5-flash-lite</code>, then the message.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
         </tbody>
       </table>
     </div>
@@ -308,14 +317,19 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
 
   <section class="spec-page" data-page="4" id="sec-4">
     <div class="section-banner theme-decisions"><span class="sec-tag">Section 5</span><h2>Surprises and decisions</h2></div>
+    <div class="callout callout-warn">
+      <span class="callout-title">The surprise: the second model worked, but after 125 seconds</span>
+      <p>All the tests had passed, with fake models that reply at once. The real <code>gemini-3.8-flash</code> took 18 to 125 seconds to send its first word, and the goal is under 3. We replaced it with <code>gemini-3.5-flash-lite</code>, and nobody waits more than 15 seconds for any one model now.</p>
+    </div>
     <div class="card">
       <h3 class="card-title">Decisions made on 2026-12-16</h3>
       <ol>
-        <li><strong>The two models swap places: Flash-Lite first, Flash second.</strong> Flash has only 20 free answers a day, so with Flash first, every later question would start with a call that fails. Nobody has compared their answers yet: the M4 eval will.</li>
-        <li><strong>The daily total is 400.</strong> That leaves 100 of Flash-Lite's 500 answers for calls made outside the site.</li>
-        <li><strong>The first model gets no retries.</strong> The second model is the retry, and it starts at once instead of after 6 seconds.</li>
-        <li><strong>A slow model isn't a failed one.</strong> First words have taken up to 9.6 seconds, so a time limit would often use both models.</li>
+        <li><strong><code>gemini-3.1-flash-lite</code> goes first, and <code>gemini-3.5-flash-lite</code> second.</strong> Each has 500 free answers a day and starts within seconds. Nobody has compared their answers yet: the M4 eval will.</li>
+        <li><strong>The daily total is 400.</strong> That leaves 100 of the first model's 500 answers for calls made outside the site.</li>
+        <li><strong>Neither model gets retries.</strong> The second model is the retry, and our tool can wait up to a minute before each one.</li>
+        <li><strong>No word within 15 seconds counts as a failure.</strong> The slowest first word recorded from the first model is 9.6 seconds, so normal answers stay within it.</li>
         <li><strong>The wording.</strong> "The assistant has reached its limit of questions for today. Please try again in 7 hours."</li>
+        <li><strong>The search has 15 seconds too.</strong> It has no second model, but its retries can't hold an asker for minutes any more.</li>
       </ol>
     </div>
   </section>
@@ -323,12 +337,12 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
   <section class="spec-page" data-page="5" id="sec-5">
     <div class="section-banner theme-next"><span class="sec-tag">Section 6</span><h2>What comes next</h2></div>
     <div class="grid-2">
-      <div class="card"><h3 class="card-title">After this ticket</h3><p>The spec is approved. The plan comes next, then the tests, each approved by the developer before the code. The work goes into <code>develop</code> in a pull request that closes #50. Then #19 puts the site in public.</p></div>
+      <div class="card"><h3 class="card-title">After this ticket</h3><p>The developer opens a pull request into <code>develop</code> that closes #50. No database change goes with it. Then #19 puts the site in public.</p></div>
       <div class="card"><h3 class="card-title">For later tickets</h3><ul>
-        <li><strong>#19, deploy v1:</strong> set both new variables on Vercel. Until the docs are fully loaded (about 2026-12-26), every question after the day's loading run gets an error, because the search quota is used up. Decide what to do about it before going public.</li>
+        <li><strong>#19, deploy v1:</strong> set both new variables on Vercel. Until the docs are fully loaded (about 2026-12-26), every question after the day's loading run gets an error, because the search quota is used up. Decide what to do about it before going public. Also measure the real waiting times, and bring back the reason in the log when the search runs out of time.</li>
         <li><strong>M4 eval:</strong> its 40 questions count in the daily total. Check that one run used only one model.</li>
         <li><strong>#16, recent questions for the admin:</strong> the saved model shows when the second one answered.</li>
-        <li><strong>v2:</strong> the Python service needs the same order, and the same two model names.</li>
+        <li><strong>v2:</strong> the Python service needs the same order, the same time limits and the same two model names.</li>
       </ul></div>
     </div>
     <footer>A plain-language summary of spec 050, not word for word. The full spec, with every command and result, is <code>specs/050-fallback-model/spec.md</code> in the repo.</footer>
