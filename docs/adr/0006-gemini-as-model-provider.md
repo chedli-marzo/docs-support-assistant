@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-03
+- **Amended by:** [ADR 0015](0015-flash-lite-models-for-answers.md), which changes the answer model and the fallback
 
 ## Context
 

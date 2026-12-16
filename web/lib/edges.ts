@@ -3,7 +3,7 @@ import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createClient } from "@supabase/supabase-js";
 import { embed } from "ai";
 import type { Edges } from "@/lib/answer";
-import { DIMENSIONS, EMBEDDING_MODEL, type Chunk } from "@/lib/ask";
+import { DIMENSIONS, EMBEDDING_MODEL, GEMINI_WAIT_MS, type Chunk } from "@/lib/ask";
 import type { Rate } from "@/lib/feedback";
 import { hashIp } from "@/lib/limit";
 
@@ -15,6 +15,15 @@ function required(env: Record<string, string | undefined>, name: string): string
   if (!value) throw new SettingError(`${name} is not set`);
   return value;
 }
+
+function wholeNumber(env: Record<string, string | undefined>, name: string): number {
+  const value = required(env, name);
+  if (!/^[1-9]\d*$/.test(value)) throw new SettingError(`${name} is not a whole number of 1 or more`);
+  return Number(value);
+}
+
+/** The total's row in rate_limits. A visitor's hash is 64 hex characters, so it can't be this. */
+const ALL_VISITORS = "all";
 
 /** supabase-js returns errors rather than throwing. Keep the HTTP status and PostgREST's code for the log, not the server's text. */
 function supabaseError(what: string, statusCode: number, code: string | undefined) {
@@ -41,25 +50,33 @@ export function edgesFromEnv(
   const google = createGoogleGenerativeAI({ apiKey: required(env, "GEMINI_API_KEY"), fetch: fetchImpl });
   const supabase = supabaseFromEnv(env, fetchImpl);
   const modelName = required(env, "GEMINI_MODEL");
+  const fallbackName = required(env, "GEMINI_FALLBACK_MODEL");
   const secret = required(env, "RATE_LIMIT_SECRET");
-  const limit = required(env, "RATE_LIMIT_PER_DAY");
-  if (!/^[1-9]\d*$/.test(limit)) throw new SettingError("RATE_LIMIT_PER_DAY is not a whole number of 1 or more");
+  const limit = wholeNumber(env, "RATE_LIMIT_PER_DAY");
+  const total = wholeNumber(env, "RATE_LIMIT_TOTAL_PER_DAY");
+
+  /** Adds 1 to a row of rate_limits for this day, and returns its new count. */
+  const countRow = async (key: string, dayStart: Date) => {
+    const { data, error, status } = await supabase.rpc("count_question", {
+      p_ip_hash: key,
+      p_window_start: dayStart.toISOString(),
+    });
+    if (error) throw supabaseError("count_question", status, error.code);
+    return data as number;
+  };
 
   return {
-    limit: Number(limit),
-    count: async (ip, dayStart) => {
-      const { data, error, status } = await supabase.rpc("count_question", {
-        p_ip_hash: hashIp(ip, secret),
-        p_window_start: dayStart.toISOString(),
-      });
-      if (error) throw supabaseError("count_question", status, error.code);
-      return data as number;
-    },
+    limit,
+    count: (ip, dayStart) => countRow(hashIp(ip, secret), dayStart),
+    total,
+    countAll: (dayStart) => countRow(ALL_VISITORS, dayStart),
     embed: async (text) => {
       const { embedding } = await embed({
         model: google.embedding(EMBEDDING_MODEL),
         value: text,
         dimensions: DIMENSIONS, // sent as outputDimensionality, with no task type (spec 010, decision 4)
+        // Over all tries: the SDK may wait up to a minute before each retry.
+        abortSignal: AbortSignal.timeout(GEMINI_WAIT_MS),
       });
       return embedding;
     },
@@ -75,6 +92,8 @@ export function edgesFromEnv(
     },
     model: google(modelName),
     modelName,
+    fallback: google(fallbackName),
+    fallbackName,
     save: async (row) => {
       const { error, status } = await supabase.from("questions").insert(row);
       if (error) throw supabaseError("questions insert", status, error.code);

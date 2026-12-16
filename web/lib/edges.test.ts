@@ -10,6 +10,8 @@ const ENV = {
   SUPABASE_SECRET_KEY: "sb_secret_fake",
   RATE_LIMIT_SECRET: "fake-limit-secret",
   RATE_LIMIT_PER_DAY: "5",
+  RATE_LIMIT_TOTAL_PER_DAY: "400",
+  GEMINI_FALLBACK_MODEL: "gemini-fallback",
 };
 const VECTOR = Array.from({ length: 768 }, (_, i) => (i + 1) / 768);
 const QUERY = "task: search result | query: How do I retry a failed node?";
@@ -215,4 +217,57 @@ test("refuses a missing or malformed limit setting by name", async () => {
   expect(response.status).toBe(500);
   expect(await response.json()).toEqual({ error: "Something went wrong. Please try again." });
   expect(log).toHaveBeenCalledExactlyOnceWith("ask: RATE_LIMIT_PER_DAY is not a whole number of 1 or more");
+});
+
+// Spec 050, AC2
+test("calls the fallback named by GEMINI_FALLBACK_MODEL", () => {
+  const edges = edgesFromEnv(ENV, fakeFetch(200).fetchImpl);
+  expect(edges.fallbackName).toBe("gemini-fallback");
+  expect(typeof edges.fallback === "string" ? edges.fallback : edges.fallback.modelId).toBe("gemini-fallback");
+});
+
+test("refuses a missing fallback by name", () => {
+  expect(() => edgesFromEnv({ ...ENV, GEMINI_FALLBACK_MODEL: "" })).toThrow("GEMINI_FALLBACK_MODEL is not set");
+});
+
+test("refuses a missing or malformed total by name", () => {
+  expect(() => edgesFromEnv({ ...ENV, RATE_LIMIT_TOTAL_PER_DAY: undefined })).toThrow(
+    "RATE_LIMIT_TOTAL_PER_DAY is not set",
+  );
+  for (const value of ["0", "2.5", "400 a day"]) {
+    expect(() => edgesFromEnv({ ...ENV, RATE_LIMIT_TOTAL_PER_DAY: value })).toThrow(
+      /^RATE_LIMIT_TOTAL_PER_DAY is not a whole number of 1 or more$/,
+    );
+  }
+});
+
+// Spec 050, AC6
+test("counts every visitor in one row", async () => {
+  const { fetchImpl, calls } = fakeFetch(200, 12);
+  const edges = edgesFromEnv(ENV, fetchImpl);
+  expect(edges.total).toBe(400);
+  expect(await edges.countAll(new Date("2026-12-16T08:00:00Z"))).toBe(12);
+  expect(calls).toHaveLength(1);
+  expect(calls[0].url).toBe("https://project-ref.supabase.co/rest/v1/rpc/count_question");
+  expect(jsonBody(calls[0].init)).toEqual({ p_ip_hash: "all", p_window_start: "2026-12-16T08:00:00.000Z" });
+});
+
+// Spec 050, AC4
+test("gives up on the embedding after 15 seconds", async () => {
+  const limit = new AbortController();
+  const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(limit.signal);
+  // Gemini asks for almost a minute before each retry, as it may once the day's quota is used up.
+  const busy = vi.fn(
+    async () => new Response("{}", { status: 429, headers: { "retry-after": "57", "content-type": "application/json" } }),
+  );
+  const embedding = edgesFromEnv(ENV, busy as unknown as typeof fetch).embed(QUERY);
+  const outcome = embedding.then(
+    () => "embedded",
+    () => "gave up",
+  );
+  await vi.waitFor(() => expect(busy).toHaveBeenCalled());
+  expect(timeout).toHaveBeenCalledExactlyOnceWith(15_000);
+  limit.abort();
+  expect(await outcome).toBe("gave up");
+  expect(busy).toHaveBeenCalledOnce();
 });

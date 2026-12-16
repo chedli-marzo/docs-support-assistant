@@ -54,7 +54,7 @@ Every table has `created_at timestamptz not null default now()`. Exact columns, 
 | `index_runs` | `base_url`, `finished_at`, `pages`, `chunks`, `status` (`running`, `succeeded`, `failed`), `error`; `created_at` is the start time |
 | `questions` | `id` (UUID), `question`, `answer`, `sources`, `best_score`, `rating` (`1` or `-1`), `latency_ms`, `input_tokens`, `output_tokens`, `model`, `embedding_model` |
 | `settings` | one row: `docs_base_url`, `threshold_v1`, `threshold_v2`, `updated_at` |
-| `rate_limits` | `ip_hash`, `window_start`, `request_count`; one row per hashed IP per window, a day that starts at 08:00 UTC. `count_question()` (`0005_count_question.sql`) adds to it, and deletes the rows of earlier windows |
+| `rate_limits` | `ip_hash`, `window_start`, `request_count`; one row per hashed IP per window, a day that starts at 08:00 UTC. `count_question()` (`0005_count_question.sql`) adds to it, and deletes the rows of earlier windows. One more row per window, with `all` in place of a hash, counts all visitors together |
 
 ## 5. API contract (same in v1 and v2)
 
@@ -108,7 +108,8 @@ data: [DONE]
 - **"I don't know":** the same stream, with the fixed reply "I don't know. I couldn't find an answer to this in the docs." as its text and **no** `source-url` part. Zero sources is the one signal the chat page, the admin "no source" filter and the eval use. It comes from one of two guards:
   - **The threshold:** when the best similarity is below it, or no chunk is found, the answer model is not called. The reply is the only `text-delta`, and the `questions` row has a null `model`.
   - **The prompt rule:** the model is told to give the same reply when the chunks don't answer the question. The reply may then take several `text-delta` parts. It counts only when it is the whole answer: an answer in other words keeps its sources.
-- **Failure after the stream started:** an error part, such as `data: {"type":"error","errorText":"The answer stopped early. Please try again."}`, replaces `finish`, and the stream ends.
+- **The fallback:** when the answer model fails before its first text, with an error, with no text at all or with none within 15 seconds, the fallback model gets the same prompt at once. The client sees the same stream, and the `questions` row has the fallback's name and token counts. Each model is called once: the AI SDK may wait up to 60 seconds before a retry. The limit is on the first text only, so an answer that has started is never cut off.
+- **Failure after the stream started:** an error part, such as `data: {"type":"error","errorText":"The answer stopped early. Please try again."}`, replaces `finish`, and the stream ends. The other model isn't called, because part of the answer has already been read.
 
 This is the AI SDK 5 UI message stream, unchanged in AI SDK 7 (checked with 7.1.4), the format `useChat` reads. It replaced AI SDK 4's data stream lines (`0:"Hello "`, `d:{…}`, `e:{…}`). Token usage is not sent to the browser; it is logged in `questions.input_tokens` and `output_tokens`.
 
@@ -117,17 +118,18 @@ Errors before the stream starts:
 | Status | When |
 | --- | --- |
 | `400` | Body is not JSON, or `question` is missing, blank or over 1,000 characters. |
-| `429` | The visitor is over the rate limit. `Retry-After` header in seconds. Gemini is not called, and no `questions` row is saved. |
-| `502` | The question embedding, or the answer model and the fallback, failed before the first token. |
+| `429` | The visitor is over their rate limit, or all visitors together have reached the day's total. `Retry-After` header in seconds. Gemini is not called, and no `questions` row is saved. |
+| `502` | The question embedding, or the answer model and the fallback, failed before the first token. Each has 15 seconds. |
 | `500` | Any other server error, for example the database is unreachable. |
 
 The rate limit:
 
 - **How many:** `RATE_LIMIT_PER_DAY` questions per visitor and day, 5 on the public site. The eval needs a server with a higher value.
+- **The total:** `RATE_LIMIT_TOTAL_PER_DAY` questions for all visitors together, 400. That leaves 100 of Flash-Lite's 500 free answers a day for calls made outside the route. Every environment that uses the same database shares the count, as they share the Gemini quota. A question refused by the visitor's own limit isn't added to it.
 - **The day** starts at 08:00 UTC, when Gemini's daily quotas reset in winter. In summer they reset an hour earlier.
 - **What counts:** every valid question, before it is embedded. "I don't know" counts, and so does a question that then fails. A `400` doesn't.
 - **The visitor** is the HMAC-SHA256 of the IP address, keyed with `RATE_LIMIT_SECRET`. The address itself is never stored.
-- **The body** says when to come back: `{ "error": "You've reached the limit of 5 questions a day. Please try again in 7 hours." }`
+- **The body** says when to come back: `{ "error": "You've reached the limit of 5 questions a day. Please try again in 7 hours." }`. Over the total, it is `{ "error": "The assistant has reached its limit of questions for today. Please try again in 7 hours." }`
 
 ### `POST /api/feedback` (public)
 
@@ -173,7 +175,7 @@ Every `/api/admin/*` route checks the Supabase Auth session on the server. Witho
 
 ## 6. Models
 
-- Answers: `gemini-3.8-flash`, fallback `gemini-3.1-flash-lite`, read from `.env`.
+- Answers: `gemini-3.1-flash-lite`, fallback `gemini-3.5-flash-lite`, read from `.env` (`GEMINI_MODEL` and `GEMINI_FALLBACK_MODEL`). Each allows 500 free answers a day and starts within seconds. Flash allows 20 and took 18 seconds or more to start ([ADR 0015](adr/0015-flash-lite-models-for-answers.md)).
 - v1 embeddings: `gemini-embedding-2` at 768 dimensions. Its default is 3072, which pgvector can't index, so both ingest and the ask route request `output_dimensionality=768`.
 - v2 embeddings: all-MiniLM-L6-v2, exported once from sentence-transformers to ONNX. The ingest job and the API use the same file, so vectors match.
 
@@ -214,6 +216,7 @@ Each decision has a record in [`adr/`](adr/), with its context, the alternatives
 12. [`embedding_v1` at 768 dimensions](adr/0012-embedding-v1-at-768-dimensions.md)
 13. [Answer model required in `GEMINI_MODEL`, with no default](adr/0013-answer-model-required-with-no-default.md)
 14. [Tailwind CSS and shadcn/ui for the web app](adr/0014-tailwind-and-shadcn-ui.md)
+15. [Flash-Lite models for answers: 3.1 first, 3.5 as the fallback](adr/0015-flash-lite-models-for-answers.md)
 
 ## Spike results (#3, 2026-12-07)
 
@@ -235,7 +238,7 @@ What follows:
 - The eval must space its calls: 12 s apart on Flash, 4 s on Flash Lite.
 - Embeddings allow 30,000 tokens a minute, about 150 chunks of 200 tokens, which caps the ingest rate. In v1 the 1,000 requests a day are shared by ingest and every question asked.
 - **Measured on 2026-12-10 (#10):** each embedded text counts as one request, even inside a batch call. So the free tier embeds at most 100 texts a minute and 1,000 a day, and a full index (about 15,700 chunks) would take about 16 days. ADR 0008 moved ingest to a paid key; [ADR 0009](adr/0009-free-gemini-key-for-ingest.md) went back to the free key on 2026-12-11, so a first full index fills over daily runs, and while it fills, questions share the same 1,000 a day.
-- **Open:** whether to swap the main and fallback answer models, and whether to add a global daily cap next to the per-visitor limit. This gets its own ticket before M3. Until then §6 stays as it is.
+- **Settled on 2026-12-16 (#50):** `gemini-3.1-flash-lite` is the answer model and `gemini-3.5-flash-lite` the fallback ([ADR 0015](adr/0015-flash-lite-models-for-answers.md)), and a daily total for all visitors stands next to the per-visitor limit (§5).
 
 ## Revision history
 
@@ -250,3 +253,5 @@ What follows:
 - Dec 13, 2026: `/api/ask` as built (#12): `start` carries `messageId`, the source title is the chunk's `<page title> > <heading>` line, a failed question embedding is a `502`, and the stream format is unchanged in AI SDK 7.
 - Dec 15, 2026: "I don't know" as built (#13): the reply's text, and the two guards that give it.
 - Dec 16, 2026: the rate limit as built (#18): 5 questions per visitor and day, what counts, and the `429` body.
+- Dec 16, 2026: a daily total of 400 questions for all visitors together (#50).
+- Dec 16, 2026: the fallback answer model as built, with 3.1 Flash-Lite first and 3.5 Flash-Lite as the fallback (ADR 0015, #50). Gemini gets 15 seconds for the embedding and for each model's first text.
