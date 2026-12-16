@@ -5,6 +5,7 @@ import { embed } from "ai";
 import type { Edges } from "@/lib/answer";
 import { DIMENSIONS, EMBEDDING_MODEL, type Chunk } from "@/lib/ask";
 import type { Rate } from "@/lib/feedback";
+import { hashIp } from "@/lib/limit";
 
 /** A missing or malformed env variable. The message names the variable, never its value. */
 export class SettingError extends Error {}
@@ -31,7 +32,7 @@ function supabaseFromEnv(env: Record<string, string | undefined>, fetchImpl?: ty
   });
 }
 
-/** The edges from GEMINI_API_KEY, GEMINI_MODEL, NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY. */
+/** The edges from every variable in .env.example but the publishable key. */
 export function edgesFromEnv(
   env: Record<string, string | undefined> = process.env,
   fetchImpl?: typeof fetch,
@@ -40,12 +41,19 @@ export function edgesFromEnv(
   const google = createGoogleGenerativeAI({ apiKey: required(env, "GEMINI_API_KEY"), fetch: fetchImpl });
   const supabase = supabaseFromEnv(env, fetchImpl);
   const modelName = required(env, "GEMINI_MODEL");
+  const secret = required(env, "RATE_LIMIT_SECRET");
+  const limit = required(env, "RATE_LIMIT_PER_DAY");
+  if (!/^[1-9]\d*$/.test(limit)) throw new SettingError("RATE_LIMIT_PER_DAY is not a whole number of 1 or more");
 
   return {
-    // Stubs until spec 018's step 3: handleAsk doesn't use them yet.
-    limit: 0,
-    count: async () => {
-      throw new Error("not implemented");
+    limit: Number(limit),
+    count: async (ip, dayStart) => {
+      const { data, error, status } = await supabase.rpc("count_question", {
+        p_ip_hash: hashIp(ip, secret),
+        p_window_start: dayStart.toISOString(),
+      });
+      if (error) throw supabaseError("count_question", status, error.code);
+      return data as number;
     },
     embed: async (text) => {
       const { embedding } = await embed({

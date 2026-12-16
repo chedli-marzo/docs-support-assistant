@@ -210,6 +210,7 @@ RATE_LIMIT_PER_DAY=5
    - `handleAsk` counts after the body check and before the embedding. Ratings don't need the new variables.
    - Architecture §4 says what a window is and when old rows go. §5 gets the `429` body, what counts and when the day starts, and the revision history gets a line.
    - Removes 13 markers: 4 in `limit.test.ts`, 7 in `answer.test.ts`, 2 in `edges.test.ts`. Expected: 117 passed and 1 expected fail.
+   - Result (2026-12-16): as expected, 117 passed and 1 expected fail. Lint and type check are clean. The code is the scratch copy's, so the plan's HTTP check against PostgREST applies to it.
    - Commit: `feat(web): limit questions per visitor and day` / `Refs #18`
 
 4. **The warning on the chat page** (AC5). Files: `web/lib/chat.ts`, `web/app/page.tsx`, `docs/design-system.md`.

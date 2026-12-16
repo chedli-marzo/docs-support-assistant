@@ -15,6 +15,7 @@ import {
   type Chunk,
   type QuestionRow,
 } from "@/lib/ask";
+import { clientIp, dayOf, limitText } from "@/lib/limit";
 import { failureLog } from "@/lib/log";
 
 /** Everything handleAsk talks to. Tests pass fakes; edges.ts builds the real ones. */
@@ -57,6 +58,21 @@ export async function handleAsk(request: Request, edges: Edges): Promise<Respons
 
   const question = parseQuestion(await request.text());
   if (question === null) return errorResponse(400, TEXTS.badRequest);
+
+  // Counted before anything uses Gemini's quota. A question that fails later stays counted (spec 018).
+  const { start, secondsLeft } = dayOf(received);
+  let count: number;
+  try {
+    count = await edges.count(clientIp(request.headers.get("x-forwarded-for")), start);
+  } catch (error) {
+    logFailure("count", error);
+    return errorResponse(500, TEXTS.serverError);
+  }
+  if (count > edges.limit) {
+    const error = limitText(edges.limit, secondsLeft);
+    return Response.json({ error }, { status: 429, headers: { "Retry-After": String(secondsLeft) } });
+  }
+
   // Made before the row exists, so start can carry it (decision 7).
   const questionId = crypto.randomUUID();
 

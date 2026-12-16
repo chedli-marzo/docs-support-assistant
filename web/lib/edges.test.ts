@@ -172,7 +172,7 @@ test("writes only the rating, on the question with that id", async () => {
 // Spec 018
 
 // AC1 and AC3
-test.fails("counts a question through count_question", async () => {
+test("counts a question through count_question", async () => {
   const ip = "203.0.113.7";
   const { fetchImpl, calls } = fakeFetch(200, 3);
   const edges = edgesFromEnv(ENV, fetchImpl);
@@ -198,7 +198,7 @@ test.fails("counts a question through count_question", async () => {
 });
 
 // AC6
-test.fails("refuses a missing or malformed limit setting by name", async () => {
+test("refuses a missing or malformed limit setting by name", async () => {
   expect(() => edgesFromEnv({ ...ENV, RATE_LIMIT_SECRET: "" })).toThrow("RATE_LIMIT_SECRET is not set");
   expect(() => edgesFromEnv({ ...ENV, RATE_LIMIT_PER_DAY: undefined })).toThrow("RATE_LIMIT_PER_DAY is not set");
   for (const value of ["0", "-5", "2.5", "5 a day", "five", "1e3"]) {

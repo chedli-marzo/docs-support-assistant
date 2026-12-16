@@ -629,7 +629,7 @@ const ask = async (edges: Edges, ip?: string) => {
 };
 
 // Spec 018, AC1
-test.fails("answers the last question within the limit and refuses the next", async () => {
+test("answers the last question within the limit and refuses the next", async () => {
   const { edges, saved } = at(NOON, { count: counting({ [`${IP} ${TODAY}`]: 4 }) });
   expect(await ask(edges, IP)).toBe(200);
   expect(saved).toHaveLength(1);
@@ -638,21 +638,21 @@ test.fails("answers the last question within the limit and refuses the next", as
   expect(edges.count).toHaveBeenCalledWith(IP, new Date(TODAY));
 });
 
-test.fails("counts each visitor on their own", async () => {
+test("counts each visitor on their own", async () => {
   const { edges } = at(NOON, { count: counting({ [`${IP} ${TODAY}`]: 5 }) });
   expect(await ask(edges, IP)).toBe(429);
   expect(await ask(edges, "198.51.100.4")).toBe(200);
 });
 
 // Spec 018, AC2
-test.fails("a refused visitor is answered again once the next day starts", async () => {
+test("a refused visitor is answered again once the next day starts", async () => {
   const count = counting({ [`${IP} ${TODAY}`]: 5 });
   expect(await ask(at("2026-12-17T07:59:59Z", { count }).edges, IP)).toBe(429);
   expect(await ask(at("2026-12-17T08:00:00Z", { count }).edges, IP)).toBe(200);
 });
 
 // Spec 018, AC3
-test.fails("requests without an IP address share one count", async () => {
+test("requests without an IP address share one count", async () => {
   const { edges } = at(NOON, { limit: 1, count: counting() });
   expect(await ask(edges)).toBe(200);
   expect(await ask(edges)).toBe(429);
@@ -660,7 +660,7 @@ test.fails("requests without an IP address share one count", async () => {
 });
 
 // Spec 018, AC4
-test.fails("returns 429 over the limit and calls nothing else", async () => {
+test("returns 429 over the limit and calls nothing else", async () => {
   const { edges, model } = at("2026-12-16T10:30:00Z", { count: async () => 6 });
   const response = await handleAsk(askFrom(IP), edges);
   expect(response.status).toBe(429);
@@ -674,7 +674,7 @@ test.fails("returns 429 over the limit and calls nothing else", async () => {
 });
 
 // Spec 018, AC6
-test.fails("a rejected body is not counted", async () => {
+test("a rejected body is not counted", async () => {
   const { edges } = fakeEdges();
   for (const [, body] of BAD_BODIES) expect((await handleAsk(post(body), edges)).status).toBe(400);
   expect(edges.count).not.toHaveBeenCalled();
@@ -683,7 +683,7 @@ test.fails("a rejected body is not counted", async () => {
   expect(edges.count).toHaveBeenCalledOnce();
 });
 
-test.fails("returns 500 when the count fails", async () => {
+test("returns 500 when the count fails", async () => {
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
   // As edges.ts throws it, but with a text that quotes what must stay out.
   const denied = Object.assign(new Error(`${UPSTREAM}, from ${IP}`), { statusCode: 403, code: "42501" });

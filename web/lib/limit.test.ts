@@ -4,7 +4,7 @@ import { clientIp, dayOf, hashIp, limitText } from "@/lib/limit";
 const IP = "203.0.113.7";
 
 // Spec 018, AC2
-test.fails("the day starts at 08:00 UTC", () => {
+test("the day starts at 08:00 UTC", () => {
   const day = (time: string) => {
     const { start, secondsLeft } = dayOf(Date.parse(time));
     return [start.toISOString(), secondsLeft];
@@ -18,7 +18,7 @@ test.fails("the day starts at 08:00 UTC", () => {
 });
 
 // Spec 018, AC3
-test.fails("identifies a visitor by a keyed hash of their IP address", () => {
+test("identifies a visitor by a keyed hash of their IP address", () => {
   // printf 203.0.113.7 | openssl dgst -sha256 -hmac fake-limit-secret
   expect(hashIp(IP, "fake-limit-secret")).toBe(
     "ca329035122b1b6da4916ff081e13528e426eeaae9ce88fbaded88f2c48a5a49",
@@ -27,7 +27,7 @@ test.fails("identifies a visitor by a keyed hash of their IP address", () => {
   expect(hashIp(IP, "another-secret")).not.toBe(hashIp(IP, "fake-limit-secret"));
 });
 
-test.fails("uses the first address in x-forwarded-for", () => {
+test("uses the first address in x-forwarded-for", () => {
   expect(clientIp(IP)).toBe(IP);
   expect(clientIp(` ${IP} , 10.0.0.1`)).toBe(IP);
   expect(clientIp("2001:db8::7")).toBe("2001:db8::7");
@@ -35,7 +35,7 @@ test.fails("uses the first address in x-forwarded-for", () => {
 });
 
 // Spec 018, AC4
-test.fails("says how many hours are left", () => {
+test("says how many hours are left", () => {
   expect(limitText(5, 7 * 3600)).toBe("You've reached the limit of 5 questions a day. Please try again in 7 hours.");
   // Rounded up, so it never sends the asker back too early.
   expect(limitText(5, 6 * 3600 + 1)).toContain("in 7 hours.");

@@ -54,7 +54,7 @@ Every table has `created_at timestamptz not null default now()`. Exact columns, 
 | `index_runs` | `base_url`, `finished_at`, `pages`, `chunks`, `status` (`running`, `succeeded`, `failed`), `error`; `created_at` is the start time |
 | `questions` | `id` (UUID), `question`, `answer`, `sources`, `best_score`, `rating` (`1` or `-1`), `latency_ms`, `input_tokens`, `output_tokens`, `model`, `embedding_model` |
 | `settings` | one row: `docs_base_url`, `threshold_v1`, `threshold_v2`, `updated_at` |
-| `rate_limits` | `ip_hash`, `window_start`, `request_count`; one row per hashed IP per window |
+| `rate_limits` | `ip_hash`, `window_start`, `request_count`; one row per hashed IP per window, a day that starts at 08:00 UTC. `count_question()` (`0005_count_question.sql`) adds to it, and deletes the rows of earlier windows |
 
 ## 5. API contract (same in v1 and v2)
 
@@ -117,9 +117,17 @@ Errors before the stream starts:
 | Status | When |
 | --- | --- |
 | `400` | Body is not JSON, or `question` is missing, blank or over 1,000 characters. |
-| `429` | The visitor is over the rate limit. `Retry-After` header in seconds. Gemini is not called. |
+| `429` | The visitor is over the rate limit. `Retry-After` header in seconds. Gemini is not called, and no `questions` row is saved. |
 | `502` | The question embedding, or the answer model and the fallback, failed before the first token. |
 | `500` | Any other server error, for example the database is unreachable. |
+
+The rate limit:
+
+- **How many:** `RATE_LIMIT_PER_DAY` questions per visitor and day, 5 on the public site. The eval needs a server with a higher value.
+- **The day** starts at 08:00 UTC, when Gemini's daily quotas reset in winter. In summer they reset an hour earlier.
+- **What counts:** every valid question, before it is embedded. "I don't know" counts, and so does a question that then fails. A `400` doesn't.
+- **The visitor** is the HMAC-SHA256 of the IP address, keyed with `RATE_LIMIT_SECRET`. The address itself is never stored.
+- **The body** says when to come back: `{ "error": "You've reached the limit of 5 questions a day. Please try again in 7 hours." }`
 
 ### `POST /api/feedback` (public)
 
@@ -241,3 +249,4 @@ What follows:
 - Dec 11, 2026: ingest stays on the free key and fills a first full index over daily runs, since billing needed a minimum payment of 90 € (ADR 0009, superseding 0008, #10).
 - Dec 13, 2026: `/api/ask` as built (#12): `start` carries `messageId`, the source title is the chunk's `<page title> > <heading>` line, a failed question embedding is a `502`, and the stream format is unchanged in AI SDK 7.
 - Dec 15, 2026: "I don't know" as built (#13): the reply's text, and the two guards that give it.
+- Dec 16, 2026: the rate limit as built (#18): 5 questions per visitor and day, what counts, and the `429` body.
