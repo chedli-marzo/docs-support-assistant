@@ -251,3 +251,23 @@ test("counts every visitor in one row", async () => {
   expect(calls[0].url).toBe("https://project-ref.supabase.co/rest/v1/rpc/count_question");
   expect(jsonBody(calls[0].init)).toEqual({ p_ip_hash: "all", p_window_start: "2026-12-16T08:00:00.000Z" });
 });
+
+// Spec 050, AC4
+test.fails("gives up on the embedding after 15 seconds", async () => {
+  const limit = new AbortController();
+  const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(limit.signal);
+  // Gemini asks for almost a minute before each retry, as it may once the day's quota is used up.
+  const busy = vi.fn(
+    async () => new Response("{}", { status: 429, headers: { "retry-after": "57", "content-type": "application/json" } }),
+  );
+  const embedding = edgesFromEnv(ENV, busy as unknown as typeof fetch).embed(QUERY);
+  const outcome = embedding.then(
+    () => "embedded",
+    () => "gave up",
+  );
+  await vi.waitFor(() => expect(busy).toHaveBeenCalled());
+  expect(timeout).toHaveBeenCalledExactlyOnceWith(15_000);
+  limit.abort();
+  expect(await outcome).toBe("gave up");
+  expect(busy).toHaveBeenCalledOnce();
+});

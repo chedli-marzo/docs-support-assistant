@@ -826,14 +826,15 @@ test("the fallback is not called when the main model answers", async () => {
 });
 
 // Spec 050, AC4
-test("returns 502 when both models fail", async () => {
+test.fails("returns 502 when both models fail", async () => {
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
-  const { edges, fallback } = fakeEdges({ model: refusing(429), fallback: refusing(503) });
+  const { edges, model, fallback } = fakeEdges({ model: refusing(429), fallback: refusing(503) });
   const response = await handleAsk(askQuestion(), edges);
   expect(response.status).toBe(502);
   expect(await response.json()).toEqual(UPSTREAM_ERROR);
-  // The last chance keeps the SDK's two retries.
-  expect(fallback.doStreamCalls).toHaveLength(3);
+  // Once each: before a retry, the SDK may wait up to a minute.
+  expect(model.doStreamCalls).toHaveLength(1);
+  expect(fallback.doStreamCalls).toHaveLength(1);
   expect(log.mock.calls).toEqual([["ask: model failed (HTTP 429)"], ["ask: fallback failed (HTTP 503)"]]);
   expect(edges.save).not.toHaveBeenCalled();
 });
@@ -875,4 +876,82 @@ test("saves the model that answered, with its tokens and latency", async () => {
     output_tokens: 9,
     latency_ms: 800,
   });
+});
+
+// Spec 050, AC3 and AC4: the time limit on the first text
+
+/** Waits, unless the call is given up first, as a real request does. */
+const wait = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(resolve, ms);
+    signal?.addEventListener("abort", () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    });
+  });
+
+/** A model that opens its reply after some time, and sends the rest of the answer after some more. */
+function slow(firstMs: number, restMs = 0) {
+  return new MockLanguageModelV4({
+    doStream: async ({ abortSignal }) => {
+      await wait(firstMs, abortSignal);
+      return {
+        stream: new ReadableStream<StreamPart>({
+          async start(controller) {
+            controller.enqueue({ type: "stream-start", warnings: [] });
+            controller.enqueue({ type: "text-start", id: "0" });
+            controller.enqueue({ type: "text-delta", id: "0", delta: "Open the node's " });
+            await wait(restMs);
+            controller.enqueue({ type: "text-delta", id: "0", delta: "settings." });
+            controller.enqueue({ type: "text-end", id: "0" });
+            controller.enqueue({ type: "finish", finishReason: { unified: "stop", raw: "STOP" }, usage: USAGE });
+            controller.close();
+          },
+        }),
+      };
+    },
+  });
+}
+
+/** Asks, lets this much time go by, and gives the status and the answer, or null while the asker still waits. */
+async function askFor(ms: number, edges: Edges) {
+  vi.useFakeTimers();
+  try {
+    let result: { status: number; answer: string } | null = null;
+    void handleAsk(askQuestion(), edges).then(async (response) => {
+      const answer = response.ok ? answerText(await partsOf(response)) : "";
+      result = { status: response.status, answer };
+    });
+    await vi.advanceTimersByTimeAsync(ms);
+    return result;
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
+test.fails("the fallback answers when the main model sends no text in 15 seconds", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  expect(await askFor(14_900, fakeEdges({ model: slow(60_000) }).edges)).toBeNull();
+  const { edges, saved } = fakeEdges({ model: slow(60_000) });
+  expect(await askFor(15_100, edges)).toEqual({ status: 200, answer: FALLBACK_TEXT });
+  expect(saved[0].model).toBe("gemini-fallback");
+  expect(log).toHaveBeenCalledWith("ask: model (no text in 15 s) failed");
+});
+
+test("an answer that has started is not cut off", async () => {
+  // The slowest first text seen from Flash-Lite (spec 013), and then a long answer.
+  const { edges, fallback } = fakeEdges({ model: slow(9_600, 40_000) });
+  expect(await askFor(50_000, edges)).toEqual({ status: 200, answer: "Open the node's settings." });
+  expect(fallback.doStreamCalls).toHaveLength(0);
+});
+
+test.fails("returns 502 when neither model sends text in time", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const { edges } = fakeEdges({ model: slow(60_000), fallback: slow(60_000) });
+  expect(await askFor(30_100, edges)).toEqual({ status: 502, answer: "" });
+  expect(log.mock.calls).toEqual([
+    ["ask: model (no text in 15 s) failed"],
+    ["ask: fallback (no text in 15 s) failed"],
+  ]);
+  expect(edges.save).not.toHaveBeenCalled();
 });
