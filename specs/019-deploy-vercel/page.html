@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Spec 019 explained</title>
+<style>
+/* Design tokens: shared by every spec page. Do not change per spec. */
+:root{
+  --bg-canvas:#f8fafc;--bg-surface:#ffffff;--bg-subtle:#f1f5f9;--bg-code:#0f172a;
+  --text-primary:#0f172a;--text-secondary:#334155;--text-muted:#64748b;--text-inverse:#f8fafc;
+  --border-light:#e2e8f0;--border-strong:#cbd5e1;
+  --shadow-sm:0 1px 2px rgba(15,23,42,.05);
+  --sec-overview:#2563eb;--sec-overview-bg:#eff6ff;
+  --sec-data:#7c3aed;--sec-data-bg:#f5f3ff;
+  --sec-plan:#d97706;--sec-plan-bg:#fffbeb;
+  --sec-criteria:#059669;--sec-criteria-bg:#ecfdf5;
+  --sec-decisions:#0891b2;--sec-decisions-bg:#ecfeff;
+  --sec-next:#db2777;--sec-next-bg:#fdf2f8;
+  --lock:#dc2626;--lock-bg:#fef2f2;
+  --status-approved-bg:#dcfce7;--status-approved-fg:#166534;
+  --status-draft-bg:#fef3c7;--status-draft-fg:#92400e;
+  --status-blocked-bg:#fee2e2;--status-blocked-fg:#991b1b;
+  --radius-sm:6px;--radius-md:10px;--radius-lg:14px;--radius-pill:9999px;
+  --font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --font-mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono",monospace;
+}
+*,*::before,*::after{box-sizing:border-box;min-width:0}
+body{margin:0;font-family:var(--font-sans);font-size:16px;line-height:1.65;color:var(--text-primary);background:var(--bg-canvas);-webkit-font-smoothing:antialiased;overflow-x:clip}
+.app-shell{display:grid;grid-template-columns:270px minmax(0,1fr);min-height:100vh;max-width:1360px;margin:0 auto}
+/* Sidebar */
+.sidebar{background:var(--bg-surface);border-right:1px solid var(--border-light);padding:1.75rem 1.25rem;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;justify-content:space-between;overflow-y:auto}
+.brand-tag{font-size:.8rem;font-weight:600;color:var(--text-muted);margin-bottom:.35rem}
+.sidebar-title{font-size:1.05rem;font-weight:700;margin:0 0 1.5rem;line-height:1.35}
+.nav-list{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:.4rem}
+.nav-item-btn{width:100%;min-height:44px;appearance:none;background:transparent;border:1px solid transparent;border-radius:var(--radius-md);padding:.65rem .85rem;text-align:left;cursor:pointer;display:flex;align-items:center;gap:.7rem;font:600 .92rem var(--font-sans);color:var(--text-secondary);transition:background .15s ease}
+.nav-item-btn:hover{background:var(--bg-subtle);color:var(--text-primary)}
+.nav-item-btn:focus-visible,.btn-nav:focus-visible{outline:2px solid var(--sec-overview);outline-offset:2px}
+.nav-item-btn.active{background:var(--bg-subtle);color:var(--text-primary);border-color:var(--border-strong);box-shadow:var(--shadow-sm)}
+.nav-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.sidebar-footer{padding-top:1.25rem;border-top:1px solid var(--border-light);font-size:.82rem;color:var(--text-muted)}
+.kbd{display:inline-block;padding:.1rem .4rem;font:.72rem var(--font-mono);background:var(--bg-subtle);border:1px solid var(--border-strong);border-radius:4px;color:var(--text-primary)}
+/* Main and header */
+.main-area{padding:2rem 2.75rem 4rem;max-width:960px;width:100%}
+.spec-header{background:var(--bg-surface);border:1px solid var(--border-light);border-radius:var(--radius-lg);padding:1.5rem 1.75rem;margin-bottom:1.75rem;box-shadow:var(--shadow-sm)}
+.spec-eyebrow{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem;margin-bottom:.6rem}
+.spec-id{font:700 .82rem var(--font-mono);color:var(--sec-overview);background:var(--sec-overview-bg);padding:.2rem .6rem;border-radius:var(--radius-sm)}
+.status-pill{display:inline-flex;align-items:center;gap:.4rem;font-size:.82rem;font-weight:700;padding:.22rem .75rem;border-radius:var(--radius-pill);white-space:nowrap}
+.status-approved{background:var(--status-approved-bg);color:var(--status-approved-fg)}
+.status-draft{background:var(--status-draft-bg);color:var(--status-draft-fg)}
+.status-blocked{background:var(--status-blocked-bg);color:var(--status-blocked-fg)}
+.spec-title{font-size:clamp(1.5rem,3vw,1.9rem);font-weight:800;margin:0 0 .6rem;letter-spacing:-.015em;line-height:1.2;text-wrap:balance}
+.lead{font-size:1.05rem;color:var(--text-secondary);margin:0 0 .9rem}
+.meta-strip{display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;font-size:.88rem;color:var(--text-muted);padding-top:.85rem;border-top:1px solid var(--border-light)}
+.meta-strip strong{color:var(--text-primary)}
+/* Pages */
+.spec-page{display:none;animation:pageEnter .2s ease-out}
+.spec-page.active{display:block}
+@keyframes pageEnter{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.spec-page{animation:none}}
+.section-banner{display:flex;align-items:center;flex-wrap:wrap;gap:.75rem;padding:.85rem 1.15rem;border-radius:var(--radius-md);margin-bottom:1.5rem;border-left:5px solid currentColor}
+.section-banner h2{margin:0;font-size:1.25rem;font-weight:700;color:var(--text-primary)}
+.section-banner .sec-tag{font:700 .78rem var(--font-mono);padding:.15rem .55rem;border-radius:var(--radius-sm);background:rgba(255,255,255,.85)}
+.theme-overview{color:var(--sec-overview);background:var(--sec-overview-bg)}
+.theme-data{color:var(--sec-data);background:var(--sec-data-bg)}
+.theme-plan{color:var(--sec-plan);background:var(--sec-plan-bg)}
+.theme-criteria{color:var(--sec-criteria);background:var(--sec-criteria-bg)}
+.theme-decisions{color:var(--sec-decisions);background:var(--sec-decisions-bg)}
+.theme-next{color:var(--sec-next);background:var(--sec-next-bg)}
+/* Components */
+.card{background:var(--bg-surface);border:1px solid var(--border-light);border-radius:var(--radius-md);padding:1.35rem 1.5rem;margin-bottom:1.25rem;box-shadow:var(--shadow-sm)}
+.card-title{font-size:1.08rem;font-weight:700;margin:0 0 .75rem}
+.grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.25rem;margin-bottom:1.25rem}
+.grid-2>.card{margin-bottom:0}
+.scope-card-in{border-top:3px solid var(--sec-criteria)}
+.scope-card-out{border-top:3px solid var(--text-muted);background:#fcfcfd}
+.callout{padding:1rem 1.2rem;border-radius:var(--radius-md);border-left:4px solid var(--sec-overview);background:var(--sec-overview-bg);margin:1rem 0;font-size:.95rem}
+.callout-warn{border-left-color:var(--lock);background:var(--lock-bg)}
+.callout-title{font-weight:700;display:block;margin-bottom:.25rem}
+/* The picture: an everyday analogy as 2 to 4 stations */
+.stations{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;position:relative}
+.stations::before{content:"";position:absolute;left:12%;right:12%;top:70px;height:6px;border-radius:3px;background:var(--border-strong)}
+.station{position:relative;background:var(--bg-surface);border:1px solid var(--border-light);border-radius:var(--radius-md);padding:1rem;text-align:center}
+.station svg{width:120px;height:140px;display:block;margin:0 auto .5rem}
+.station .tag{display:inline-block;font-size:.8rem;font-weight:700;border-radius:var(--radius-sm);padding:.1rem .55rem;margin-bottom:.35rem}
+.station.lock .tag{background:var(--lock-bg);color:var(--lock)}
+.station.data .tag{background:var(--sec-overview-bg);color:var(--sec-overview)}
+.station h3{font-size:1rem;margin:0 0 .3rem}
+.station p{font-size:.92rem;margin:0;color:var(--text-secondary)}
+.staff{margin:1rem 0 0;border:1px dashed var(--border-strong);border-radius:var(--radius-md);padding:.75rem 1rem;font-size:.95rem;text-align:center;background:var(--bg-surface)}
+/* Words to know */
+.terms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+.term{background:var(--bg-surface);border:1px solid var(--border-light);border-left:4px solid var(--sec-data);border-radius:var(--radius-md);padding:1rem 1.2rem}
+.term b{display:block;font-size:1.02rem;margin-bottom:.25rem}
+.term p{margin:0;font-size:.95rem}
+.term .like{display:block;margin-top:.4rem;color:var(--sec-data);font-size:.92rem}
+/* Steps */
+.step-list{list-style:none;padding:0;margin:0;position:relative}
+.step-list::before{content:"";position:absolute;left:15px;top:8px;bottom:8px;width:2px;background:var(--border-strong)}
+.step-card{position:relative;padding-left:2.75rem;margin-bottom:1rem}
+.step-card .card{margin-bottom:0}
+.step-marker{position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--bg-surface);border:2px solid var(--sec-plan);color:var(--sec-plan);font:700 .8rem var(--font-mono);display:flex;align-items:center;justify-content:center;z-index:1}
+.who{display:inline-block;font-size:.8rem;font-weight:600;color:var(--text-muted);background:var(--bg-subtle);padding:.05rem .5rem;border-radius:var(--radius-pill);margin-left:.25rem;white-space:nowrap}
+/* Checks */
+.tally{display:flex;align-items:baseline;gap:.6rem;margin-bottom:1rem}
+.tally b{font-size:2.4rem;line-height:1;color:var(--sec-criteria)}
+.bar{height:10px;border-radius:5px;background:var(--bg-subtle);overflow:hidden;margin-bottom:1.25rem}
+.bar i{display:block;height:100%;background:var(--sec-criteria)}
+.table-wrap{overflow-x:auto;border:1px solid var(--border-light);border-radius:var(--radius-md);background:var(--bg-surface);margin:1rem 0 1.25rem}
+table{width:100%;border-collapse:collapse;font-size:.93rem;text-align:left}
+th,td{padding:.75rem 1rem;border-bottom:1px solid var(--border-light);vertical-align:top}
+th{background:var(--bg-subtle);font-weight:700;white-space:nowrap}
+tr:last-child td{border-bottom:none}
+.res{white-space:nowrap;font-weight:700;font-size:.82rem;padding:.15rem .6rem;border-radius:var(--radius-pill)}
+.res.pass{background:var(--status-approved-bg);color:var(--status-approved-fg)}
+.res.fail{background:var(--status-blocked-bg);color:var(--status-blocked-fg)}
+.res.todo{background:var(--status-draft-bg);color:var(--status-draft-fg)}
+.ac{font:700 .78rem var(--font-mono);color:var(--sec-criteria)}
+p{margin:0 0 .85rem}p:last-child{margin-bottom:0}
+ul,ol{margin:0 0 .85rem;padding-left:1.35rem}li{margin-bottom:.45rem}
+code{font-family:var(--font-mono);font-size:.85em;background:var(--bg-subtle);color:#be185d;padding:.12rem .38rem;border-radius:4px;border:1px solid var(--border-light);overflow-wrap:anywhere}
+/* Pager */
+.page-nav-bar{display:flex;justify-content:space-between;align-items:center;gap:.75rem;margin-top:2.5rem;padding-top:1.25rem;border-top:1px solid var(--border-strong)}
+.btn-nav{appearance:none;min-height:44px;background:var(--bg-surface);border:1px solid var(--border-strong);color:var(--text-primary);padding:.6rem 1.1rem;border-radius:var(--radius-md);font:600 .9rem var(--font-sans);cursor:pointer;box-shadow:var(--shadow-sm)}
+.btn-nav:hover:not(:disabled){border-color:var(--sec-overview);color:var(--sec-overview)}
+.btn-nav:disabled{opacity:.4;cursor:not-allowed}
+#page-status{font-size:.85rem;color:var(--text-muted);font-weight:600;white-space:nowrap}
+footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
+@media (max-width:860px){
+  .app-shell{grid-template-columns:minmax(0,1fr)}
+  .sidebar{position:static;height:auto;border-right:none;border-bottom:1px solid var(--border-light);padding:1.25rem 1rem}
+  .sidebar-footer{display:none}
+  .nav-list{flex-direction:row;flex-wrap:wrap}
+  .nav-item-btn{width:auto}
+  .grid-2,.terms{grid-template-columns:minmax(0,1fr)}
+  .main-area{padding:1.5rem 1rem 3rem}
+}
+@media (max-width:640px){
+  .stations{grid-template-columns:minmax(0,1fr)}
+  .stations::before{left:50%;right:auto;width:6px;height:auto;top:0;bottom:0;margin-left:-3px}
+  .stack thead{display:none}
+  .stack tr{display:grid;padding:.6rem .8rem;border-bottom:1px solid var(--border-light)}
+  .stack td{border:0;padding:.2rem 0}
+  .stack td::before{content:attr(data-l);display:block;font-size:.78rem;font-weight:600;color:var(--text-muted)}
+  .btn-nav{padding:.6rem .8rem}
+  .btn-nav span{display:none}
+}
+@media print{
+  .sidebar,.page-nav-bar{display:none!important}
+  .app-shell{display:block}
+  .spec-page{display:block!important;page-break-after:always}
+}
+</style>
+</head>
+<body>
+<div class="app-shell">
+
+<aside class="sidebar">
+  <div>
+    <div class="brand-tag">Project 1 · Docs support assistant</div>
+    <h2 class="sidebar-title">Spec 019: Deploy the web app to Vercel, with staging, previews and production</h2>
+    <nav aria-label="Sections">
+      <ul class="nav-list">
+        <li><button class="nav-item-btn active" data-target="0" id="nav-0"><span class="nav-dot" style="background:var(--sec-overview)"></span>The big picture</button></li>
+        <li><button class="nav-item-btn" data-target="1" id="nav-1"><span class="nav-dot" style="background:var(--sec-data)"></span>Words to know</button></li>
+        <li><button class="nav-item-btn" data-target="2" id="nav-2"><span class="nav-dot" style="background:var(--sec-plan)"></span>What we did</button></li>
+        <li><button class="nav-item-btn" data-target="3" id="nav-3"><span class="nav-dot" style="background:var(--sec-criteria)"></span>How we checked</button></li>
+        <li><button class="nav-item-btn" data-target="4" id="nav-4"><span class="nav-dot" style="background:var(--sec-decisions)"></span>Surprises and decisions</button></li>
+        <li><button class="nav-item-btn" data-target="5" id="nav-5"><span class="nav-dot" style="background:var(--sec-next)"></span>What comes next</button></li>
+      </ul>
+    </nav>
+  </div>
+  <div class="sidebar-footer">Move between sections with <span class="kbd">&larr;</span> <span class="kbd">&rarr;</span> or click one. Printing shows every section.</div>
+</aside>
+
+<div class="main-area">
+  <header class="spec-header">
+    <div class="spec-eyebrow">
+      <span class="spec-id">Spec 019</span>
+      <span class="status-pill status-draft">Spec approved · 2026-12-18</span>
+    </div>
+    <h1 class="spec-title">Deploy the web app to Vercel, with staging, previews and production</h1>
+    <p class="lead">Today the assistant built in <code>web/</code> (tickets #12 to #50) runs only on the developer's machine. This ticket puts it on Vercel: every merge into <code>develop</code> updates a staging site, every pull request gets its own preview link, and merging the M3 release into <code>main</code> updates the public site. Each site reads its own Supabase project and keys, and the README opens with the link to the live demo.</p>
+    <div class="meta-strip">
+      <span><strong>Ticket:</strong> #19</span>
+      <span><strong>Milestone:</strong> M3</span>
+      <span><strong>Where it runs:</strong> Vercel, both Supabase projects, <code>README.md</code></span>
+      <span><strong>Pull request:</strong> not opened yet</span>
+    </div>
+  </header>
+
+  <section class="spec-page active" data-page="0" id="sec-0">
+    <div class="section-banner theme-overview"><span class="sec-tag">Section 1</span><h2>The big picture: rehearsals before opening night</h2></div>
+    <div class="card">
+      <p>Vercel builds the app from a branch of the repository and puts it at a web address, again on every change. Picture a theatre: each new scene is tried in a rehearsal room, the whole show runs in a dress rehearsal, and the doors open to the public only on opening night.</p>
+      <div class="stations">
+        <div class="station data">
+          <svg viewBox="0 0 120 140" aria-hidden="true"><rect x="18" y="28" width="84" height="58" rx="6" fill="var(--bg-surface)" stroke="var(--sec-overview)" stroke-width="4" stroke-dasharray="7 6"/><path d="M34 50 h52 M34 64 h34" stroke="var(--sec-overview)" stroke-width="4" stroke-linecap="round"/><path d="M60 86 v24 M40 112 h40" stroke="var(--sec-overview)" stroke-width="4" stroke-linecap="round"/><rect x="14" y="130" width="92" height="5" rx="2.5" fill="var(--border-strong)"/></svg>
+          <span class="tag">The rehearsal room</span>
+          <h3>A preview per pull request</h3>
+          <p>Each pull request gets its own link, posted on it by Vercel's bot, with staging's data. Like trying one new scene before it joins the show.</p>
+        </div>
+        <div class="station data">
+          <svg viewBox="0 0 120 140" aria-hidden="true"><rect x="16" y="22" width="88" height="96" rx="4" fill="var(--sec-overview-bg)" stroke="var(--sec-overview)" stroke-width="4"/><path d="M20 26 h26 q-4 46 -26 88 z" fill="var(--bg-surface)" stroke="var(--sec-overview)" stroke-width="4" stroke-linejoin="round"/><path d="M100 26 h-26 q4 46 26 88 z" fill="var(--bg-surface)" stroke="var(--sec-overview)" stroke-width="4" stroke-linejoin="round"/><rect x="16" y="110" width="88" height="10" rx="2" fill="var(--sec-overview)"/><rect x="14" y="130" width="92" height="5" rx="2.5" fill="var(--border-strong)"/></svg>
+          <span class="tag">The dress rehearsal</span>
+          <h3>Staging, from <code>develop</code></h3>
+          <p>Updated by every merge into <code>develop</code>, with staging's Supabase project and keys. Like the full show played once more for the crew.</p>
+        </div>
+        <div class="station lock">
+          <svg viewBox="0 0 120 140" aria-hidden="true"><rect x="30" y="18" width="60" height="112" rx="4" fill="var(--lock-bg)" stroke="var(--lock)" stroke-width="4"/><circle cx="78" cy="80" r="4" fill="var(--lock)"/><path d="M46 46 l10 10 l18 -20" fill="none" stroke="var(--lock)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><rect x="14" y="130" width="92" height="5" rx="2.5" fill="var(--border-strong)"/></svg>
+          <span class="tag">Opening night</span>
+          <h3>Production, from <code>main</code></h3>
+          <p>Updated only when the developer merges the M3 release into <code>main</code>. That merge is the go-ahead. Like doors that open once the director says so.</p>
+        </div>
+      </div>
+      <p class="staff">Secrets stay backstage: only the two <code>NEXT_PUBLIC_</code> variables reach the browser, and a pull request from someone else's copy of the repository builds only once the developer allows it.</p>
+    </div>
+    <div class="card">
+      <h3 class="card-title">What this ticket touches</h3>
+      <div class="table-wrap" style="margin:0">
+        <table class="stack">
+          <thead><tr><th>Name</th><th>What it is</th></tr></thead>
+          <tbody>
+            <tr><td data-l="Name">Vercel project <code>docs-support-assistant</code></td><td data-l="What it is">New, on the free Hobby plan. It builds the <code>web/</code> folder with pnpm and Node 24, and runs the app's functions in Frankfurt (<code>fra1</code>), next to the databases.</td></tr>
+            <tr><td data-l="Name">Vercel's Production environment</td><td data-l="What it is">New. Built from <code>main</code>, at the public address <code>docs-support-assistant.vercel.app</code> (or the name Vercel gives).</td></tr>
+            <tr><td data-l="Name">Vercel's Preview environment</td><td data-l="What it is">New. Built from <code>develop</code> (staging, at its own branch address) and from every pull request branch. All of them use staging's values.</td></tr>
+            <tr><td data-l="Name">The 9 variables of <code>web/.env.example</code></td><td data-l="What it is">Set once per environment. The Supabase and Gemini keys and <code>RATE_LIMIT_SECRET</code> are marked sensitive, so the dashboard never shows them again.</td></tr>
+            <tr><td data-l="Name">Production's Supabase project</td><td data-l="What it is">Gets the tables and functions of migrations <code>0001</code> to <code>0005</code>, and a copy of staging's docs index, before the release (decision 1).</td></tr>
+            <tr><td data-l="Name"><code>README.md</code></td><td data-l="What it is">Changed. The line after the title links to the live demo.</td></tr>
+            <tr><td data-l="Name"><code>docs/architecture.md</code>, ADR 0010</td><td data-l="What it is">Changed. They say how the deploy was set up, instead of "planned".</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card">
+      <h3 class="card-title">Why it matters</h3>
+      <p>Milestone M3 is "v1 live". Until the app has an address, nobody but the developer can ask it a question, and the admin page and the eval have nowhere to run.</p>
+      <ul>
+        <li><strong>#15, #16, #17, the admin page:</strong> it runs on these sites, and its login needs their addresses.</li>
+        <li><strong>The M3 release:</strong> merging it puts v1 in public, at the link in the README.</li>
+        <li><strong>The M4 eval:</strong> it sends its 40 questions to <code>/api/ask</code> on a deployed site.</li>
+      </ul>
+    </div>
+    <div class="grid-2">
+      <div class="card scope-card-in">
+        <h3 class="card-title">Done in this ticket</h3>
+        <ul>
+          <li>Linked a Vercel project to the repository, building <code>web/</code>, so every push gets a deployment.</li>
+          <li>Set the 9 variables for production and for staging, each pointing at its own Supabase project.</li>
+          <li>Ran the functions in Frankfurt, with enough time for the slowest answer to stream.</li>
+          <li>Kept pull requests from forks waiting for the developer's approval before they build.</li>
+          <li>Prepared production's database: its tables, and a copy of staging's index.</li>
+          <li>Checked on Vercel that the rate limit tells two networks apart, and measured the time to the first word.</li>
+          <li>Added the live demo link to <code>README.md</code>, and updated the architecture doc and ADR 0010.</li>
+        </ul>
+      </div>
+      <div class="card scope-card-out">
+        <h3 class="card-title">Left out on purpose</h3>
+        <ul>
+          <li>A custom domain: the free <code>vercel.app</code> addresses are enough.</li>
+          <li>Deploying the Python API: v2, on Cloud Run.</li>
+          <li>The admin page's variables, login addresses and GitHub token: #15.</li>
+          <li>The daily check that keeps both databases awake: its own ticket. Until then, production's database pauses after a week with no question.</li>
+          <li>A share of the embedding quota for questions while the index fills: decision 3 runs the ingest before the daily reset instead.</li>
+          <li>A way for scripts to reach staging, and a higher question limit: the M4 eval.</li>
+          <li>Opening the release itself: the developer does it at the end of M3.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="spec-page" data-page="1" id="sec-1">
+    <div class="section-banner theme-data"><span class="sec-tag">Section 2</span><h2>Words to know</h2></div>
+    <div class="terms">
+      <div class="term"><b>Deployment</b><p>One build of <code>web/</code> from one commit (<code>next build</code>), put at a web address by Vercel. A new push makes a new deployment; if its build fails, the address keeps the last one that worked.</p><span class="like">Like one printed edition of a newspaper: a mistake in tomorrow's never reaches today's readers.</span></div>
+      <div class="term"><b>Production branch</b><p>The branch Vercel deploys to the public address: <code>main</code>. Its first working build is the M3 release merge, because <code>main</code> has no <code>web/</code> folder yet.</p><span class="like">Like opening night: the date is set by the director, not by each rehearsal.</span></div>
+      <div class="term"><b>Preview deployment</b><p>Every other branch gets its own address. The one for <code>develop</code> is staging; each pull request's link is posted on it by Vercel's bot. All of them use staging's database.</p><span class="like">Like a rehearsal room: anything can be tried, in front of the crew only.</span></div>
+      <div class="term"><b>Environment variables</b><p>The 9 names of <code>web/.env.example</code>, such as <code>SUPABASE_SECRET_KEY</code>. Vercel holds one set of values for Production and one for Preview. Sensitive ones can't be read back once saved.</p><span class="like">Like two key rings with the same labels, each opening a different building.</span></div>
+      <div class="term"><b>Deployment protection</b><p>Vercel's default: opening a preview address, staging's included, asks for a Vercel login. The production address stays public (decision 4).</p><span class="like">Like a closed rehearsal: the public waits for opening night.</span></div>
+      <div class="term"><b>Fork protection</b><p>A pull request from someone else's copy of this public repository waits for the developer's approval before Vercel builds it with staging's keys.</p><span class="like">Like a stranger who needs a pass before going backstage.</span></div>
+    </div>
+  </section>
+
+  <section class="spec-page" data-page="2" id="sec-2">
+    <div class="section-banner theme-plan"><span class="sec-tag">Section 3</span><h2>What we did, step by step</h2></div>
+    <ol class="step-list">
+      <li class="step-card"><span class="step-marker">1</span><div class="card"><h3 class="card-title">The plan comes next</h3><p>Once this spec is approved, <code>/plan-from-spec 019</code> writes the steps, each tied to the checks below. When the work is done, <code>/spec-page 019</code> fills this section with what really happened. <span class="who">Developer and Claude</span></p></div></li>
+    </ol>
+  </section>
+
+  <section class="spec-page" data-page="3" id="sec-3">
+    <div class="section-banner theme-criteria"><span class="sec-tag">Section 4</span><h2>How we checked it</h2></div>
+    <div class="card">
+      <div class="tally"><b>0 of 9</b><span>checks passed</span></div>
+      <div class="bar"><i style="width:0%"></i></div>
+      <p>This ticket is settings, not code, so each check is evidence: what Vercel, Supabase or the browser shows, recorded in the spec. No command prints a secret. The production check waits for the M3 release.</p>
+    </div>
+    <div class="table-wrap">
+      <table class="stack">
+        <thead><tr><th>What we wanted</th><th>How we proved it</th><th>Result</th></tr></thead>
+        <tbody>
+          <tr><td data-l="What we wanted"><span class="ac">AC1</span> Vercel builds <code>web/</code>, and production and staging each have the 9 variables, pointing at their own Supabase project. Only the two public ones are public.</td><td data-l="How we proved it">Planned: <code>vercel env ls</code> for each environment lists the 9 names, the dashboard marks the 3 sensitive ones, and the two Supabase addresses carry different project ids.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC2</span> A merge into <code>develop</code> updates staging, and a question there gets a full answer with sources, from Frankfurt.</td><td data-l="How we proved it">Planned: staging's deployment shows this ticket's merge commit, a question ends with sources, and the response header <code>x-vercel-id</code> names <code>fra1</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC3</span> Merging the release into <code>main</code> updates production, with no other approval.</td><td data-l="How we proved it">Planned, at the M3 release: the production deployment shows the merge commit, it waited for no approval, and a question there ends with sources.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC4</span> A pull request gets a preview link, with staging's data.</td><td data-l="How we proved it">Planned: Vercel's comment with the link on a pull request that changes <code>web/</code>, and that preview using the Preview variables.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC5</span> The README opens with the live demo link.</td><td data-l="How we proved it">Planned: the <code>README.md</code> change in this ticket's pull request.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC6</span> A pull request from a fork waits for the developer before it builds.</td><td data-l="How we proved it">Planned: fork protection shown as on in the project's Git settings.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC7</span> Production's database has its tables and a copy of staging's index before the release.</td><td data-l="How we proved it">Planned: the row counts of <code>documents</code>, <code>chunks</code> and <code>settings</code> match staging's, and the functions <code>match_chunks</code> and <code>count_question</code> exist.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC8</span> On Vercel, the rate limit tells two networks apart, and counts the same network once.</td><td data-l="How we proved it">Planned: questions from home Wi-Fi, mobile data, then Wi-Fi again add two rows to staging's <code>rate_limits</code>, not three.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC9</span> The time to the first word is measured on the real site.</td><td data-l="How we proved it">Planned: the browser's waiting time for 5 questions on staging, with the model that answered each. No target here: the M4 eval scores the 3 seconds.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="spec-page" data-page="4" id="sec-4">
+    <div class="section-banner theme-decisions"><span class="sec-tag">Section 5</span><h2>Surprises and decisions</h2></div>
+    <div class="card">
+      <h3 class="card-title">Decisions made on 2026-12-18</h3>
+      <ol>
+        <li><strong>Production gets its own database.</strong> As the issue says, filled with a copy of staging's index, so public questions stay apart from test ones; a second copy follows once the index is complete.</li>
+        <li><strong>The daily total of 400 is split: 300 for production, 100 for staging and the previews.</strong> Each database counts on its own while the Gemini quota is shared.</li>
+        <li><strong>The daily ingest runs just before the 08:00 UTC reset until the index is complete.</strong> Questions then get the fresh quota all day; putting the reason back in the error log is a small ticket of its own.</li>
+        <li><strong>Staging and the previews keep Vercel's login.</strong> Only the developer needs them; the M4 eval will need Vercel's bypass for scripts.</li>
+        <li><strong>The pull request says <code>Closes #19</code>.</strong> Its merge closes the issue; the production check (AC3) is added at the M3 release.</li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="spec-page" data-page="5" id="sec-5">
+    <div class="section-banner theme-next"><span class="sec-tag">Section 6</span><h2>What comes next</h2></div>
+    <div class="grid-2">
+      <div class="card"><h3 class="card-title">After this ticket</h3><p>The developer opens a pull request into <code>develop</code> with <code>Closes #19</code>; its merge is the first staging deployment (AC2) and closes the issue. At the end of M3, the developer prepares production's database and merges the release into <code>main</code>. That merge is the production check (AC3), recorded in the spec afterwards.</p></div>
+      <div class="card"><h3 class="card-title">For later tickets</h3><ul>
+        <li><strong>#15:</strong> add the staging and production addresses to Supabase's login settings, and the Re-index variables to both Vercel environments.</li>
+        <li><strong>#11:</strong> if production keeps its own database, its GitHub Environment keeps its own address too.</li>
+        <li><strong>The uptime check (not created yet):</strong> visit the production site and both databases daily, so neither pauses.</li>
+        <li><strong>M4 eval:</strong> a bypass to reach staging, and a question limit above 40 on the site it calls.</li>
+        <li><strong>v2:</strong> the API's address and shared key become two more server-only variables.</li>
+      </ul></div>
+    </div>
+    <footer>A plain-language summary of spec 019, not word for word. The full spec, with every command and result, is <code>specs/019-deploy-vercel/spec.md</code> in the repo.</footer>
+  </section>
+
+  <nav class="page-nav-bar" aria-label="Pages">
+    <button class="btn-nav" id="btn-prev">&larr; <span>Previous</span></button>
+    <span id="page-status">Section 1 of 6</span>
+    <button class="btn-nav" id="btn-next"><span>Next</span> &rarr;</button>
+  </nav>
+</div>
+</div>
+
+<script>
+{
+  const navButtons = Array.from(document.querySelectorAll('.nav-item-btn'));
+  const pages = Array.from(document.querySelectorAll('.spec-page'));
+  const prevBtn = document.getElementById('btn-prev');
+  const nextBtn = document.getElementById('btn-next');
+  const statusEl = document.getElementById('page-status');
+  let active = 0;
+  const go = (i, scroll) => {
+    if (i < 0 || i >= pages.length) return;
+    active = i;
+    navButtons.forEach((b, n) => { b.classList.toggle('active', n === i); b.setAttribute('aria-current', n === i ? 'true' : 'false'); });
+    pages.forEach((p, n) => p.classList.toggle('active', n === i));
+    prevBtn.disabled = i === 0;
+    nextBtn.disabled = i === pages.length - 1;
+    statusEl.textContent = 'Section ' + (i + 1) + ' of ' + pages.length;
+    if (scroll) window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  navButtons.forEach(b => b.addEventListener('click', () => go(Number(b.dataset.target), true)));
+  prevBtn.addEventListener('click', () => go(active - 1, true));
+  nextBtn.addEventListener('click', () => go(active + 1, true));
+  document.addEventListener('keydown', e => {
+    const t = document.activeElement && document.activeElement.tagName;
+    if (t === 'INPUT' || t === 'TEXTAREA') return;
+    if (e.key === 'ArrowRight') go(active + 1, false);
+    if (e.key === 'ArrowLeft') go(active - 1, false);
+  });
+  go(0, false);
+}
+</script>
+</body>
+</html>
