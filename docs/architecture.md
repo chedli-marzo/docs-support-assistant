@@ -185,6 +185,10 @@ Every `/api/admin/*` route checks the Supabase Auth session on the server. Witho
 - Cloud Run: 0 to 1 instances, 512 MB memory, budget alert on the billing account.
 - Docker image: slim Python, ONNX Runtime and the model file, no PyTorch. A cleanup rule keeps only recent images, to stay under Artifact Registry's free 0.5 GB.
 - Two environments, each a GitHub Environment with its own Supabase project and secrets: `staging` and `production`. Merging to `develop` deploys to staging; merging the release PR from `develop` to `main` deploys to production, and that merge is the approval (no required reviewer on the environment). `.env` is local only and never committed.
+- Vercel, on the free Hobby plan: one project, `docs-support-assistant`, builds `web/` on Node.js 24 and runs its functions in Frankfurt (`fra1`), next to both databases. Its settings live in the Vercel dashboard, not in a file (#19).
+  - **Production** builds `main`, at <https://docs-support-assistant.vercel.app>, with production's variables.
+  - **Preview** builds `develop`, which is staging, and every other branch, with staging's variables. So a pull request's preview writes to staging's database and counts in its limits. Preview URLs need a Vercel login, and a pull request from a fork waits for approval before it builds.
+  - The daily total of 400 questions is split, because each database counts its own while the Gemini quota is shared: 300 for production, 100 for staging.
 - GitHub Actions: lint and tests on every PR. On deploy, Vercel deploys the frontend and an Action builds and deploys the API image. GitHub signs in to Google Cloud with Workload Identity Federation (no stored key file).
 - A daily Action checks the live demo and keeps Supabase awake.
 
@@ -255,3 +259,4 @@ What follows:
 - Dec 16, 2026: the rate limit as built (#18): 5 questions per visitor and day, what counts, and the `429` body.
 - Dec 16, 2026: a daily total of 400 questions for all visitors together (#50).
 - Dec 16, 2026: the fallback answer model as built, with 3.1 Flash-Lite first and 3.5 Flash-Lite as the fallback (ADR 0015, #50). Gemini gets 15 seconds for the embedding and for each model's first text.
+- Dec 21, 2026: the web app's deploy on Vercel as built (#19): one project, production from `main`, previews from every other branch, and the daily total split between the two databases.

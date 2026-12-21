@@ -19,7 +19,7 @@ GitHub rulesets enforce the merge methods, and the required `pr-title` check ([`
 
 ## Consequences
 
-- Each change is tried against staging's own database before it reaches production. Today that is where the ingest's first full index runs ([ADR 0009](0009-free-gemini-key-for-ingest.md)). Deploy on merge is planned, not done: the web app with #19, and the API in v2.
+- Each change is tried against staging's own database before it reaches production. Today that is where the ingest's first full index runs ([ADR 0009](0009-free-gemini-key-for-ingest.md)). The web app deploys on merge through Vercel since #19 ([architecture §7](../architecture.md#7-hosting-and-deploy)). The API's deploy is planned for v2.
 - The two Supabase projects use the free plan's "Limit of 2 active projects" ([Supabase pricing](https://supabase.com/pricing), accessed 2026-12-09). There is no room for a third, such as a database per PR, without paying.
 - Production's first full index takes as long again as staging's, unless staging's rows are copied over ([ADR 0009](0009-free-gemini-key-for-ingest.md)).
 - One developer carries the release PRs, the merge commits and the hotfix path back into `develop`. A squash merge takes the PR's title as its commit message, so a wrong title lands on `develop` for good; the `pr-title` check exists for that reason.
