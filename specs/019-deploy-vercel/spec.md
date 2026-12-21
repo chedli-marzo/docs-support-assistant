@@ -1,6 +1,6 @@
 # Spec 019: `Deploy v1 to Vercel`
 
-**Issue:** #19 · **Milestone:** M3 · **Status:** Spec approved (2026-12-18)
+**Issue:** #19 · **Milestone:** M3 · **Status:** Tests approved (2026-12-18)
 
 ## Goal
 
@@ -151,7 +151,123 @@ This ticket is configuration, so, as in #4 and #5, each criterion is checked wit
 
 ## Plan
 
-<Filled by /plan-from-spec once the spec is approved: numbered steps, each with the files it touches and the criteria it covers.>
+This should take about a day, so the ticket does not need splitting. As in #4, it is setup work: no tests are written, every criterion is checked with evidence (see the test plan), and step 1 records that the criteria fail today, in place of the failing-tests step. Approving this plan also counts as `Tests approved`.
+
+The developer runs every step that touches Vercel, Supabase or Gemini, and is the only one who handles secret values. Secrets are read with `read -rs` into shell variables that are never exported, and piped into the tool, so they never appear in output or shell history. In zsh, run `setopt pipefail` first, so a failed command on the left of a pipe fails the line.
+
+Facts read in Vercel's docs on 2026-12-18 that shape the steps:
+
+- **Hobby functions get 300 s by default, and 300 s at most** (Fluid compute, on by default for new projects). That is above the 60 s the spec asks for, so the time limit stays at its default and is only checked.
+- **Vercel's "sensitive" type is now called "Secret"** (write-only once saved). The CLI's `--sensitive` flag sets it. The spec's "sensitive" means this type.
+- **The default Node.js is 26.x,** so 24.x is set by hand.
+- **pnpm:** a lockfile at version `9.0` gets pnpm 9 or 10, and "newer projects prefer 10". The build log shows which one ran.
+- **Every push builds.** Vercel skips unchanged folders only in a workspace monorepo, and this repo has no workspace, so docs-only pull requests get a preview too.
+- **The GitHub default branch is `develop`.** A project imported from the dashboard would take `develop` as its production branch, so step 2 creates the project from the CLI and switches it to `main` before any variable is set.
+
+0. **Commit the plan.** The spec and its page were committed in `cb3dbec`.
+   - File: `specs/019-deploy-vercel/spec.md`, with the Status line set to `Tests approved (2026-12-18)`.
+   - Commit: `docs(specs): add plan for the Vercel deploy` / `Refs #19`
+
+1. **Baseline: the criteria fail today** (AC1, AC5, AC7). No commit: read-only checks.
+   - `vercel project ls` doesn't list `docs-support-assistant` (AC1).
+   - `README.md` has no "Live demo" line (AC5). Already confirmed while writing this plan.
+   - `gh api repos/{owner}/{repo}/environments --jq '.environments[].name'` lists only `production` and `staging`. Already confirmed; step 5 compares against it.
+   - Production's database has no tables (production's URL read with `read -rs PROD_DB_URL`): `psql "$PROD_DB_URL" -Atc "select to_regclass('public.chunks')"` prints nothing (AC7). If Supabase paused the project, restore it first from its dashboard page.
+
+2. **Create the Vercel project and its settings** (AC1, AC6, and AC2's region). No commit: Vercel settings. In `web/`:
+   - `vercel project add docs-support-assistant`, then `vercel link --project docs-support-assistant --yes`. The link writes `web/.vercel/`, which `web/.gitignore` already ignores.
+   - In the dashboard, Settings:
+     - Build and Deployment: framework Next.js, root directory `web`, Node.js version 24.x. Install and build commands stay at their defaults.
+     - Functions: Function Regions holds only `fra1`. Fluid compute is on, and Function Max Duration shows 300 s: no change.
+     - Deployment Protection: Vercel Authentication on, Standard Protection (decision 4). Check it, change nothing.
+     - Security: Git Fork Protection on (AC6). Check it, change nothing.
+     - Domains: note the production domain, `docs-support-assistant.vercel.app` or the name Vercel gave. Step 4 needs it.
+   - `vercel git connect`, then at once set the Production environment's branch to `main` (Settings → Environments → Production). If the Deployments list then shows a production deployment built from `develop`, remove it with `vercel remove <its URL> --yes`, so production never serves anything but `main`.
+   - If Vercel refuses `fra1` on Hobby, stop: the spec needs a new decision.
+
+3. **Set the variables** (AC1). No commit: Vercel settings. In `web/`, with the values from each Supabase project's API Keys page and from AI Studio's key list:
+
+   ```sh
+   for env in production preview; do
+     printf %s gemini-3.1-flash-lite | vercel env add GEMINI_MODEL --environment $env --no-sensitive
+     printf %s gemini-3.5-flash-lite | vercel env add GEMINI_FALLBACK_MODEL --environment $env --no-sensitive
+     printf %s 5 | vercel env add RATE_LIMIT_PER_DAY --environment $env --no-sensitive
+     # A new secret per environment, never shown (spec 018).
+     openssl rand -hex 32 | tr -d '\n' | vercel env add RATE_LIMIT_SECRET --environment $env --sensitive
+   done
+   printf %s 300 | vercel env add RATE_LIMIT_TOTAL_PER_DAY --environment production --no-sensitive
+   printf %s 100 | vercel env add RATE_LIMIT_TOTAL_PER_DAY --environment preview --no-sensitive
+
+   printf %s https://<production-ref>.supabase.co | vercel env add NEXT_PUBLIC_SUPABASE_URL --environment production --no-sensitive
+   printf %s https://<staging-ref>.supabase.co | vercel env add NEXT_PUBLIC_SUPABASE_URL --environment preview --no-sensitive
+   read -rs V; printf %s "$V" | vercel env add NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY --environment production --no-sensitive
+   read -rs V; printf %s "$V" | vercel env add NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY --environment preview --no-sensitive
+   read -rs V; printf %s "$V" | vercel env add SUPABASE_SECRET_KEY --environment production --sensitive
+   read -rs V; printf %s "$V" | vercel env add SUPABASE_SECRET_KEY --environment preview --sensitive
+   read -rs V; printf %s "$V" | vercel env add GEMINI_API_KEY --environment production --sensitive  # gemini-key-production
+   read -rs V; printf %s "$V" | vercel env add GEMINI_API_KEY --environment preview --sensitive     # gemini-key-staging
+   unset V
+   ```
+
+   - Preview without `--git-branch` means every branch. If the CLI still asks for a branch, leave it empty, or add that variable in the dashboard instead.
+   - Evidence: `vercel env ls --environment production` and `vercel env ls --environment preview` each list the nine names. The dashboard shows `SUPABASE_SECRET_KEY`, `GEMINI_API_KEY` and `RATE_LIMIT_SECRET` as Secret, and the two `NEXT_PUBLIC_SUPABASE_URL` values with different project refs.
+
+4. **Write down the deploy** (AC5). Files: `README.md`, `docs/architecture.md`, `docs/adr/0010-develop-and-main-for-staging-and-production.md`.
+   - `README.md`: `**Live demo:** <production URL>` as the line after the title.
+   - Architecture §7: one bullet on the Vercel project as built (root `web`, functions in `fra1`, Production from `main`, Preview from `develop` and every pull request with staging's values, previews behind a Vercel login), and a revision history line for 2026-12-18.
+   - ADR 0010, Consequences: "Deploy on merge is planned, not done" becomes done for the web app (#19); the API stays planned for v2.
+   - Commit: `docs: add the live demo link and the Vercel setup` / `Refs #19`
+
+5. **Push and open the pull request** (AC4). No commit: the developer pushes and opens it into `develop`, with `Closes #19`.
+   - Vercel builds the branch with the Preview variables. It is the first `next build` outside the developer's machine: the build log shows pnpm 10 and Node 24. If it shows pnpm 9, stop and raise it: pinning pnpm needs Corepack and one more Vercel variable.
+   - Evidence: Vercel's bot comment with the preview link on the PR. A question asked on the preview (logged in to Vercel) streams an answer with sources. This PR changes no file in `web/` and still gets a preview, so a PR that changes `web/` gets one too.
+   - GitHub Deployments: `gh api repos/{owner}/{repo}/environments --jq '.environments[] | {name, deployment_branch_policy}'` and `gh secret list --env production`. `production` still allows only `main` and holds its two secrets. Record any environment name Vercel added.
+
+6. **Check the rate limit and the time to the first word on the preview** (AC8, AC9, and AC2's region). No commit: the results go into Verification in step 8.
+   - The preview runs with staging's values, database and region, so it is staging on Vercel; only its address differs. Doing these checks now keeps every result in this PR.
+   - Do them after Gemini's 08:00 UTC reset and before the day's ingest run, so the embedding quota isn't used up (decision 3). Ask no question locally meanwhile.
+   - Each visitor has 5 questions a day: home Wi-Fi gets 5, mobile data 2.
+   - AC9: on Wi-Fi, ask 5 covered questions. For each, note the browser's Network → `/api/ask` → Timing → "Waiting for server response". Its response headers hold `x-vercel-id`, which names `fra1` (AC2's region). Then `select model, latency_ms from questions order by created_at desc limit 5` on staging.
+   - AC8: run `select count(*) from rate_limits where ip_hash <> 'all' and window_start = (select max(window_start) from rate_limits)` on staging. Then ask one question on mobile data (phone logged in to Vercel), run it again (one more row), ask a second one on mobile data, and run it again (no new row). With the Wi-Fi row from AC9, that is two networks, two rows.
+
+7. **Prepare production's database** (AC7). No commit: database work. Don't run ingest on staging during the copy.
+
+   ```sh
+   setopt pipefail
+   read -rs STAGING_DB_URL; read -rs PROD_DB_URL
+   # Tables, functions and grants. Each migration is safe to run again.
+   for f in db/migrations/000[1-5]_*.sql; do psql "$PROD_DB_URL" -v ON_ERROR_STOP=1 -f "$f" || break; done
+   # Same columns, in the same order, on both sides.
+   for db in "$STAGING_DB_URL" "$PROD_DB_URL"; do
+     psql "$db" -Atc "select table_name, string_agg(column_name, ',' order by ordinal_position) from information_schema.columns where table_schema = 'public' and table_name in ('documents', 'chunks') group by 1 order by 1"
+   done
+   # The index. COPY keeps the ids, so chunks still point at their documents.
+   for t in documents chunks; do
+     psql "$STAGING_DB_URL" -c "\copy $t to stdout" | psql "$PROD_DB_URL" -v ON_ERROR_STOP=1 -c "\copy $t from stdin"
+   done
+   psql "$PROD_DB_URL" -v ON_ERROR_STOP=1 -c "select setval(pg_get_serial_sequence('documents', 'id'), (select max(id) from documents)); select setval(pg_get_serial_sequence('chunks', 'id'), (select max(id) from chunks));"
+   # The settings row: production's has the migration's defaults; take staging's values.
+   psql "$STAGING_DB_URL" -Atc "select format('update settings set docs_base_url = %L, threshold_v1 = %L, threshold_v2 = %L, updated_at = now();', docs_base_url, threshold_v1, threshold_v2) from settings" | psql "$PROD_DB_URL" -v ON_ERROR_STOP=1
+   ```
+
+   - The `setval` lines move the id counters past the copied rows, so a later ingest on production doesn't collide with them.
+   - The HNSW index is filled row by row during the copy; it can take several minutes.
+   - Evidence, run on both and compared:
+     `psql "$db" -Atc "select (select count(*) from documents), (select count(*) from chunks), (select count(*) from settings), (select docs_base_url || ' ' || threshold_v1 from settings), to_regprocedure('public.match_chunks(extensions.vector, integer)') is not null, to_regprocedure('public.count_question(text, timestamptz)') is not null"`
+   - Close the terminal afterwards.
+
+8. **`/verify-spec 019`.** Records the evidence of steps 1 to 7 in a Verification section. AC2's "staging serves the merge commit" waits for the merge (step 10), and AC3 for the M3 release.
+   - Commit: `docs(specs): record spec 019 verification` / `Refs #19`
+
+9. **`/spec-page 019`.** Fills the page with what was done and the check results. Merge only after this commit is pushed.
+   - Commit: `docs(specs): finish the spec 019 page` / `Refs #19`
+
+10. **After the merge: staging** (AC2). No commit, so nothing is stranded on the branch.
+    - Staging's deployment (`vercel ls docs-support-assistant`) shows the squash commit's SHA from `gh api repos/{owner}/{repo}/commits/develop --jq .sha`.
+    - One covered question on the staging URL, from mobile data, ends with sources, and `x-vercel-id` names `fra1`.
+    - The developer posts this as a comment on the merged PR.
+
+11. **At the M3 release** (AC3). No commit. After merging the release PR, the production deployment shows the merge commit's SHA with no approval step, and a covered question on the production URL ends with sources. The result goes as a comment on the release PR. Once staging's index is complete (about 2026-12-26), the developer repeats step 7's copy after `truncate documents, chunks`, and its evidence.
 
 ## Open questions
 
