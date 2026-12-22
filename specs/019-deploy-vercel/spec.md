@@ -288,9 +288,56 @@ Not part of this ticket. Raise them when drafting these specs.
 - **M4 eval:** staging needs a protection bypass for scripts, and the server it calls needs `RATE_LIMIT_PER_DAY` above 40.
 - **v2:** the FastAPI URL and the shared API key become two more server-only variables in both Vercel environments.
 
+## Verification
+
+Checked on 2026-12-22 by /verify-spec. Claude read the Vercel project, its variables (names and types only), its deployments, build log and request logs with the Vercel CLI, checked the PR and GitHub's environments with `gh`, requested both URLs, and scanned for secrets. The developer asked the questions on the PR's preview from home Wi-Fi, logged in to Vercel, timed them in the browser's network tools, ran the queries on staging's and production's databases, which need their URLs, and pasted the output.
+
+- **PR:** #52, `chore(web): deploy v1 to Vercel`, into `develop`. The body starts with `Closes #19`, and `closingIssuesReferences` lists #19. Head `7e401a8` is the local `HEAD`, so nothing is unpushed; merge state `CLEAN`. CI run [50773780946](https://github.com/chedli-marzo/docs-support-assistant/actions/runs/50773780946): `changes` passed; `api`, `ingest` and `web` skipped, since no app folder changed. Run [50773780937](https://github.com/chedli-marzo/docs-support-assistant/actions/runs/50773780937): `pr-title` passed. `Vercel` and `Vercel Preview Comments` passed.
+- **Tests:** none, by plan. `git diff --stat develop...HEAD` lists `README.md`, `docs/architecture.md`, ADR 0010 and this spec's two files, the files the plan names. No `xfail` or `test.fails` marker in `api/`, `ingest/` or `web/`.
+- **Vercel project** (`vercel project inspect` and the project API, read-only): root directory `web`, framework Next.js, Node.js 24.x, production branch `main`, functions in `fra1` only, Fluid compute on with a default time limit of 300 s (no change needed), Git fork protection on, Vercel Authentication on Standard Protection (`all_except_custom_domains`), production domain `docs-support-assistant.vercel.app`. The Development environment has no variables.
+- **Build:** the PR's preview, `dpl_6zzEPNcR5Gv9D9TWWWFhhkbykFHd` from `7e401a8`, built in 35 s: `Done in 13.7s using pnpm v10.33.0` (taken from `package.json#packageManager`), Next.js 16.5.1, every function in `fra1`. Its runtime log reports `nodejs24.x`.
+- **Deployments:** that preview is the project's only deployment. None has the production target, so production never served `develop`. The production URL answers `404` with `x-vercel-error: DEPLOYMENT_NOT_FOUND`, as expected until the release. The preview's URL redirects to Vercel's login, and Claude's anonymous `POST /api/ask` got `401` without reaching the function. Vercel reports to GitHub through commit statuses (context `Vercel`) and made no GitHub Deployment, so GitHub's environments are still `production` (branch policy `main` only, secrets `GEMINI_API_KEY` and `SUPABASE_DB_URL`) and `staging`.
+- **Secrets:** no Gemini key, Supabase key or database URL pattern in the branch's commits, the PR's body and comments, or the preview's build log. The only runtime log line in the questions' window is `ask: model (no text in 15 s) failed`; the route never logs an error's own text.
+- **Real run, questions on the preview** (developer, 2026-12-22). Each response's `x-vercel-id` matches a `POST /api/ask` with status `200` in Vercel's request log, the only three that morning. The other columns come from staging's `questions`:
+
+  | Asked (UTC) | Question (cut by `psql`) | Waiting for server response | `latency_ms` | Model | Sources | `x-vercel-id` |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | 08:38:13 | How do I copy a workflow from one n8n to anot… | 17.28 s | 16,645 | `gemini-3.5-flash-lite` | 3 | `cdg1::fra1::kk9cx-…` |
+  | 08:39:37 | How do I get a newer n8n version on Cloud? | 2.40 s | 1,886 | `gemini-3.1-flash-lite` | 3 | `cdg1::fra1::q5rp7-…` |
+  | 08:39:56 | How do I rerun a failed execution with the sa… | 10.48 s | 10,389 | `gemini-3.1-flash-lite` | 3 | `cdg1::fra1::nn78s-…` |
+
+  For the first one, the main model sent no text in 15 s (the log line above), so the fallback answered. `latency_ms` runs from the request's arrival to the first text; the browser's time adds the network and the function's start. All three ran while ingest run 12 was embedding on staging: it started at 08:17:59 and ended `failed`, `embedding: HTTP 429 after 6 attempts`.
+- **Real run, `rate_limits` on staging** (developer, window 2026-12-22): `de3329` with 3 requests, created at 08:38:14, just before the first question above; `d482ec` with 4, the local runs (see Deviations); `all` with 7.
+- **Real run, production's database** (developer): 602 `documents` and 6,118 `chunks`. Staging's last finished run before the copy, on 2026-12-21 at 09:31 UTC, recorded the same 602 and 6,118 (`index_runs` stores the table counts when a run ends), and nothing wrote to staging's index again until run 12 started on 2026-12-22 at 08:17. Staging now holds 731 and 6,882.
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| AC1 | ✅ | `vercel env ls` for production and for preview each list the nine names in `web/.env.example`; development lists none. `GEMINI_API_KEY`, `SUPABASE_SECRET_KEY` and `RATE_LIMIT_SECRET` have the type Secret in both, the other six Config. Only the two Supabase variables carry `NEXT_PUBLIC_`. The two `NEXT_PUBLIC_SUPABASE_URL` values, compared without printing them, are `*.supabase.co` hosts with different project refs. Preview's is staging's, since the preview's questions landed in staging's `questions` and `rate_limits`; so Production's is the other project, production's. |
+| AC2 | ⏳ After the merge (step 10) | On the PR's preview, which runs with staging's values: three questions streamed answers, each saved with 3 sources (the route saves the row just before `finish`). `x-vercel-id` names `fra1` on all three, and the runtime log reports region `fra1`. Left for step 10: staging's deployment showing the squash commit's SHA, and one question on the staging URL. |
+| AC3 | ⏳ M3 release (step 11) | The production branch is `main`, and there is no production deployment yet: the URL gives `DEPLOYMENT_NOT_FOUND`. That the URL opens without a Vercel login (decision 4) is part of this check. |
+| AC4 | ✅ | Vercel's bot commented on #52 on 2026-12-21 with the preview link (`docs-support-assistant-git-chore-c34f5b-…vercel.app`), and the `Vercel` status passed. The deployment's target is `preview`, so it runs with the Preview variables, and its questions wrote to staging's tables. #52 changes no file in `web/` and still got a preview, since every push builds, so a pull request that changes `web/` gets one too (step 5). |
+| AC5 | ✅ | `README.md`, the line after the title: `**Live demo:** <https://docs-support-assistant.vercel.app>`, the project's production domain. |
+| AC6 | ✅ | The project API returns `gitForkProtection: true`. |
+| AC7 | ⏳ Gap | Production's `documents` and `chunks` exist and hold 602 and 6,118 rows, the counts staging had at the copy. Not shown yet: the `settings` row against staging's, and the functions `match_chunks` (migration 0002) and `count_question` (0005), which show that all five migrations ran. |
+| AC8 | ⏳ Gap | Same network: the three Wi-Fi questions on the preview made one row, `de3329`, with `request_count` 3, not three rows. Two networks: not checked; the developer put the mobile data questions off on 2026-12-22. |
+| AC9 | ⏳ Gap | 3 of the 5 times are recorded, in the table above: 17.28 s, 2.40 s and 10.48 s, with the model of each. Two are missing. |
+
+**Gaps:**
+
+- **AC7, production's `settings` and functions (Developer).** Run step 7's evidence command with production's URL: `psql "$PROD_DB_URL" -Atc "select (select count(*) from documents), (select count(*) from chunks), (select count(*) from settings), (select docs_base_url || ' ' || threshold_v1 from settings), to_regprocedure('public.match_chunks(extensions.vector, integer)') is not null, to_regprocedure('public.count_question(text, timestamptz)') is not null"`. Expected: `602|6118|1|<staging's docs_base_url and threshold_v1>|t|t`. On staging, only `select docs_base_url || ' ' || threshold_v1 from settings` still compares, since its index has grown since the copy.
+- **AC8, the second network (Developer).** On the preview from mobile data, logged in to Vercel: run `select count(*) from rate_limits where ip_hash <> 'all' and window_start = (select max(window_start) from rate_limits)` on staging, ask one covered question, run it again, ask a second, run it again. Today it starts at 2 (`d482ec` from the local runs and `de3329` from Wi-Fi), so expect 3, then 3 again.
+- **AC9, two more times (Developer).** Either add the browser times of the two questions of 2026-12-21 (asked at 09:55 and 09:57 UTC, `latency_ms` 4,180 and 2,628, `gemini-3.1-flash-lite`), if they were asked and timed on the preview: on Hobby, Vercel's request log goes back only 12 hours, so Claude couldn't check where they came from. Or ask two new covered questions on the preview from Wi-Fi (`de3329` has 2 of its 5 left today) and note their "Waiting for server response" and `questions.model`.
+
+**Deviations from the plan:**
+
+- **Local questions in the check window.** Step 6 says to ask no question locally meanwhile. Four were asked from a local run against staging between 08:31 and 08:35 UTC: Vercel's request log holds only the three preview calls that morning, and one pasted response came from `localhost:3000`. They made the `d482ec` row, count in staging's daily total and the shared Gemini quota, and are left out of AC9.
+- **Timed during an ingest run.** Step 6 asks for the questions before the day's ingest run, and decision 3 has it run just before 08:00 UTC. Run 12 started at 08:17:59, after the reset, and was still embedding while the three questions ran. The times may not be a quiet day's; the M4 eval measures again.
+- **The branch's first preview is gone.** Its first build, `dpl_D6MsTiURMMx74KV8wgAcKe2Y97z3` at 09:49 UTC, no longer exists. The live preview is a CLI deployment of the same commit at 09:51, which the bot's comment links. No reason is recorded.
+- **No `web/.vercel/` folder** on this machine, though step 2's `vercel link` writes one. The checks here name the project with `--project`. No criterion depends on it.
+
 ## Done when
 
 - [ ] Every criterion has its evidence (AC3 at the M3 release)
-- [ ] No secret value in any log, commit or PR comment
+- [x] No secret value in any log, commit or PR comment
 - [ ] `/verify-spec` shows no gaps
-- [ ] PR into `develop` with `Closes #19` (decided 2026-12-18). The merge closes the issue before AC3 is checked; AC3's evidence is added at the M3 release
+- [x] PR into `develop` with `Closes #19` (decided 2026-12-18). The merge closes the issue before AC3 is checked; AC3's evidence is added at the M3 release
