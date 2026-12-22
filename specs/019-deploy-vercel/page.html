@@ -177,15 +177,15 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
   <header class="spec-header">
     <div class="spec-eyebrow">
       <span class="spec-id">Spec 019</span>
-      <span class="status-pill status-draft">Spec approved · 2026-12-18</span>
+      <span class="status-pill status-draft">Verified · 3 gaps open</span>
     </div>
     <h1 class="spec-title">Deploy the web app to Vercel, with staging, previews and production</h1>
-    <p class="lead">Today the assistant built in <code>web/</code> (tickets #12 to #50) runs only on the developer's machine. This ticket puts it on Vercel: every merge into <code>develop</code> updates a staging site, every pull request gets its own preview link, and merging the M3 release into <code>main</code> updates the public site. Each site reads its own Supabase project and keys, and the README opens with the link to the live demo.</p>
+    <p class="lead">Before this ticket, the assistant built in <code>web/</code> (tickets #12 to #50) ran only on the developer's machine. Now a Vercel project builds it on every push, with its functions in Frankfurt, one set of 9 variables for production and one for staging, and production's database filled with a copy of staging's docs index. Pull request #52 got its own preview link, and three real questions asked there streamed answers with 3 sources each. Staging goes live when #52 merges into <code>develop</code>, and the public site when the M3 release merges into <code>main</code>.</p>
     <div class="meta-strip">
       <span><strong>Ticket:</strong> #19</span>
       <span><strong>Milestone:</strong> M3</span>
       <span><strong>Where it runs:</strong> Vercel, both Supabase projects, <code>README.md</code></span>
-      <span><strong>Pull request:</strong> not opened yet</span>
+      <span><strong>Pull request:</strong> #52</span>
     </div>
   </header>
 
@@ -221,13 +221,13 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
         <table class="stack">
           <thead><tr><th>Name</th><th>What it is</th></tr></thead>
           <tbody>
-            <tr><td data-l="Name">Vercel project <code>docs-support-assistant</code></td><td data-l="What it is">New, on the free Hobby plan. It builds the <code>web/</code> folder with pnpm and Node 24, and runs the app's functions in Frankfurt (<code>fra1</code>), next to the databases.</td></tr>
-            <tr><td data-l="Name">Vercel's Production environment</td><td data-l="What it is">New. Built from <code>main</code>, at the public address <code>docs-support-assistant.vercel.app</code> (or the name Vercel gives).</td></tr>
-            <tr><td data-l="Name">Vercel's Preview environment</td><td data-l="What it is">New. Built from <code>develop</code> (staging, at its own branch address) and from every pull request branch. All of them use staging's values.</td></tr>
-            <tr><td data-l="Name">The 9 variables of <code>web/.env.example</code></td><td data-l="What it is">Set once per environment. The Supabase and Gemini keys and <code>RATE_LIMIT_SECRET</code> are marked sensitive, so the dashboard never shows them again.</td></tr>
-            <tr><td data-l="Name">Production's Supabase project</td><td data-l="What it is">Gets the tables and functions of migrations <code>0001</code> to <code>0005</code>, and a copy of staging's docs index, before the release (decision 1).</td></tr>
-            <tr><td data-l="Name"><code>README.md</code></td><td data-l="What it is">Changed. The line after the title links to the live demo.</td></tr>
-            <tr><td data-l="Name"><code>docs/architecture.md</code>, ADR 0010</td><td data-l="What it is">Changed. They say how the deploy was set up, instead of "planned".</td></tr>
+            <tr><td data-l="Name">Vercel project <code>docs-support-assistant</code></td><td data-l="What it is">New, on the free Hobby plan. It builds the <code>web/</code> folder with pnpm 10.33 and Node 24, and runs the app's functions in Frankfurt (<code>fra1</code>), next to the databases. Its time limit stays at Hobby's default of 300 s, well above the 60 s the slowest answer needs. Fork protection is on.</td></tr>
+            <tr><td data-l="Name">Vercel's Production environment</td><td data-l="What it is">New. Built from <code>main</code>, at the public address <code>docs-support-assistant.vercel.app</code>. Nothing is deployed there yet: <code>main</code> has no <code>web/</code> folder until the M3 release, so the address answers "not found".</td></tr>
+            <tr><td data-l="Name">Vercel's Preview environment</td><td data-l="What it is">New. Built from <code>develop</code> (staging, at its own branch address) and from every pull request branch, with staging's values. Opening one asks for a Vercel login.</td></tr>
+            <tr><td data-l="Name">The 9 variables of <code>web/.env.example</code></td><td data-l="What it is">Set once per environment. <code>SUPABASE_SECRET_KEY</code>, <code>GEMINI_API_KEY</code> and <code>RATE_LIMIT_SECRET</code> have Vercel's Secret type, so the dashboard never shows them again. The daily total is 300 for production and 100 for staging.</td></tr>
+            <tr><td data-l="Name">Production's Supabase project</td><td data-l="What it is">Got the tables of migrations <code>0001</code> to <code>0005</code>, and a copy of staging's docs index: 602 pages and 6,118 chunks (decision 1). Its settings row and two functions are still to be shown.</td></tr>
+            <tr><td data-l="Name"><code>README.md</code></td><td data-l="What it is">Changed. The line after the title reads <code>**Live demo:** &lt;https://docs-support-assistant.vercel.app&gt;</code>.</td></tr>
+            <tr><td data-l="Name"><code>docs/architecture.md</code>, ADR 0010</td><td data-l="What it is">Changed. They say how the deploy was set up, instead of "planned". The API's deploy stays planned for v2.</td></tr>
           </tbody>
         </table>
       </div>
@@ -239,6 +239,7 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
         <li><strong>#15, #16, #17, the admin page:</strong> it runs on these sites, and its login needs their addresses.</li>
         <li><strong>The M3 release:</strong> merging it puts v1 in public, at the link in the README.</li>
         <li><strong>The M4 eval:</strong> it sends its 40 questions to <code>/api/ask</code> on a deployed site.</li>
+        <li><strong>#11, the ingest Action:</strong> production keeps its own database, so production's GitHub Environment keeps its own database address.</li>
       </ul>
     </div>
     <div class="grid-2">
@@ -247,10 +248,10 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
         <ul>
           <li>Linked a Vercel project to the repository, building <code>web/</code>, so every push gets a deployment.</li>
           <li>Set the 9 variables for production and for staging, each pointing at its own Supabase project.</li>
-          <li>Ran the functions in Frankfurt, with enough time for the slowest answer to stream.</li>
+          <li>Ran the functions in Frankfurt, with Hobby's 300 s limit: enough for the slowest answer to stream.</li>
           <li>Kept pull requests from forks waiting for the developer's approval before they build.</li>
-          <li>Prepared production's database: its tables, and a copy of staging's index.</li>
-          <li>Checked on Vercel that the rate limit tells two networks apart, and measured the time to the first word.</li>
+          <li>Prepared production's database: its tables, and a copy of staging's index. Its settings row and functions are still to be shown.</li>
+          <li>On the preview: one network counted once by the rate limit, and 3 of the 5 times to the first word. A second network and two more times are still to come.</li>
           <li>Added the live demo link to <code>README.md</code>, and updated the architecture doc and ADR 0010.</li>
         </ul>
       </div>
@@ -284,30 +285,38 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
   <section class="spec-page" data-page="2" id="sec-2">
     <div class="section-banner theme-plan"><span class="sec-tag">Section 3</span><h2>What we did, step by step</h2></div>
     <ol class="step-list">
-      <li class="step-card"><span class="step-marker">1</span><div class="card"><h3 class="card-title">The plan comes next</h3><p>Once this spec is approved, <code>/plan-from-spec 019</code> writes the steps, each tied to the checks below. When the work is done, <code>/spec-page 019</code> fills this section with what really happened. <span class="who">Developer and Claude</span></p></div></li>
+      <li class="step-card"><span class="step-marker">1</span><div class="card"><h3 class="card-title">Plan, and a look at the starting point</h3><p>The plan was approved and committed on 2026-12-18. It is settings work, so no tests were written: each check is evidence instead. Before any change, Vercel had no <code>docs-support-assistant</code> project, <code>README.md</code> had no "Live demo" line, and GitHub had only the <code>production</code> and <code>staging</code> environments. <span class="who">Developer and Claude</span></p></div></li>
+      <li class="step-card"><span class="step-marker">2</span><div class="card"><h3 class="card-title">Created the Vercel project</h3><p>Made from the command line with <code>vercel project add</code>, so it never took <code>develop</code> as its production branch. Settings: root directory <code>web</code>, Next.js, Node.js 24.x, production branch <code>main</code>, functions in <code>fra1</code> only. Fluid compute, Vercel Authentication and Git fork protection were already on by default; no time limit was set, since Hobby's 300 s default is enough. <span class="who">Developer</span></p></div></li>
+      <li class="step-card"><span class="step-marker">3</span><div class="card"><h3 class="card-title">Set the 9 variables in each environment</h3><p>Production and Preview each got the 9 names of <code>web/.env.example</code>, with values piped into <code>vercel env add</code> so no secret was ever printed or typed on a command line. The three secrets are of the Secret type; a fresh <code>RATE_LIMIT_SECRET</code> was made for each environment with <code>openssl rand -hex 32</code>. Development stays empty. <span class="who">Developer</span></p></div></li>
+      <li class="step-card"><span class="step-marker">4</span><div class="card"><h3 class="card-title">Wrote down the deploy</h3><p><code>README.md</code> got the live demo link after its title. <code>docs/architecture.md</code> §7 describes the Vercel project as built, with a revision line dated 2026-12-21, and ADR 0010 marks the web app's deploy on merge as done. Commit <code>7e401a8</code>. <span class="who">Developer</span></p></div></li>
+      <li class="step-card"><span class="step-marker">5</span><div class="card"><h3 class="card-title">Opened pull request #52, and Vercel built it</h3><p><code>chore(web): deploy v1 to Vercel</code>, into <code>develop</code>, with <code>Closes #19</code>. Vercel built it in 35 s, the first <code>next build</code> anywhere but the developer's machine: pnpm 10.33.0, Next.js 16.5.1, Node 24, region <code>fra1</code>. Its bot posted the preview link. Vercel reports to GitHub through a commit status only, so GitHub's <code>production</code> environment is untouched. <span class="who">Developer</span></p></div></li>
+      <li class="step-card"><span class="step-marker">6</span><div class="card"><h3 class="card-title">Asked real questions on the preview</h3><p>Three covered questions from home Wi-Fi, logged in to Vercel, each timed in the browser: 17.28 s, 2.40 s and 10.48 s to the first word, each answer with 3 sources, each answered in <code>fra1</code>. They made one row in staging's <code>rate_limits</code>, with a count of 3. The mobile data questions and two more timings were put off. <span class="who">Developer</span></p></div></li>
+      <li class="step-card"><span class="step-marker">7</span><div class="card"><h3 class="card-title">Prepared production's database</h3><p>Applied migrations <code>0001</code> to <code>0005</code>, then copied staging's <code>documents</code> and <code>chunks</code> with <code>\copy</code>: production now holds 602 pages and 6,118 chunks, the counts staging had at the copy. <span class="who">Developer</span></p></div></li>
+      <li class="step-card"><span class="step-marker">8</span><div class="card"><h3 class="card-title">Checked every criterion, and wrote this page</h3><p><code>/verify-spec 019</code> ran five times on 2026-12-22, reading the project, its variables, deployments and logs with the Vercel CLI, the pull request with <code>gh</code>, and scanning for secrets: none found. The developer ran the database queries and pasted the output. <code>/spec-page 019</code> then filled this page. <span class="who">Claude</span></p></div></li>
+      <li class="step-card"><span class="step-marker">9</span><div class="card"><h3 class="card-title">Still to come: after the merge and at the release</h3><p>After #52 merges: staging's deployment shows the squash commit, and one question on the staging address ends with sources. At the M3 release: the production deployment, with no approval step, and a question there. Both results go as comments on the pull requests. <span class="who">Developer</span></p></div></li>
     </ol>
   </section>
 
   <section class="spec-page" data-page="3" id="sec-3">
     <div class="section-banner theme-criteria"><span class="sec-tag">Section 4</span><h2>How we checked it</h2></div>
     <div class="card">
-      <div class="tally"><b>0 of 9</b><span>checks passed</span></div>
-      <div class="bar"><i style="width:0%"></i></div>
-      <p>This ticket is settings, not code, so each check is evidence: what Vercel, Supabase or the browser shows, recorded in the spec. No command prints a secret. The production check waits for the M3 release.</p>
+      <div class="tally"><b>4 of 9</b><span>checks passed</span></div>
+      <div class="bar"><i style="width:44%"></i></div>
+      <p>This ticket is settings, not code, so each check is evidence: what Vercel, Supabase or the browser shows, recorded in the spec. No command printed a secret. Two checks wait by design, for the merge (AC2) and the M3 release (AC3); three have gaps the developer can close now (AC7, AC8, AC9).</p>
     </div>
     <div class="table-wrap">
       <table class="stack">
         <thead><tr><th>What we wanted</th><th>How we proved it</th><th>Result</th></tr></thead>
         <tbody>
-          <tr><td data-l="What we wanted"><span class="ac">AC1</span> Vercel builds <code>web/</code>, and production and staging each have the 9 variables, pointing at their own Supabase project. Only the two public ones are public.</td><td data-l="How we proved it">Planned: <code>vercel env ls</code> for each environment lists the 9 names, the dashboard marks the 3 sensitive ones, and the two Supabase addresses carry different project ids.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC2</span> A merge into <code>develop</code> updates staging, and a question there gets a full answer with sources, from Frankfurt.</td><td data-l="How we proved it">Planned: staging's deployment shows this ticket's merge commit, a question ends with sources, and the response header <code>x-vercel-id</code> names <code>fra1</code>.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC3</span> Merging the release into <code>main</code> updates production, with no other approval.</td><td data-l="How we proved it">Planned, at the M3 release: the production deployment shows the merge commit, it waited for no approval, and a question there ends with sources.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC4</span> A pull request gets a preview link, with staging's data.</td><td data-l="How we proved it">Planned: Vercel's comment with the link on a pull request that changes <code>web/</code>, and that preview using the Preview variables.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC5</span> The README opens with the live demo link.</td><td data-l="How we proved it">Planned: the <code>README.md</code> change in this ticket's pull request.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC6</span> A pull request from a fork waits for the developer before it builds.</td><td data-l="How we proved it">Planned: fork protection shown as on in the project's Git settings.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC7</span> Production's database has its tables and a copy of staging's index before the release.</td><td data-l="How we proved it">Planned: the row counts of <code>documents</code>, <code>chunks</code> and <code>settings</code> match staging's, and the functions <code>match_chunks</code> and <code>count_question</code> exist.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC8</span> On Vercel, the rate limit tells two networks apart, and counts the same network once.</td><td data-l="How we proved it">Planned: questions from home Wi-Fi, mobile data, then Wi-Fi again add two rows to staging's <code>rate_limits</code>, not three.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
-          <tr><td data-l="What we wanted"><span class="ac">AC9</span> The time to the first word is measured on the real site.</td><td data-l="How we proved it">Planned: the browser's waiting time for 5 questions on staging, with the model that answered each. No target here: the M4 eval scores the 3 seconds.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC1</span> Vercel builds <code>web/</code>, and production and staging each have the 9 variables, pointing at their own Supabase project. Only the two public ones are public.</td><td data-l="How we proved it">Vercel lists the 9 names in Production and in Preview, none in Development. <code>GEMINI_API_KEY</code>, <code>SUPABASE_SECRET_KEY</code> and <code>RATE_LIMIT_SECRET</code> are Secret in both. The two Supabase addresses, compared without printing them, carry different project ids; Preview's is staging's, since its questions landed in staging's tables.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC2</span> A merge into <code>develop</code> updates staging, and a question there gets a full answer with sources, from Frankfurt.</td><td data-l="How we proved it">On the preview, which runs with staging's values: three answers with 3 sources each, all in <code>fra1</code> (<code>x-vercel-id</code>, the runtime log and the deployment agree). Waits for the merge: staging's deployment showing the squash commit, and one question on the staging address.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC3</span> Merging the release into <code>main</code> updates production, with no other approval.</td><td data-l="How we proved it">Waits for the M3 release. Today the production branch is <code>main</code> and nothing is deployed there: the address answers "not found", as expected.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC4</span> A pull request gets a preview link, with staging's data.</td><td data-l="How we proved it">Vercel's bot posted the preview link on #52, and its questions wrote to staging's tables. #52 changes no file in <code>web/</code> and still got one, since every push builds, so a pull request that changes <code>web/</code> gets one too.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC5</span> The README opens with the live demo link.</td><td data-l="How we proved it">The line after the title links to <code>https://docs-support-assistant.vercel.app</code>, the project's production address.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC6</span> A pull request from a fork waits for the developer before it builds.</td><td data-l="How we proved it">Vercel's project settings return <code>gitForkProtection: true</code>.</td><td data-l="Result"><span class="res pass">Passed</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC7</span> Production's database has its tables and a copy of staging's index before the release.</td><td data-l="How we proved it">Production holds 602 pages and 6,118 chunks, the counts staging had at the copy. Gap: its <code>settings</code> row against staging's, and the functions <code>match_chunks</code> and <code>count_question</code>, which prove all five migrations ran.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC8</span> On Vercel, the rate limit tells two networks apart, and counts the same network once.</td><td data-l="How we proved it">Same network: three Wi-Fi questions made one row with a count of 3, not three rows. Gap: the second network, mobile data, was put off.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
+          <tr><td data-l="What we wanted"><span class="ac">AC9</span> The time to the first word is measured on the real site.</td><td data-l="How we proved it">3 of the 5 times are recorded: 17.28 s (fallback model), 2.40 s and 10.48 s (main model). Gap: two more times.</td><td data-l="Result"><span class="res todo">Not checked yet</span></td></tr>
         </tbody>
       </table>
     </div>
@@ -315,6 +324,7 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
 
   <section class="spec-page" data-page="4" id="sec-4">
     <div class="section-banner theme-decisions"><span class="sec-tag">Section 5</span><h2>Surprises and decisions</h2></div>
+    <div class="callout callout-warn"><span class="callout-title">The first answer on Vercel took 17 seconds</span>The first question on the preview waited 17.28 s for its first word: the main model sent no text in 15 s, so the route gave up on it and the fallback model answered. All three questions ran while the day's ingest was embedding on staging, from 08:17 UTC, after Gemini's daily reset rather than just before it as decision 3 planned, and that run ended failed on Gemini's rate limit (<code>HTTP 429</code>). The two share one free quota, so these times may not be a quiet day's. The spec records this as a deviation; no target was set here, and the M4 eval measures again.</div>
     <div class="card">
       <h3 class="card-title">Decisions made on 2026-12-18</h3>
       <ol>
@@ -330,10 +340,15 @@ footer{font-size:.85rem;color:var(--text-muted);margin-top:1.5rem}
   <section class="spec-page" data-page="5" id="sec-5">
     <div class="section-banner theme-next"><span class="sec-tag">Section 6</span><h2>What comes next</h2></div>
     <div class="grid-2">
-      <div class="card"><h3 class="card-title">After this ticket</h3><p>The developer opens a pull request into <code>develop</code> with <code>Closes #19</code>; its merge is the first staging deployment (AC2) and closes the issue. At the end of M3, the developer prepares production's database and merges the release into <code>main</code>. That merge is the production check (AC3), recorded in the spec afterwards.</p></div>
+      <div class="card"><h3 class="card-title">To finish this ticket</h3><ol>
+        <li><strong>Close the three gaps (Developer):</strong> run the check query on production's database for its settings row and two functions (AC7); ask two questions from mobile data on the preview, with the <code>rate_limits</code> count before and after (AC8); time two more questions, or the two of 2026-12-21 if they were asked on the preview (AC9).</li>
+        <li><strong>Commit and push this page (Developer),</strong> with the branch's unpushed verification commits, then merge #52 into <code>develop</code>. The merge closes #19.</li>
+        <li><strong>After the merge (Developer):</strong> staging's deployment shows the squash commit, and one question on the staging address ends with sources, in <code>fra1</code> (AC2). The mobile data question can count for AC8 too. The result goes as a comment on #52.</li>
+        <li><strong>At the end of M3 (Developer):</strong> once staging's index is complete, about 2026-12-26, copy it to production again. Then open and merge the release into <code>main</code>: the production check (AC3), as a comment on the release pull request.</li>
+      </ol></div>
       <div class="card"><h3 class="card-title">For later tickets</h3><ul>
         <li><strong>#15:</strong> add the staging and production addresses to Supabase's login settings, and the Re-index variables to both Vercel environments.</li>
-        <li><strong>#11:</strong> if production keeps its own database, its GitHub Environment keeps its own address too.</li>
+        <li><strong>#11:</strong> production keeps its own database (decision 1), so its GitHub Environment keeps its own database address.</li>
         <li><strong>The uptime check (not created yet):</strong> visit the production site and both databases daily, so neither pauses.</li>
         <li><strong>M4 eval:</strong> a bypass to reach staging, and a question limit above 40 on the site it calls.</li>
         <li><strong>v2:</strong> the API's address and shared key become two more server-only variables.</li>
