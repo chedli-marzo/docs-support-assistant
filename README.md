@@ -1,5 +1,7 @@
 # n8n Docs Assistant
 
+**Live demo:** <https://docs-support-assistant.vercel.app>
+
 Ask a question about n8n and get a short answer in seconds, with links to the exact docs sections it came from. If the docs don't cover it, it says "I don't know" instead of guessing.
 
 **Status:** in progress, milestone M0 (kickoff). v1 goes live Dec 20, v1 results come Dec 27, and v2 ships Dec 31. Progress: [milestones](https://github.com/chedli-marzo/docs-support-assistant/milestones).
